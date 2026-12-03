@@ -1,0 +1,545 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Layouts
+
+// Add / edit a connection. General settings plus per-protocol options
+// (VNC picture and sign-in options, RDP display/GNOME remote login/devices).
+Popup {
+    id: editor
+    property var conn: ({})
+    property bool isNew: true
+    property string password: ""
+    signal saved(string connectionId, bool connectNow)
+
+    modal: true
+    dim: true
+    anchors.centerIn: Overlay.overlay
+    width: Math.min(640, parent ? parent.width - 60 : 640)
+    height: Math.min(660, parent ? parent.height - 60 : 660)
+    padding: 0
+    closePolicy: Popup.CloseOnEscape
+
+    background: Rectangle {
+        radius: 12
+        color: PTheme.window
+        border.color: PTheme.border
+    }
+
+    function edit(connectionId) {
+        conn = Store.get(connectionId)
+        isNew = false
+        password = ""
+        tabs.currentIndex = 0
+        open()
+    }
+
+    function create(proto, prefill) {
+        conn = Store.newConnection(proto || "vnc")
+        if (prefill) for (const k in prefill) conn[k] = prefill[k]
+        isNew = true
+        password = ""
+        tabs.currentIndex = 0
+        open()
+    }
+
+    // Helpers to read/write nested option maps
+    function opt(group, key) { return (conn[group] || {})[key] }
+    function setOpt(group, key, value) {
+        const g = Object.assign({}, conn[group] || {})
+        g[key] = value
+        const c = Object.assign({}, conn)
+        c[group] = g
+        conn = c
+    }
+    function set(key, value) {
+        const c = Object.assign({}, conn)
+        c[key] = value
+        conn = c
+    }
+
+    function save(connectNow) {
+        if (!conn.host || conn.host.trim() === "") { hostField.forceActiveFocus(); return }
+        const id = Store.save(conn)
+        if (password !== "") Credentials.setPassword(id, password)
+        close()
+        saved(id, connectNow)
+    }
+
+    contentItem: ColumnLayout {
+        spacing: 0
+
+        // Title + protocol choice
+        Item {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 62
+            Text {
+                x: 22
+                anchors.verticalCenter: parent.verticalCenter
+                text: editor.isNew ? qsTr("New connection") : qsTr("Edit connection")
+                font.pixelSize: PTheme.fontTitle
+                font.weight: Font.Bold
+                color: PTheme.text
+            }
+            Row {
+                anchors.right: parent.right
+                anchors.rightMargin: 22
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 0
+                Repeater {
+                    model: [{ k: "vnc", t: "VNC" }, { k: "rdp", t: "RDP" }, { k: "ssh", t: "SSH" }]
+                    Rectangle {
+                        required property var modelData
+                        required property int index
+                        readonly property bool on: editor.conn.proto === modelData.k
+                        width: 64; height: 28
+                        radius: 6
+                        color: on ? PTheme.accent : PTheme.surfaceRaised
+                        border.color: on ? PTheme.accent : PTheme.border
+                        Text {
+                            anchors.centerIn: parent
+                            text: modelData.t
+                            font.pixelSize: PTheme.fontBody
+                            font.weight: Font.DemiBold
+                            color: parent.on ? PTheme.onAccent : PTheme.text
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: editor.set("proto", modelData.k)
+                        }
+                    }
+                }
+            }
+        }
+
+        TabBar {
+            id: tabs
+            Layout.fillWidth: true
+            Layout.leftMargin: 22
+            Layout.rightMargin: 22
+            background: Rectangle { color: "transparent"; Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: PTheme.border } }
+            Repeater {
+                model: [qsTr("General"),
+                        editor.conn.proto === "ssh" ? qsTr("Terminal") : qsTr("Display"),
+                        editor.conn.proto === "rdp" ? qsTr("Devices & gateway") : qsTr("Advanced")]
+                TabButton {
+                    required property string modelData
+                    required property int index
+                    text: modelData
+                    width: implicitWidth + 24
+                    font.pixelSize: PTheme.fontBody
+                    contentItem: Text {
+                        text: parent.text
+                        font: parent.font
+                        color: tabs.currentIndex === parent.index ? PTheme.accent : PTheme.textSecondary
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    background: Rectangle {
+                        color: "transparent"
+                        Rectangle {
+                            anchors.bottom: parent.bottom
+                            width: parent.width; height: 2
+                            color: tabs.currentIndex === parent.parent.index ? PTheme.accent : "transparent"
+                        }
+                    }
+                }
+            }
+        }
+
+        ScrollView {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            contentWidth: availableWidth
+            clip: true
+
+            StackLayout {
+                width: parent.width
+                currentIndex: tabs.currentIndex
+
+                // ---------- General ----------
+                Column {
+                    padding: 22
+                    spacing: 12
+                    width: parent.width
+                    FormRow {
+                        width: parent.width - 44
+                        label: qsTr("Name")
+                        PTextField {
+                            width: parent.width
+                            text: editor.conn.name || ""
+                            placeholderText: qsTr("e.g. Living room Pi")
+                            onTextEdited: editor.set("name", text)
+                        }
+                    }
+                    FormRow {
+                        width: parent.width - 44
+                        label: qsTr("Address")
+                        hint: editor.conn.proto === "vnc" ? qsTr("Host name or IP. For VNC display :1 use port 5901.") : ""
+                        Row {
+                            spacing: 8
+                            width: parent.width
+                            PTextField {
+                                id: hostField
+                                width: parent.width - 98
+                                mono: true
+                                text: editor.conn.host || ""
+                                placeholderText: editor.conn.proto === "vnc" ? "raspberrypi.local" : "server.example.lan"
+                                onTextEdited: editor.set("host", text.trim())
+                            }
+                            PTextField {
+                                width: 90
+                                mono: true
+                                text: editor.conn.port > 0 ? String(editor.conn.port) : ""
+                                placeholderText: String(Store.defaultPort(editor.conn.proto || "vnc"))
+                                validator: IntValidator { bottom: 1; top: 65535 }
+                                onTextEdited: editor.set("port", parseInt(text) || 0)
+                            }
+                        }
+                    }
+                    FormRow {
+                        width: parent.width - 44
+                        label: qsTr("User name")
+                        hint: editor.conn.proto === "vnc" ? qsTr("Only needed for servers that sign in with a user account (macOS, VeNCrypt, RealVNC system auth).") : ""
+                        PTextField {
+                            width: parent.width
+                            text: editor.conn.username || ""
+                            onTextEdited: editor.set("username", text)
+                        }
+                    }
+                    FormRow {
+                        width: parent.width - 44
+                        visible: editor.conn.proto === "rdp"
+                        label: qsTr("Domain")
+                        PTextField {
+                            width: parent.width
+                            text: editor.conn.domain || ""
+                            placeholderText: qsTr("Optional")
+                            onTextEdited: editor.set("domain", text)
+                        }
+                    }
+                    FormRow {
+                        width: parent.width - 44
+                        label: qsTr("Password")
+                        hint: editor.isNew ? qsTr("Stored in the system keychain, never in Phosphor's files. Leave empty to be asked.")
+                                           : qsTr("Leave empty to keep the saved password.")
+                        PTextField {
+                            width: parent.width
+                            echoMode: TextInput.Password
+                            text: editor.password
+                            onTextEdited: editor.password = text
+                        }
+                    }
+                    FormRow {
+                        width: parent.width - 44
+                        label: qsTr("Group")
+                        ComboBox {
+                            id: groupBox
+                            width: parent.width
+                            editable: true
+                            model: Store.groups.map(g => g.name)
+                            editText: editor.conn.group || ""
+                            onEditTextChanged: if (editText !== (editor.conn.group || "")) editor.set("group", editText)
+                        }
+                    }
+                    FormRow {
+                        width: parent.width - 44
+                        label: qsTr("System")
+                        ComboBox {
+                            width: parent.width
+                            textRole: "t"
+                            valueRole: "k"
+                            model: [{ k: "unknown", t: qsTr("Not specified") }, { k: "raspberryPi", t: "Raspberry Pi" },
+                                    { k: "linux", t: "Linux" }, { k: "windows", t: "Windows" }, { k: "macOS", t: "macOS" }]
+                            currentIndex: Math.max(0, indexOfValue(editor.conn.os || "unknown"))
+                            onActivated: editor.set("os", currentValue)
+                        }
+                    }
+                    FormRow {
+                        width: parent.width - 44
+                        label: ""
+                        PCheck {
+                            text: qsTr("Show in Favorites")
+                            checked: !!editor.conn.favorite
+                            onToggled: editor.set("favorite", checked)
+                        }
+                    }
+                }
+
+                // ---------- Display / Terminal ----------
+                Column {
+                    padding: 22
+                    spacing: 12
+                    width: parent.width
+
+                    // VNC
+                    Column {
+                        visible: editor.conn.proto === "vnc"
+                        width: parent.width - 44
+                        spacing: 12
+                        FormRow {
+                            label: qsTr("Picture quality")
+                            hint: qsTr("Automatic adapts to the network. Low saves bandwidth over slow links.")
+                            Choice {
+                                group: "vnc"; key: "quality"
+                                options: [{ k: "automatic", t: qsTr("Automatic") }, { k: "high", t: qsTr("High (lossless)") },
+                                          { k: "medium", t: qsTr("Medium") }, { k: "low", t: qsTr("Low") }]
+                            }
+                        }
+                        FormRow {
+                            label: qsTr("Scaling")
+                            Choice {
+                                group: "vnc"; key: "scaling"
+                                options: [{ k: "fit", t: qsTr("Scale to fit window") }, { k: "actual", t: qsTr("Actual size (scroll)") }]
+                            }
+                        }
+                        FormRow {
+                            label: qsTr("Interaction")
+                            Column {
+                                spacing: 4
+                                OptCheck { group: "vnc"; key: "viewOnly"; text: qsTr("View only (don't send mouse and keyboard)") }
+                                OptCheck { group: "vnc"; key: "shareSession"; text: qsTr("Share the session with other viewers") }
+                                OptCheck { group: "vnc"; key: "clipboard"; text: qsTr("Share clipboard") }
+                                OptCheck { group: "vnc"; key: "localCursor"; text: qsTr("Draw the remote cursor locally (smoother)") }
+                                OptCheck { group: "vnc"; key: "passShortcuts"; text: qsTr("Pass system keyboard shortcuts to the remote computer") }
+                            }
+                        }
+                    }
+
+                    // RDP
+                    Column {
+                        visible: editor.conn.proto === "rdp"
+                        width: parent.width - 44
+                        spacing: 12
+                        FormRow {
+                            label: qsTr("Resolution")
+                            Choice {
+                                group: "rdp"; key: "resolution"
+                                options: [{ k: "window", t: qsTr("Match window (dynamic)") }, { k: "fullscreen", t: qsTr("Full screen") },
+                                          { k: "1920x1080", t: "1920 × 1080" }, { k: "2560x1440", t: "2560 × 1440" }, { k: "1280x800", t: "1280 × 800" }]
+                            }
+                        }
+                        FormRow {
+                            label: qsTr("Display")
+                            Column {
+                                spacing: 4
+                                OptCheck { group: "rdp"; key: "retina"; text: qsTr("Use full Retina / HiDPI resolution") }
+                                OptCheck { group: "rdp"; key: "multiMonitor"; text: qsTr("Use all monitors") }
+                                OptCheck { group: "rdp"; key: "gfx"; text: qsTr("Graphics pipeline (H.264) — needed for GNOME") }
+                            }
+                        }
+                        FormRow {
+                            label: qsTr("Sign-in")
+                            hint: qsTr("GNOME remote login signs you in to your own desktop session, then hands the connection over to it. Keep NLA and redirection on for that.")
+                            Column {
+                                spacing: 4
+                                width: parent.width
+                                Choice {
+                                    group: "rdp"; key: "security"
+                                    options: [{ k: "negotiate", t: qsTr("Negotiate (recommended)") }, { k: "nla", t: qsTr("NLA (CredSSP)") },
+                                              { k: "tls", t: "TLS" }, { k: "rdp", t: qsTr("Legacy RDP security") }]
+                                }
+                                OptCheck { group: "rdp"; key: "redirection"; text: qsTr("Follow server redirection (GNOME remote login, RDS)") }
+                                OptCheck { group: "rdp"; key: "ignoreCert"; text: qsTr("Accept the server's certificate without asking") }
+                            }
+                        }
+                    }
+
+                    // SSH
+                    Column {
+                        visible: editor.conn.proto === "ssh"
+                        width: parent.width - 44
+                        spacing: 12
+                        FormRow {
+                            label: qsTr("Font size")
+                            SpinBox {
+                                from: 9; to: 28
+                                value: editor.opt("ssh", "fontSize") || 13
+                                onValueModified: editor.setOpt("ssh", "fontSize", value)
+                            }
+                        }
+                    }
+                }
+
+                // ---------- Advanced / Devices ----------
+                Column {
+                    padding: 22
+                    spacing: 12
+                    width: parent.width
+
+                    Column {
+                        visible: editor.conn.proto === "vnc"
+                        width: parent.width - 44
+                        spacing: 12
+                        FormRow {
+                            label: qsTr("Encodings")
+                            hint: qsTr("Advanced: space-separated preference list, e.g. “tight zrle hextile raw”. Empty uses the picture-quality preset.")
+                            PTextField {
+                                width: parent.width
+                                mono: true
+                                text: editor.opt("vnc", "encodings") || ""
+                                placeholderText: qsTr("From picture quality")
+                                onTextEdited: editor.setOpt("vnc", "encodings", text)
+                            }
+                        }
+                        FormRow {
+                            label: qsTr("Compression")
+                            hint: qsTr("0 = fastest, 9 = smallest. Automatic follows the picture quality.")
+                            Row {
+                                spacing: 10
+                                Slider {
+                                    id: compress
+                                    width: 220
+                                    from: -1; to: 9; stepSize: 1
+                                    value: editor.opt("vnc", "compressLevel") ?? -1
+                                    onMoved: editor.setOpt("vnc", "compressLevel", value)
+                                }
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: compress.value < 0 ? qsTr("Automatic") : compress.value
+                                    font.pixelSize: PTheme.fontBody
+                                    color: PTheme.text
+                                }
+                            }
+                        }
+                    }
+
+                    Column {
+                        visible: editor.conn.proto === "rdp"
+                        width: parent.width - 44
+                        spacing: 12
+                        FormRow {
+                            label: qsTr("Devices")
+                            Column {
+                                spacing: 4
+                                OptCheck { group: "rdp"; key: "clipboard"; text: qsTr("Share clipboard") }
+                                OptCheck { group: "rdp"; key: "audio"; text: qsTr("Play remote sound on this computer") }
+                                OptCheck { group: "rdp"; key: "microphone"; text: qsTr("Use this computer's microphone") }
+                            }
+                        }
+                        FormRow {
+                            label: qsTr("Shared folder")
+                            hint: qsTr("A local folder the remote computer can open as a drive.")
+                            PTextField {
+                                width: parent.width
+                                mono: true
+                                text: editor.opt("rdp", "sharedFolder") || ""
+                                placeholderText: qsTr("None")
+                                onTextEdited: editor.setOpt("rdp", "sharedFolder", text)
+                            }
+                        }
+                        FormRow {
+                            label: qsTr("RD Gateway")
+                            PTextField {
+                                width: parent.width
+                                mono: true
+                                text: editor.opt("rdp", "gateway") || ""
+                                placeholderText: qsTr("None")
+                                onTextEdited: editor.setOpt("rdp", "gateway", text)
+                            }
+                        }
+                        FormRow {
+                            label: qsTr("Gateway user")
+                            PTextField {
+                                width: parent.width
+                                text: editor.opt("rdp", "gatewayUser") || ""
+                                placeholderText: qsTr("Same as connection")
+                                onTextEdited: editor.setOpt("rdp", "gatewayUser", text)
+                            }
+                        }
+                    }
+
+                    Column {
+                        visible: editor.conn.proto === "ssh"
+                        width: parent.width - 44
+                        spacing: 12
+                        FormRow {
+                            label: qsTr("Private key")
+                            PTextField {
+                                width: parent.width
+                                mono: true
+                                text: editor.opt("ssh", "identityFile") || ""
+                                placeholderText: "~/.ssh/id_ed25519"
+                                onTextEdited: editor.setOpt("ssh", "identityFile", text)
+                            }
+                        }
+                        FormRow {
+                            label: ""
+                            Column {
+                                spacing: 4
+                                OptCheck { group: "ssh"; key: "agent"; text: qsTr("Use ssh-agent") }
+                                OptCheck { group: "ssh"; key: "sshConfig"; text: qsTr("Read ~/.ssh/config") }
+                            }
+                        }
+                    }
+
+                    FormRow {
+                        width: parent.width - 44
+                        label: qsTr("Notes")
+                        ScrollView {
+                            width: parent.width
+                            height: 80
+                            TextArea {
+                                text: editor.conn.notes || ""
+                                wrapMode: TextEdit.Wrap
+                                color: PTheme.text
+                                font.pixelSize: PTheme.fontBody
+                                onTextChanged: if (text !== (editor.conn.notes || "")) editor.set("notes", text)
+                                background: Rectangle { radius: PTheme.radius; color: PTheme.surfaceRaised; border.color: PTheme.border }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Footer
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 58
+            color: PTheme.surface
+            radius: 12
+            Rectangle { width: parent.width; height: 1; color: PTheme.border }
+            Row {
+                anchors.right: parent.right
+                anchors.rightMargin: 20
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 8
+                PButton { text: qsTr("Cancel"); onClicked: editor.close() }
+                PButton { text: qsTr("Save"); onClicked: editor.save(false) }
+                PButton { kind: "primary"; text: qsTr("Save and connect"); onClicked: editor.save(true) }
+            }
+        }
+    }
+
+    component PCheck: CheckBox {
+        id: cb
+        font.pixelSize: PTheme.fontBody
+        padding: 2
+        contentItem: Text {
+            text: cb.text
+            font: cb.font
+            color: PTheme.text
+            leftPadding: cb.indicator.width + 6
+            verticalAlignment: Text.AlignVCenter
+        }
+    }
+
+    component OptCheck: PCheck {
+        property string group
+        property string key
+        checked: !!editor.opt(group, key)
+        onToggled: editor.setOpt(group, key, checked)
+    }
+
+    component Choice: ComboBox {
+        property string group
+        property string key
+        property var options: []
+        width: Math.min(320, parent ? parent.width : 320)
+        model: options
+        textRole: "t"
+        valueRole: "k"
+        currentIndex: Math.max(0, indexOfValue(editor.opt(group, key)))
+        onActivated: editor.setOpt(group, key, currentValue)
+    }
+}

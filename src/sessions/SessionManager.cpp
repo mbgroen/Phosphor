@@ -1,0 +1,153 @@
+#include "SessionManager.h"
+
+#include "core/ConnectionStore.h"
+#include "core/Credentials.h"
+#include "core/HistoryStore.h"
+#include "sessions/VncSession.h"
+
+SessionManager::SessionManager(ConnectionStore *connections, Credentials *credentials, HistoryStore *history, QObject *parent)
+    : QAbstractListModel(parent)
+    , m_connections(connections)
+    , m_credentials(credentials)
+    , m_history(history)
+{
+}
+
+int SessionManager::rowCount(const QModelIndex &parent) const
+{
+    return parent.isValid() ? 0 : m_sessions.size();
+}
+
+QVariant SessionManager::data(const QModelIndex &index, int role) const
+{
+    if (!index.isValid() || index.row() >= m_sessions.size()) return {};
+    Session *s = m_sessions.at(index.row());
+    switch (role) {
+    case SessionIdRole: return s->sessionId();
+    case ConnectionIdRole: return s->connectionId();
+    case NameRole: return s->name();
+    case StatusRole: return s->status();
+    case ProtoRole: return s->proto();
+    case SessionRole: return QVariant::fromValue(s);
+    }
+    return {};
+}
+
+QHash<int, QByteArray> SessionManager::roleNames() const
+{
+    return {{SessionIdRole, "sessionId"}, {ConnectionIdRole, "connectionId"}, {NameRole, "name"},
+            {StatusRole, "status"}, {ProtoRole, "proto"}, {SessionRole, "session"}};
+}
+
+QString SessionManager::open(const QString &connectionId)
+{
+    const QString existing = sessionForConnection(connectionId);
+    if (!existing.isEmpty()) {
+        Session *s = session(existing);
+        if (s && (s->statusValue() == Session::Status::Failed || s->statusValue() == Session::Status::Closed)) {
+            m_historyIds.insert(s, m_history->begin(s->connectionId(), s->name(), s->host(), s->proto()));
+            s->reconnect();
+        }
+        return existing;
+    }
+
+    const QVariantMap c = m_connections->get(connectionId);
+    if (c.isEmpty()) return {};
+
+    Session *s = nullptr;
+    const QString proto = c.value("proto").toString();
+    if (proto == QLatin1String("vnc"))
+        s = new VncSession(c, m_credentials->password(connectionId), this);
+    else
+        s = new UnsupportedSession(c, this);
+
+    connect(s, &Session::statusChanged, this, [this, s] {
+        const int i = m_sessions.indexOf(s);
+        if (i >= 0) emit dataChanged(index(i), index(i), {StatusRole});
+        if (s->statusValue() == Session::Status::Connected)
+            m_connections->markConnected(s->connectionId());
+    });
+    connect(s, &Session::finished, this, [this, s] { onFinished(s); });
+    connect(s, &Session::passwordToRemember, this, [this](const QString &id, const QString &user, const QString &pw) {
+        m_credentials->setPassword(id, pw);
+        QVariantMap c = m_connections->get(id);
+        if (!user.isEmpty() && c.value("username").toString().isEmpty()) {
+            c["username"] = user;
+            m_connections->save(c);
+        }
+    });
+
+    beginInsertRows({}, m_sessions.size(), m_sessions.size());
+    m_sessions.append(s);
+    endInsertRows();
+    emit countChanged();
+    emit openSessionsChanged();
+
+    const int port = c.value("port").toInt();
+    const QString server = port > 0 ? QStringLiteral("%1:%2").arg(c.value("host").toString()).arg(port)
+                                    : c.value("host").toString();
+    m_historyIds.insert(s, m_history->begin(connectionId, s->name(), server, proto));
+    s->start();
+    return s->sessionId();
+}
+
+QString SessionManager::openQuick(const QVariantMap &connection)
+{
+    const QString id = m_connections->save(connection);
+    return open(id);
+}
+
+void SessionManager::onFinished(Session *s)
+{
+    const QString historyId = m_historyIds.take(s);
+    if (historyId.isEmpty()) return;
+    QString outcome = s->outcome();
+    if (outcome.isEmpty()) outcome = QStringLiteral("completed");
+    m_history->finish(historyId, outcome, s->message());
+}
+
+void SessionManager::close(const QString &sessionId)
+{
+    const int i = indexOf(sessionId);
+    if (i < 0) return;
+    Session *s = m_sessions.at(i);
+    s->stop();
+    onFinished(s);
+    beginRemoveRows({}, i, i);
+    m_sessions.removeAt(i);
+    endRemoveRows();
+    emit countChanged();
+    emit openSessionsChanged();
+    s->deleteLater();
+}
+
+Session *SessionManager::session(const QString &sessionId) const
+{
+    const int i = indexOf(sessionId);
+    return i >= 0 ? m_sessions.at(i) : nullptr;
+}
+
+QString SessionManager::sessionForConnection(const QString &connectionId) const
+{
+    for (Session *s : m_sessions)
+        if (s->connectionId() == connectionId) return s->sessionId();
+    return {};
+}
+
+bool SessionManager::isOpen(const QString &connectionId) const
+{
+    return !sessionForConnection(connectionId).isEmpty();
+}
+
+int SessionManager::indexOf(const QString &sessionId) const
+{
+    for (int i = 0; i < m_sessions.size(); ++i)
+        if (m_sessions.at(i)->sessionId() == sessionId) return i;
+    return -1;
+}
+
+void SessionManager::closeAll()
+{
+    while (!m_sessions.isEmpty())
+        close(m_sessions.first()->sessionId());
+}

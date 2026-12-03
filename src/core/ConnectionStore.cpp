@@ -1,0 +1,326 @@
+#include "ConnectionStore.h"
+#include "RdpFile.h"
+
+#include <QDir>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSaveFile>
+#include <QStandardPaths>
+#include <QUrl>
+#include <QUuid>
+#include <algorithm>
+
+namespace {
+
+QVariantMap defaultVnc()
+{
+    return {
+        {"quality", "automatic"},      // automatic | high | medium | low
+        {"colorDepth", 24},            // 24 | 16 | 8
+        {"scaling", "fit"},            // fit | actual
+        {"viewOnly", false},
+        {"shareSession", true},
+        {"clipboard", true},
+        {"localCursor", true},
+        {"passShortcuts", true},
+        {"auth", "automatic"},         // automatic | vnc | ard | vencrypt | none
+        {"encodings", ""},             // empty = by quality preset
+        {"compressLevel", -1},         // -1 = by quality preset
+    };
+}
+
+QVariantMap defaultRdp()
+{
+    return {
+        {"resolution", "window"},      // window | fullscreen | 1920x1080 | ...
+        {"retina", true},
+        {"security", "negotiate"},     // negotiate | nla | tls | rdp
+        {"redirection", true},         // GNOME remote login / RDS brokers
+        {"gfx", true},                 // graphics pipeline, H.264
+        {"clipboard", true},
+        {"audio", true},
+        {"microphone", false},
+        {"sharedFolder", ""},
+        {"multiMonitor", false},
+        {"gateway", ""},
+        {"gatewayUser", ""},
+        {"ignoreCert", false},
+    };
+}
+
+QVariantMap defaultSsh()
+{
+    return {
+        {"identityFile", ""},
+        {"agent", true},
+        {"sshConfig", true},
+        {"fontSize", 13},
+    };
+}
+
+QVariantMap mergeDefaults(const QVariantMap &defaults, const QVariant &value)
+{
+    QVariantMap out = defaults;
+    const QVariantMap given = value.toMap();
+    for (auto it = given.cbegin(); it != given.cend(); ++it)
+        out.insert(it.key(), it.value());
+    return out;
+}
+
+} // namespace
+
+ConnectionStore::ConnectionStore(QObject *parent)
+    : QAbstractListModel(parent)
+{
+    load();
+}
+
+int ConnectionStore::rowCount(const QModelIndex &parent) const
+{
+    return parent.isValid() ? 0 : m_items.size();
+}
+
+QVariant ConnectionStore::data(const QModelIndex &index, int role) const
+{
+    if (!index.isValid() || index.row() >= m_items.size())
+        return {};
+    const QVariantMap &c = m_items.at(index.row());
+    const QString proto = c.value("proto").toString();
+    switch (role) {
+    case IdRole: return c.value("id");
+    case Qt::DisplayRole:
+    case NameRole: return c.value("name");
+    case ProtoRole: return proto;
+    case HostRole: return c.value("host");
+    case PortRole: return c.value("port");
+    case UsernameRole: return c.value("username");
+    case DomainRole: return c.value("domain");
+    case GroupRole: return c.value("group");
+    case OsRole: return c.value("os");
+    case FavoriteRole: return c.value("favorite").toBool();
+    case LastConnectedRole: return c.value("lastConnected");
+    case LastConnectedTextRole: {
+        const QDateTime when = QDateTime::fromString(c.value("lastConnected").toString(), Qt::ISODate);
+        return when.isValid() ? relativeTime(when) : QStringLiteral("Never connected");
+    }
+    case ServerLabelRole: {
+        const int port = c.value("port").toInt();
+        const QString host = c.value("host").toString();
+        return (port > 0 && port != defaultPort(proto)) ? QStringLiteral("%1:%2").arg(host).arg(port) : host;
+    }
+    case UserLabelRole: {
+        const QString user = c.value("username").toString();
+        const QString domain = c.value("domain").toString();
+        if (user.isEmpty()) return QString();
+        return domain.isEmpty() ? user : domain + QLatin1Char('\\') + user;
+    }
+    case GatewayRole: return proto == QLatin1String("rdp") ? c.value("rdp").toMap().value("gateway") : QVariant(QString());
+    case DataRole: return c;
+    }
+    return {};
+}
+
+QHash<int, QByteArray> ConnectionStore::roleNames() const
+{
+    return {
+        {IdRole, "connectionId"},
+        {NameRole, "name"},
+        {ProtoRole, "proto"},
+        {HostRole, "host"},
+        {PortRole, "port"},
+        {UsernameRole, "username"},
+        {DomainRole, "domain"},
+        {GroupRole, "group"},
+        {OsRole, "os"},
+        {FavoriteRole, "favorite"},
+        {LastConnectedRole, "lastConnected"},
+        {LastConnectedTextRole, "lastConnectedText"},
+        {ServerLabelRole, "serverLabel"},
+        {UserLabelRole, "userLabel"},
+        {GatewayRole, "gateway"},
+        {DataRole, "connectionData"},
+    };
+}
+
+int ConnectionStore::favoriteCount() const
+{
+    return int(std::count_if(m_items.cbegin(), m_items.cend(),
+                             [](const QVariantMap &c) { return c.value("favorite").toBool(); }));
+}
+
+QVariantList ConnectionStore::groups() const
+{
+    QMap<QString, int> counts; // sorted by name
+    for (const QVariantMap &c : m_items) {
+        const QString g = c.value("group").toString().trimmed();
+        if (!g.isEmpty())
+            counts[g] += 1;
+    }
+    QVariantList out;
+    for (auto it = counts.cbegin(); it != counts.cend(); ++it)
+        out.append(QVariantMap{{"name", it.key()}, {"count", it.value()}});
+    return out;
+}
+
+QVariantMap ConnectionStore::get(const QString &id) const
+{
+    const int i = indexOf(id);
+    return i >= 0 ? m_items.at(i) : QVariantMap();
+}
+
+QVariantMap ConnectionStore::newConnection(const QString &proto) const
+{
+    return normalized({{"proto", proto}});
+}
+
+int ConnectionStore::defaultPort(const QString &proto) const
+{
+    if (proto == QLatin1String("rdp")) return 3389;
+    if (proto == QLatin1String("ssh")) return 22;
+    return 5900;
+}
+
+QVariantMap ConnectionStore::normalized(QVariantMap c) const
+{
+    if (c.value("id").toString().isEmpty())
+        c["id"] = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    const QString proto = c.value("proto").toString();
+    if (proto != "rdp" && proto != "vnc" && proto != "ssh")
+        c["proto"] = "vnc";
+    for (const char *key : {"name", "host", "username", "domain", "group", "notes"})
+        if (!c.contains(key)) c[key] = QString();
+    if (!c.contains("os")) c["os"] = "unknown";
+    if (!c.contains("port")) c["port"] = 0;           // 0 = protocol default
+    if (!c.contains("favorite")) c["favorite"] = false;
+    if (c.value("name").toString().trimmed().isEmpty())
+        c["name"] = c.value("host");
+    c["vnc"] = mergeDefaults(defaultVnc(), c.value("vnc"));
+    c["rdp"] = mergeDefaults(defaultRdp(), c.value("rdp"));
+    c["ssh"] = mergeDefaults(defaultSsh(), c.value("ssh"));
+    c.remove("password"); // passwords never go to disk, only the keychain
+    return c;
+}
+
+QString ConnectionStore::save(const QVariantMap &connection)
+{
+    QVariantMap c = normalized(connection);
+    const QString id = c.value("id").toString();
+    const int i = indexOf(id);
+    if (i >= 0) {
+        c["lastConnected"] = c.contains("lastConnected") ? c["lastConnected"] : m_items[i].value("lastConnected");
+        m_items[i] = c;
+        emit dataChanged(index(i), index(i));
+    } else {
+        beginInsertRows({}, m_items.size(), m_items.size());
+        m_items.append(c);
+        endInsertRows();
+    }
+    persist();
+    emit countsChanged();
+    return id;
+}
+
+QString ConnectionStore::duplicate(const QString &id)
+{
+    QVariantMap c = get(id);
+    if (c.isEmpty()) return {};
+    c.remove("id");
+    c.remove("lastConnected");
+    c["name"] = c.value("name").toString() + QStringLiteral(" copy");
+    return save(c);
+}
+
+void ConnectionStore::remove(const QString &id)
+{
+    const int i = indexOf(id);
+    if (i < 0) return;
+    beginRemoveRows({}, i, i);
+    m_items.removeAt(i);
+    endRemoveRows();
+    persist();
+    emit countsChanged();
+}
+
+void ConnectionStore::toggleFavorite(const QString &id)
+{
+    const int i = indexOf(id);
+    if (i < 0) return;
+    m_items[i]["favorite"] = !m_items[i].value("favorite").toBool();
+    emit dataChanged(index(i), index(i));
+    persist();
+    emit countsChanged();
+}
+
+void ConnectionStore::markConnected(const QString &id)
+{
+    const int i = indexOf(id);
+    if (i < 0) return;
+    m_items[i]["lastConnected"] = QDateTime::currentDateTime().toString(Qt::ISODate);
+    emit dataChanged(index(i), index(i));
+    persist();
+}
+
+int ConnectionStore::importRdpFile(const QUrl &file)
+{
+    QVariantMap c = RdpFile::read(file.toLocalFile());
+    if (c.isEmpty()) return 0;
+    save(c);
+    return 1;
+}
+
+bool ConnectionStore::exportRdpFile(const QString &id, const QUrl &file) const
+{
+    const QVariantMap c = get(id);
+    return !c.isEmpty() && RdpFile::write(c, file.toLocalFile());
+}
+
+QString ConnectionStore::relativeTime(const QDateTime &when)
+{
+    const qint64 secs = when.secsTo(QDateTime::currentDateTime());
+    if (secs < 60) return QStringLiteral("Just now");
+    if (secs < 3600) { const auto m = secs / 60; return QStringLiteral("%1 minute%2 ago").arg(m).arg(m == 1 ? "" : "s"); }
+    if (secs < 86400) { const auto h = secs / 3600; return QStringLiteral("%1 hour%2 ago").arg(h).arg(h == 1 ? "" : "s"); }
+    const auto d = secs / 86400;
+    if (d == 1) return QStringLiteral("Yesterday");
+    if (d < 7) return QStringLiteral("%1 days ago").arg(d);
+    if (d < 14) return QStringLiteral("Last week");
+    if (d < 60) return QStringLiteral("%1 weeks ago").arg(d / 7);
+    return when.date().toString(QStringLiteral("MMM d, yyyy"));
+}
+
+int ConnectionStore::indexOf(const QString &id) const
+{
+    for (int i = 0; i < m_items.size(); ++i)
+        if (m_items.at(i).value("id").toString() == id)
+            return i;
+    return -1;
+}
+
+QString ConnectionStore::filePath() const
+{
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    QDir().mkpath(dir);
+    return dir + QStringLiteral("/connections.json");
+}
+
+void ConnectionStore::load()
+{
+    QFile f(filePath());
+    if (!f.open(QIODevice::ReadOnly)) return;
+    const QJsonArray arr = QJsonDocument::fromJson(f.readAll()).object().value("connections").toArray();
+    for (const QJsonValue &v : arr)
+        m_items.append(normalized(v.toObject().toVariantMap()));
+}
+
+void ConnectionStore::persist() const
+{
+    QJsonArray arr;
+    for (const QVariantMap &c : m_items)
+        arr.append(QJsonObject::fromVariantMap(c));
+    QSaveFile f(filePath());
+    if (!f.open(QIODevice::WriteOnly)) return;
+    f.write(QJsonDocument(QJsonObject{{"version", 1}, {"connections", arr}}).toJson());
+    f.commit();
+}

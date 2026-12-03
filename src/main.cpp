@@ -1,0 +1,62 @@
+#include <QGuiApplication>
+#include <QIcon>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQuickStyle>
+
+#include "core/Appearance.h"
+#include "core/ConnectionFilter.h"
+#include "core/ConnectionStore.h"
+#include "core/Credentials.h"
+#include "core/HistoryStore.h"
+#include "core/QuickConnect.h"
+#include "sessions/RemoteView.h"
+#include "sessions/SessionManager.h"
+
+int main(int argc, char *argv[])
+{
+    // On macOS, keep Ctrl as Ctrl and Cmd as Meta so they reach the remote
+    // machine as the keys the user actually pressed.
+    QCoreApplication::setAttribute(Qt::AA_MacDontSwapCtrlAndMeta);
+
+    QGuiApplication app(argc, argv);
+    app.setOrganizationName(QStringLiteral("Phosphor"));
+    app.setOrganizationDomain(QStringLiteral("phosphor.app"));
+    app.setApplicationName(QStringLiteral("Phosphor"));
+    app.setApplicationVersion(QStringLiteral(PHOSPHOR_VERSION));
+    app.setWindowIcon(QIcon(QStringLiteral(":/qt/qml/Phosphor/icons/app.svg")));
+
+    // Same controls on every platform: the look is defined by our QML, not the OS.
+    QQuickStyle::setStyle(QStringLiteral("Basic"));
+
+    Appearance appearance;
+    ConnectionStore connections;
+    HistoryStore history;
+    Credentials credentials;
+    QuickConnect quickConnect;
+    SessionManager sessions(&connections, &credentials, &history);
+    ConnectionFilter filter;
+    filter.setSourceModel(&connections);
+
+    qmlRegisterUncreatableType<Session>("Phosphor.Core", 1, 0, "Session", QStringLiteral("Created by SessionManager"));
+    qmlRegisterType<RemoteView>("Phosphor.Core", 1, 0, "RemoteView");
+
+    QQmlApplicationEngine engine;
+    QQmlContext *ctx = engine.rootContext();
+    ctx->setContextProperty(QStringLiteral("Store"), &connections);
+    ctx->setContextProperty(QStringLiteral("ConnectionList"), &filter);
+    ctx->setContextProperty(QStringLiteral("History"), &history);
+    ctx->setContextProperty(QStringLiteral("Credentials"), &credentials);
+    ctx->setContextProperty(QStringLiteral("QuickConnect"), &quickConnect);
+    ctx->setContextProperty(QStringLiteral("Sessions"), &sessions);
+    ctx->setContextProperty(QStringLiteral("Appearance"), &appearance);
+    ctx->setContextProperty(QStringLiteral("AppVersion"), QStringLiteral(PHOSPHOR_VERSION));
+
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &sessions, &SessionManager::closeAll);
+
+    QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
+                     [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
+    engine.loadFromModule("Phosphor", "Main");
+
+    return app.exec();
+}

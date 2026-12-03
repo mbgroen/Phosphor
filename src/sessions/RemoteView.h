@@ -1,0 +1,59 @@
+#pragma once
+
+#include <QHash>
+#include <QPointer>
+#include <QQuickItem>
+
+#include "sessions/Session.h"
+
+class QSGTexture;
+
+// Draws a Session's framebuffer and forwards mouse, wheel and keyboard input.
+// Scales to fit (keeping aspect ratio) or shows 1:1 at actual size.
+class RemoteView : public QQuickItem
+{
+    Q_OBJECT
+    Q_PROPERTY(Session *session READ session WRITE setSession NOTIFY sessionChanged)
+    Q_PROPERTY(qreal contentWidth READ contentWidth NOTIFY layoutChanged)
+    Q_PROPERTY(qreal contentHeight READ contentHeight NOTIFY layoutChanged)
+
+public:
+    explicit RemoteView(QQuickItem *parent = nullptr);
+
+    Session *session() const { return m_session; }
+    void setSession(Session *s);
+
+    qreal contentWidth() const;
+    qreal contentHeight() const;
+
+signals:
+    void sessionChanged();
+    void layoutChanged();
+
+protected:
+    QSGNode *updatePaintNode(QSGNode *old, UpdatePaintNodeData *) override;
+    void mousePressEvent(QMouseEvent *e) override;
+    void mouseReleaseEvent(QMouseEvent *e) override;
+    void mouseMoveEvent(QMouseEvent *e) override;
+    void hoverMoveEvent(QHoverEvent *e) override;
+    void wheelEvent(QWheelEvent *e) override;
+    void keyPressEvent(QKeyEvent *e) override;
+    void keyReleaseEvent(QKeyEvent *e) override;
+    void focusInEvent(QFocusEvent *e) override;
+    void focusOutEvent(QFocusEvent *e) override;
+    void geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry) override;
+
+private:
+    QRectF targetRect() const;
+    QPoint toRemote(const QPointF &p) const;
+    void sendPointer(const QPointF &pos);
+    int buttonMask(Qt::MouseButtons b) const;
+    void releaseAllKeys();
+
+    QPointer<Session> m_session;
+    bool m_frameDirty = true;
+    int m_buttons = 0;
+    QPointF m_lastPos;
+    QHash<int, quint32> m_pressed; // native scan code → keysym, so key-up matches key-down
+    QPointF m_wheelAccum;
+};

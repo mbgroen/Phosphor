@@ -1,0 +1,445 @@
+#include "VncSession.h"
+
+#include <QMetaObject>
+#include <QPointer>
+#include <cstdarg>
+#include <cstring>
+#include <rfb/rfbclient.h>
+
+namespace {
+
+// libvncclient's log functions are global; route them to the session that
+// owns the current protocol thread.
+thread_local VncSession *t_current = nullptr;
+
+void logInfo(const char *format, ...)
+{
+    char buf[1024];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(buf, sizeof buf, format, args);
+    va_end(args);
+    if (t_current) t_current->onLog(QString::fromLocal8Bit(buf).trimmed(), false);
+}
+
+void logError(const char *format, ...)
+{
+    char buf[1024];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(buf, sizeof buf, format, args);
+    va_end(args);
+    if (t_current) t_current->onLog(QString::fromLocal8Bit(buf).trimmed(), true);
+}
+
+char kTagStorage;
+void *const kTag = &kTagStorage;
+
+VncSession *self(rfbClient *c) { return static_cast<VncSession *>(rfbClientGetClientData(c, kTag)); }
+
+char *cbGetPassword(rfbClient *c) { return self(c)->onGetPassword(); }
+rfbCredential *cbGetCredential(rfbClient *c, int type) { return static_cast<rfbCredential *>(self(c)->onGetCredential(type)); }
+rfbBool cbMalloc(rfbClient *c) { return self(c)->onMallocFramebuffer(c) ? TRUE : FALSE; }
+void cbUpdate(rfbClient *c, int x, int y, int w, int h) { self(c)->onFramebufferUpdate(x, y, w, h); }
+void cbFinished(rfbClient *c) { self(c)->onFinishedUpdate(); }
+void cbCursor(rfbClient *c, int xh, int yh, int w, int h, int bpp) { self(c)->onCursorShape(xh, yh, w, h, bpp); }
+void cbCutText(rfbClient *c, const char *text, int len) { self(c)->onCutText(QByteArray(text, len), false); }
+void cbCutTextUtf8(rfbClient *c, const char *text, int len) { self(c)->onCutText(QByteArray(text, len), true); }
+
+// Encoding presets, roughly matching the picture-quality choices of common viewers.
+struct QualityPreset { const char *encodings; int compress; int quality; bool jpeg; };
+
+QualityPreset presetFor(const QString &q)
+{
+    if (q == QLatin1String("high"))   return {"zrle tight zlib hextile copyrect raw", 1, 9, false};
+    if (q == QLatin1String("medium")) return {"tight zrle zlib hextile copyrect raw", 6, 6, true};
+    if (q == QLatin1String("low"))    return {"tight zrle zlib hextile copyrect raw", 9, 2, true};
+    return {"tight zrle ultra copyrect hextile zlib corre rre raw", 3, 8, true}; // automatic
+}
+
+} // namespace
+
+VncSession::VncSession(const QVariantMap &connection, const QString &password, QObject *parent)
+    : Session(connection, parent)
+    , m_username(connection.value("username").toString())
+    , m_password(password)
+{
+    const QVariantMap vnc = connection.value("vnc").toMap();
+    m_viewOnly = vnc.value("viewOnly").toBool();
+    m_scaleToFit = vnc.value("scaling").toString() != QLatin1String("actual");
+}
+
+VncSession::~VncSession()
+{
+    stop();
+    if (m_thread.joinable()) m_thread.join();
+}
+
+void VncSession::start()
+{
+    if (m_thread.joinable()) m_thread.join();
+    m_stop = false;
+    m_wasConnected = false;
+    m_authFailed = false;
+    m_askedForPassword = false;
+    m_lastError.clear();
+    setStatus(Status::Connecting, tr("Connecting to %1…").arg(host()));
+    m_thread = std::thread([this] { run(); });
+}
+
+void VncSession::stop()
+{
+    m_stop = true;
+    {
+        QMutexLocker lock(&m_credMutex);
+        m_credCancelled = true;
+        m_credCond.wakeAll();
+    }
+    if (m_status == Status::Connecting || m_status == Status::Authenticating || m_status == Status::Connected)
+        setStatus(Status::Closed, {}, m_wasConnected ? QStringLiteral("completed") : QStringLiteral("failed"));
+}
+
+void VncSession::reconnect()
+{
+    m_stop = true;
+    {
+        QMutexLocker lock(&m_credMutex);
+        m_credCancelled = true;
+        m_credCond.wakeAll();
+    }
+    if (m_thread.joinable()) m_thread.join();
+    {
+        QMutexLocker lock(&m_credMutex);
+        m_credCancelled = false;
+        m_credReady = false;
+    }
+    start();
+}
+
+void VncSession::applySettings(rfbClient *client)
+{
+    const QVariantMap vnc = m_connection.value("vnc").toMap();
+    const QualityPreset preset = presetFor(vnc.value("quality").toString());
+
+    static QByteArray encodings; // must outlive the client; one per process is fine
+    const QString custom = vnc.value("encodings").toString().trimmed();
+    encodings = custom.isEmpty() ? QByteArray(preset.encodings) : custom.toLatin1();
+    client->appData.encodingsString = encodings.constData();
+
+    const int compress = vnc.value("compressLevel").toInt();
+    client->appData.compressLevel = compress >= 0 ? compress : preset.compress;
+    client->appData.qualityLevel = preset.quality;
+    client->appData.enableJPEG = preset.jpeg ? TRUE : FALSE;
+    client->appData.shareDesktop = vnc.value("shareSession", true).toBool() ? TRUE : FALSE;
+    client->appData.viewOnly = FALSE; // we filter input ourselves so it can be toggled live
+    client->appData.useRemoteCursor = vnc.value("localCursor", true).toBool() ? TRUE : FALSE;
+    client->connectTimeout = 15;
+    client->readTimeout = 0;
+    client->canHandleNewFBSize = TRUE;
+}
+
+void VncSession::run()
+{
+    t_current = this;
+    rfbClientLog = logInfo;
+    rfbClientErr = logError;
+
+    rfbClient *client = rfbGetClient(8, 3, 4); // 32-bit RGBX
+    rfbClientSetClientData(client, kTag, this);
+    client->GetPassword = cbGetPassword;
+    client->GetCredential = cbGetCredential;
+    client->MallocFrameBuffer = cbMalloc;
+    client->GotFrameBufferUpdate = cbUpdate;
+    client->FinishedFrameBufferUpdate = cbFinished;
+    client->GotCursorShape = cbCursor;
+    client->GotXCutText = cbCutText;
+    client->GotXCutTextUTF8 = cbCutTextUtf8;
+    applySettings(client);
+
+    const QByteArray hostBytes = host().toUtf8();
+    client->serverHost = strdup(hostBytes.constData());
+    const int port = m_connection.value("port").toInt();
+    client->serverPort = port > 0 ? port : 5900;
+
+    m_client = client;
+    int argc = 0;
+    if (!rfbInitClient(client, &argc, nullptr)) {
+        // rfbInitClient frees the client on failure
+        m_client = nullptr;
+        QString outcome;
+        const QString msg = classifyFailure(&outcome);
+        QMetaObject::invokeMethod(this, [this, msg, outcome] {
+            if (m_status != Status::Closed) setStatus(Status::Failed, msg, outcome);
+        }, Qt::QueuedConnection);
+        t_current = nullptr;
+        return;
+    }
+
+    m_wasConnected = true;
+    const QString desktop = QString::fromUtf8(client->desktopName ? client->desktopName : "");
+    QMetaObject::invokeMethod(this, [this, desktop] {
+        m_serverName = desktop;
+        emit frameSizeChanged();
+        setStatus(Status::Connected);
+    }, Qt::QueuedConnection);
+
+    bool lost = false;
+    while (!m_stop) {
+        drainInput(client);
+        const int n = WaitForMessage(client, 20000); // 20 ms
+        if (n < 0) { lost = true; break; }
+        if (n > 0 && !HandleRFBServerMessage(client)) { lost = true; break; }
+    }
+
+    m_client = nullptr;
+    rfbClientCleanup(client);
+
+    if (lost && !m_stop) {
+        const QString err = m_lastError;
+        QMetaObject::invokeMethod(this, [this, err] {
+            setStatus(Status::Failed, tr("The connection to %1 was lost.").arg(host())
+                      + (err.isEmpty() ? QString() : QStringLiteral("\n") + err),
+                      QStringLiteral("lost"));
+        }, Qt::QueuedConnection);
+    }
+    t_current = nullptr;
+}
+
+QString VncSession::classifyFailure(QString *outcome) const
+{
+    const QString e = m_lastError;
+    if (m_stop) { *outcome = QStringLiteral("failed"); return tr("Cancelled."); }
+    if (m_authFailed || e.contains(QLatin1String("auth"), Qt::CaseInsensitive)
+        || e.contains(QLatin1String("password"), Qt::CaseInsensitive)) {
+        *outcome = QStringLiteral("auth");
+        return tr("The server did not accept the user name or password.");
+    }
+    if (e.contains(QLatin1String("Unknown authentication scheme"), Qt::CaseInsensitive)
+        || e.contains(QLatin1String("security type"), Qt::CaseInsensitive)) {
+        *outcome = QStringLiteral("failed");
+        return tr("The server asked for a sign-in method Phosphor doesn't support yet.\n"
+                  "On RealVNC Server, set Authentication to “VNC password”.\n(%1)").arg(e);
+    }
+    if (e.contains(QLatin1String("connect"), Qt::CaseInsensitive) || e.contains(QLatin1String("resolve"), Qt::CaseInsensitive)
+        || e.contains(QLatin1String("timed out"), Qt::CaseInsensitive) || e.isEmpty()) {
+        *outcome = QStringLiteral("unreachable");
+        return tr("Couldn't reach %1. Check that the computer is on and that a VNC server is running.").arg(host())
+            + (e.isEmpty() ? QString() : QStringLiteral("\n(%1)").arg(e));
+    }
+    *outcome = QStringLiteral("failed");
+    return e;
+}
+
+void VncSession::onLog(const QString &line, bool error)
+{
+    if (line.isEmpty()) return;
+    if (error) m_lastError = line;
+    if (line.contains(QLatin1String("authentication failed"), Qt::CaseInsensitive)
+        || line.contains(QLatin1String("Authentication failure"), Qt::CaseInsensitive))
+        m_authFailed = true;
+    qDebug("[vnc %s] %s", qPrintable(host()), qPrintable(line));
+}
+
+bool VncSession::waitForCredentials(bool needUser)
+{
+    {
+        QMutexLocker lock(&m_credMutex);
+        m_credReady = false;
+        m_credCancelled = false;
+        m_needUsername = needUser;
+    }
+    QMetaObject::invokeMethod(this, [this] {
+        setStatus(Status::Authenticating, tr("Sign in to %1").arg(host()));
+        emit credentialsRequested();
+    }, Qt::QueuedConnection);
+
+    QMutexLocker lock(&m_credMutex);
+    while (!m_credReady && !m_credCancelled && !m_stop)
+        m_credCond.wait(&m_credMutex, 200);
+    return m_credReady && !m_credCancelled;
+}
+
+void VncSession::provideCredentials(const QString &username, const QString &password, bool remember)
+{
+    {
+        QMutexLocker lock(&m_credMutex);
+        if (!username.isEmpty()) m_username = username;
+        m_password = password;
+        m_credReady = true;
+        m_credCond.wakeAll();
+    }
+    setStatus(Status::Connecting, tr("Signing in…"));
+    if (remember)
+        emit passwordToRemember(connectionId(), username, password);
+}
+
+void VncSession::cancelCredentials()
+{
+    {
+        QMutexLocker lock(&m_credMutex);
+        m_credCancelled = true;
+        m_credCond.wakeAll();
+    }
+    stop();
+}
+
+char *VncSession::onGetPassword()
+{
+    if (m_password.isEmpty() || m_askedForPassword) {
+        if (!waitForCredentials(false)) return strdup("");
+    }
+    m_askedForPassword = true;
+    return strdup(m_password.toUtf8().constData());
+}
+
+void *VncSession::onGetCredential(int type)
+{
+    auto *cred = static_cast<rfbCredential *>(calloc(1, sizeof(rfbCredential)));
+    if (type == rfbCredentialTypeUser) {
+        if (m_username.isEmpty() || m_password.isEmpty() || m_askedForPassword) {
+            if (!waitForCredentials(true)) { free(cred); return nullptr; }
+        }
+        m_askedForPassword = true;
+        cred->userCredential.username = strdup(m_username.toUtf8().constData());
+        cred->userCredential.password = strdup(m_password.toUtf8().constData());
+        return cred;
+    }
+    if (type == rfbCredentialTypeX509) {
+        // No client certificate; server certificate is accepted without a CA
+        // (most home servers use self-signed certificates). Certificate pinning
+        // is on the roadmap.
+        cred->x509Credential.x509CACertFile = nullptr;
+        cred->x509Credential.x509CACrlFile = nullptr;
+        cred->x509Credential.x509ClientCertFile = nullptr;
+        cred->x509Credential.x509ClientKeyFile = nullptr;
+        cred->x509Credential.x509CrlVerifyMode = rfbX509CrlVerifyNone;
+        return cred;
+    }
+    free(cred);
+    return nullptr;
+}
+
+bool VncSession::onMallocFramebuffer(rfbClient *client)
+{
+    const int w = client->width, h = client->height;
+    {
+        QMutexLocker lock(&m_frameMutex);
+        m_frame = QImage(w, h, QImage::Format_RGBX8888);
+        m_frame.fill(Qt::black);
+        // libvncclient draws straight into our QImage's pixels.
+        client->frameBuffer = m_frame.bits();
+    }
+    QMetaObject::invokeMethod(this, [this, w, h] {
+        m_frameSize = QSize(w, h);
+        emit frameSizeChanged();
+    }, Qt::QueuedConnection);
+    return true;
+}
+
+void VncSession::onFramebufferUpdate(int x, int y, int w, int h)
+{
+    m_dirty = m_dirty.united(QRect(x, y, w, h));
+}
+
+void VncSession::onFinishedUpdate()
+{
+    if (m_dirty.isEmpty()) return;
+    const QRect dirty = m_dirty;
+    m_dirty = QRect();
+    emit frameUpdated(dirty); // queued to the GUI thread by the receiver
+}
+
+void VncSession::onCursorShape(int xhot, int yhot, int w, int h, int bpp)
+{
+    if (!m_client || !m_client->rcSource || w <= 0 || h <= 0 || bpp != 4) return;
+    QImage img(w, h, QImage::Format_ARGB32);
+    const quint8 *src = m_client->rcSource;
+    const quint8 *mask = m_client->rcMask;
+    for (int yy = 0; yy < h; ++yy) {
+        QRgb *line = reinterpret_cast<QRgb *>(img.scanLine(yy));
+        for (int xx = 0; xx < w; ++xx) {
+            const int i = yy * w + xx;
+            const quint8 *p = src + i * 4; // R G B X (our client pixel format)
+            const bool visible = mask ? mask[i] != 0 : true;
+            line[xx] = visible ? qRgba(p[0], p[1], p[2], 255) : qRgba(0, 0, 0, 0);
+        }
+    }
+    emit cursorChanged(img, xhot, yhot);
+}
+
+void VncSession::onCutText(const QByteArray &text, bool utf8)
+{
+    if (!m_connection.value("vnc").toMap().value("clipboard", true).toBool()) return;
+    emit remoteClipboard(utf8 ? QString::fromUtf8(text) : QString::fromLatin1(text));
+}
+
+void VncSession::pointerEvent(int x, int y, int buttonMask)
+{
+    if (m_viewOnly || m_status != Status::Connected) return;
+    QMutexLocker lock(&m_inputMutex);
+    // Coalesce pure moves so a fast mouse doesn't flood the queue.
+    if (!m_input.isEmpty() && m_input.last().kind == InputEvent::Pointer && m_input.last().buttons == buttonMask) {
+        m_input.last().x = x;
+        m_input.last().y = y;
+        return;
+    }
+    InputEvent e{InputEvent::Pointer};
+    e.x = x; e.y = y; e.buttons = buttonMask;
+    m_input.enqueue(e);
+}
+
+void VncSession::keyEvent(quint32 keysym, bool down)
+{
+    if (m_viewOnly || m_status != Status::Connected || keysym == 0) return;
+    QMutexLocker lock(&m_inputMutex);
+    InputEvent e{InputEvent::Key};
+    e.keysym = keysym; e.down = down;
+    m_input.enqueue(e);
+}
+
+void VncSession::sendCtrlAltDel()
+{
+    keyEvent(0xffe3, true);  // Control_L
+    keyEvent(0xffe9, true);  // Alt_L
+    keyEvent(0xffff, true);  // Delete
+    keyEvent(0xffff, false);
+    keyEvent(0xffe9, false);
+    keyEvent(0xffe3, false);
+}
+
+void VncSession::sendClipboardText(const QString &text)
+{
+    if (m_viewOnly || m_status != Status::Connected) return;
+    if (!m_connection.value("vnc").toMap().value("clipboard", true).toBool()) return;
+    QMutexLocker lock(&m_inputMutex);
+    InputEvent e{InputEvent::Clipboard};
+    e.text = text;
+    m_input.enqueue(e);
+}
+
+void VncSession::drainInput(rfbClient *client)
+{
+    QQueue<InputEvent> events;
+    {
+        QMutexLocker lock(&m_inputMutex);
+        events.swap(m_input);
+    }
+    for (const InputEvent &e : events) {
+        switch (e.kind) {
+        case InputEvent::Pointer:
+            SendPointerEvent(client, e.x, e.y, e.buttons);
+            break;
+        case InputEvent::Key:
+            SendKeyEvent(client, e.keysym, e.down ? TRUE : FALSE);
+            break;
+        case InputEvent::Clipboard: {
+            QByteArray utf8 = e.text.toUtf8();
+            if (!SendClientCutTextUTF8(client, utf8.data(), utf8.size())) {
+                QByteArray latin = e.text.toLatin1();
+                SendClientCutText(client, latin.data(), latin.size());
+            }
+            break;
+        }
+        }
+    }
+}

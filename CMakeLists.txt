@@ -1,0 +1,110 @@
+cmake_minimum_required(VERSION 3.21)
+
+project(Phosphor VERSION 0.1.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTOMOC ON)
+
+find_package(Qt6 6.5 REQUIRED COMPONENTS Quick QuickControls2 Svg Network)
+qt_standard_project_setup(REQUIRES 6.5)
+
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(VNCCLIENT REQUIRED IMPORTED_TARGET libvncclient)
+find_package(Qt6Keychain REQUIRED)
+
+qt_add_executable(Phosphor
+    MACOSX_BUNDLE
+    WIN32
+    src/main.cpp
+    src/core/ConnectionStore.h src/core/ConnectionStore.cpp
+    src/core/ConnectionFilter.h src/core/ConnectionFilter.cpp
+    src/core/HistoryStore.h src/core/HistoryStore.cpp
+    src/core/Credentials.h src/core/Credentials.cpp
+    src/core/QuickConnect.h src/core/QuickConnect.cpp
+    src/core/RdpFile.h src/core/RdpFile.cpp
+    src/core/Appearance.h src/core/Appearance.cpp
+    src/sessions/Session.h src/sessions/Session.cpp
+    src/sessions/VncSession.h src/sessions/VncSession.cpp
+    src/sessions/SessionManager.h src/sessions/SessionManager.cpp
+    src/sessions/RemoteView.h src/sessions/RemoteView.cpp
+    src/sessions/KeyMap.h src/sessions/KeyMap.cpp
+)
+
+file(GLOB PHOSPHOR_QML RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} qml/*.qml)
+foreach(f IN LISTS PHOSPHOR_QML)
+    get_filename_component(name ${f} NAME)
+    # Serve QML from the module root so the singleton isn't shadowed by the
+    # implicit same-directory import.
+    set_source_files_properties(${f} PROPERTIES QT_RESOURCE_ALIAS ${name})
+endforeach()
+set_source_files_properties(qml/PTheme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+
+qt_add_qml_module(Phosphor
+    URI Phosphor
+    VERSION 1.0
+    QML_FILES
+        qml/Main.qml
+        qml/PTheme.qml
+        qml/Sidebar.qml
+        qml/SidebarItem.qml
+        qml/PageHeader.qml
+        qml/HeroCard.qml
+        qml/ConnectionsPage.qml
+        qml/HistoryPage.qml
+        qml/SessionPage.qml
+        qml/ConnectionEditor.qml
+        qml/PButton.qml
+        qml/PTextField.qml
+        qml/PIcon.qml
+        qml/OsBadge.qml
+        qml/FormRow.qml
+    RESOURCES
+        icons/app.svg
+        icons/grid.svg
+        icons/star.svg
+        icons/star-fill.svg
+        icons/clock.svg
+        icons/folder.svg
+        icons/gear.svg
+        icons/search.svg
+        icons/bolt.svg
+        icons/plus.svg
+        icons/import.svg
+        icons/trash.svg
+        icons/shield.svg
+        icons/monitor.svg
+        icons/terminal.svg
+        icons/vnc.svg
+        icons/expand.svg
+        icons/close.svg
+        icons/keyboard.svg
+        icons/eye.svg
+        icons/fit.svg
+        icons/servers.svg
+        icons/history.svg
+)
+
+target_include_directories(Phosphor PRIVATE src)
+
+target_compile_definitions(Phosphor PRIVATE
+    PHOSPHOR_VERSION="${PROJECT_VERSION}")
+
+target_link_libraries(Phosphor PRIVATE
+    Qt6::Quick
+    Qt6::QuickControls2
+    Qt6::Svg
+    Qt6::Network
+    PkgConfig::VNCCLIENT
+    Qt6Keychain::Qt6Keychain
+)
+
+set_target_properties(Phosphor PROPERTIES
+    MACOSX_BUNDLE_GUI_IDENTIFIER app.phosphor.Phosphor
+    MACOSX_BUNDLE_BUNDLE_NAME Phosphor
+    MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
+    MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
+    MACOSX_BUNDLE_INFO_PLIST ${CMAKE_SOURCE_DIR}/packaging/macos/Info.plist.in
+)
+
+install(TARGETS Phosphor BUNDLE DESTINATION . RUNTIME DESTINATION bin)
