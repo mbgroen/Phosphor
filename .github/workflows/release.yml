@@ -128,9 +128,13 @@ jobs:
         run: |
           cd build-windows/stage
           # Only Windows' own folders on the PATH: everything else must come from the program folder.
-          PATH=/c/Windows/System32:/c/Windows /usr/bin/timeout 10 ./Phosphor.exe > run.txt 2>&1 || status=$?
+          # QT_FORCE_STDERR_LOGGING: a GUI program's Qt messages otherwise go to the debugger only.
+          QT_FORCE_STDERR_LOGGING=1 PATH=/c/Windows/System32:/c/Windows /usr/bin/timeout 10 ./Phosphor.exe > run.txt 2>&1 || status=$?
           cat run.txt
-          [ "${status:-0}" = 124 ] || { echo "::error::Phosphor.exe exited early (${status:-0})."; exit 1; }
+          if [ "${status:-0}" != 124 ]; then
+            echo "Deployed QML modules:"; find qml -name qmldir | sort
+            echo "::error::Phosphor.exe exited early (${status:-0})."; exit 1
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: phosphor-windows
