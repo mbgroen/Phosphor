@@ -4,6 +4,7 @@
 #include <QDesktopServices>
 #include <QFileInfo>
 #include <QLocale>
+#include <QDir>
 #include <QProcess>
 #include <QUrl>
 
@@ -169,9 +170,15 @@ void TransferList::reveal(quint64 id)
     const int i = indexOf(id);
     if (i < 0) return;
     const QString path = m_items.at(i).localPath;
-#ifdef Q_OS_MACOS
+#if defined(Q_OS_MACOS)
     if (QFileInfo::exists(path)) {
         QProcess::startDetached(QStringLiteral("/usr/bin/open"), {QStringLiteral("-R"), path});
+        return;
+    }
+#elif defined(Q_OS_WIN)
+    if (QFileInfo::exists(path)) {
+        QProcess::startDetached(QStringLiteral("explorer.exe"),
+                                {QStringLiteral("/select,") + QDir::toNativeSeparators(path)});
         return;
     }
 #endif

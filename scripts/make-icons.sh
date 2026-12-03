@@ -2,6 +2,8 @@
 # Regenerates the platform icon files from icons/app.svg:
 #   packaging/macos/Phosphor.icns   (macOS app bundle)
 #   packaging/png/phosphor-<n>.png  (Linux desktop entry, docs)
+#   packaging/windows/Phosphor.ico  (Windows program and installer icon)
+#   packaging/windows/welcome.bmp, header.bmp  (Windows installer pictures)
 # Run after changing icons/app.svg, then commit the results.
 set -euo pipefail
 
@@ -32,5 +34,23 @@ mkdir -p "$ROOT/packaging/png"
 for s in 48 128 256 512; do
     "$RENDER" "$SVG" "$ROOT/packaging/png/phosphor-$s.png" "$s"
 done
+
+# Windows: one .ico with every size Explorer and the taskbar ask for (PNG-compressed entries).
+mkdir -p "$ROOT/packaging/windows" "$WORK/ico"
+for s in 16 20 24 32 40 48 64 96 128 256; do
+    "$RENDER" "$SVG" "$WORK/ico/$s.png" "$s"
+done
+python3 - "$WORK/ico" "$ROOT/packaging/windows/Phosphor.ico" <<'PY'
+import os, struct, sys
+sizes = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256]
+images = [open(os.path.join(sys.argv[1], '%d.png' % s), 'rb').read() for s in sizes]
+offset = 6 + 16 * len(sizes)
+out = struct.pack('<HHH', 0, 1, len(sizes))
+for s, data in zip(sizes, images):
+    out += struct.pack('<BBBBHHII', s % 256, s % 256, 0, 0, 1, 32, len(data), offset)
+    offset += len(data)
+open(sys.argv[2], 'wb').write(out + b''.join(images))
+PY
+"$WORK/tools/render_installer_art" "$SVG" "$ROOT/packaging/windows"
 
 echo "Icons written to packaging/"

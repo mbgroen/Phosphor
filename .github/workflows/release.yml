@@ -1,0 +1,157 @@
+# Builds the self-contained programs for macOS, Linux and Windows.
+#
+# - Publishing a GitHub release (tag vX.Y.Z) builds all three and attaches
+#   them to that release. The tag must match the version in CMakeLists.txt.
+# - "Run workflow" on the Actions tab builds them without a release; the
+#   files are then kept as workflow artifacts for a week.
+name: Build and release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Check version
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        name: Read version from CMakeLists.txt
+        run: |
+          version=$(sed -n 's/^project(Phosphor VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" = release ]; then
+            tag="${{ github.event.release.tag_name }}"
+            if [ "${tag#v}" != "$version" ]; then
+              echo "::error::Release tag $tag doesn't match the version in CMakeLists.txt ($version)."
+              exit 1
+            fi
+          fi
+
+  macos:
+    name: macOS (Apple silicon)
+    needs: version
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          brew update --quiet
+          brew install --quiet qt cmake ninja pkg-config libvncserver qtkeychain freerdp libssh libvterm
+      - name: Build and package
+        run: scripts/package-macos.sh
+      - name: Check the app runs without Homebrew
+        run: |
+          app=dist/Phosphor.app/Contents/MacOS/Phosphor
+          DYLD_PRINT_LIBRARIES=1 "$app" > /dev/null 2> dyld.txt &
+          sleep 8; kill $! || true
+          if grep -E "/opt/homebrew|/usr/local/(opt|Cellar)" dyld.txt; then
+            echo "::error::The app loaded libraries from Homebrew."; exit 1
+          fi
+          echo "Loaded $(grep -c 'Phosphor.app' dyld.txt) libraries from the bundle"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phosphor-macos
+          path: dist/*.dmg
+          if-no-files-found: error
+
+  linux:
+    name: Linux (x86_64 AppImage)
+    needs: version
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache dependencies
+        id: deps
+        uses: actions/cache@v4
+        with:
+          path: /opt/phosphor-deps
+          key: linux-deps-${{ runner.arch }}-${{ hashFiles('scripts/build-linux-deps.sh') }}
+      - name: Build dependencies
+        if: steps.deps.outputs.cache-hit != 'true'
+        run: |
+          sudo mkdir -p /opt/phosphor-deps && sudo chown "$USER" /opt/phosphor-deps
+          scripts/build-linux-deps.sh /opt/phosphor-deps
+      - name: Install build tools
+        if: steps.deps.outputs.cache-hit == 'true'
+        run: scripts/build-linux-deps.sh --system-packages-only
+      - name: Build and package
+        run: scripts/package-linux.sh /opt/phosphor-deps
+      - name: Check the AppImage starts
+        run: |
+          chmod +x dist/*.AppImage
+          sudo apt-get install -y -qq xvfb xauth
+          # The real X11 plugin on a virtual screen, so the bundled X libraries are tested too.
+          APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a timeout 10 dist/*.AppImage > run.txt 2>&1 || status=$?
+          cat run.txt
+          # timeout's 124 means it was still running: good
+          [ "${status:-0}" = 124 ] || { echo "::error::The AppImage exited early (${status:-0})."; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phosphor-linux
+          path: dist/*.AppImage
+          if-no-files-found: error
+
+  windows:
+    name: Windows (x64 installer)
+    needs: version
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            zip
+          pacboy: >-
+            toolchain:p cmake:p ninja:p pkgconf:p
+            qt6-base:p qt6-declarative:p qt6-svg:p qt6-tools:p
+            freerdp:p libvncserver:p libssh:p libvterm:p qtkeychain:p nsis:p
+      - name: Build and package
+        run: scripts/package-windows.sh
+      - name: Check the program starts
+        run: |
+          cd build-windows/stage
+          # Only Windows' own folders on the PATH: everything else must come from the program folder.
+          PATH=/c/Windows/System32:/c/Windows /usr/bin/timeout 10 ./Phosphor.exe > run.txt 2>&1 || status=$?
+          cat run.txt
+          [ "${status:-0}" = 124 ] || { echo "::error::Phosphor.exe exited early (${status:-0})."; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phosphor-windows
+          path: |
+            dist/*.exe
+            dist/*.zip
+          if-no-files-found: error
+
+  publish:
+    name: Attach to release
+    if: github.event_name == 'release'
+    needs: [macos, linux, windows]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" dist/* --clobber --repo "${{ github.repository }}"

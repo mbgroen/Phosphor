@@ -59,6 +59,8 @@ set_source_files_properties(qml/PTheme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE
 qt_add_qml_module(Phosphor
     URI Phosphor
     VERSION 1.0
+    # Keep the module folder apart from the program: on Linux both would be build/Phosphor.
+    OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/qml/Phosphor
     QML_FILES
         qml/Main.qml
         qml/PTheme.qml
@@ -122,6 +124,13 @@ qt_add_qml_module(Phosphor
 
 target_include_directories(Phosphor PRIVATE src)
 
+if(WIN32)
+    # Program icon and version details for Explorer
+    set(PHOSPHOR_ICO ${CMAKE_SOURCE_DIR}/packaging/windows/Phosphor.ico)
+    configure_file(packaging/windows/phosphor.rc.in ${CMAKE_BINARY_DIR}/phosphor.rc @ONLY)
+    target_sources(Phosphor PRIVATE ${CMAKE_BINARY_DIR}/phosphor.rc)
+endif()
+
 target_compile_definitions(Phosphor PRIVATE
     PHOSPHOR_VERSION="${PROJECT_VERSION}")
 
@@ -161,3 +170,14 @@ target_include_directories(phosphor-sftp-test PRIVATE src)
 target_link_libraries(phosphor-sftp-test PRIVATE Qt6::Gui PkgConfig::LIBSSH PkgConfig::VTERM)
 
 install(TARGETS Phosphor BUNDLE DESTINATION . RUNTIME DESTINATION bin)
+
+# End-to-end RDP clipboard check against a server that shares its clipboard
+# between clients (see tests/rdp_clipboard_test.cpp).
+add_executable(phosphor-rdp-clipboard-test EXCLUDE_FROM_ALL
+    tests/rdp_clipboard_test.cpp
+    src/sessions/Session.h src/sessions/Session.cpp
+    src/sessions/RdpSession.h src/sessions/RdpSession.cpp
+    src/sessions/KeyMap.h src/sessions/KeyMap.cpp
+)
+target_include_directories(phosphor-rdp-clipboard-test PRIVATE src)
+target_link_libraries(phosphor-rdp-clipboard-test PRIVATE Qt6::Gui PkgConfig::FREERDP)

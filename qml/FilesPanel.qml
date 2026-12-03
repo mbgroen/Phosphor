@@ -493,7 +493,7 @@ Rectangle {
                     width: 26; height: 26; iconSize: tr.active ? 12 : 15
                     iconName: tr.active ? "close" : "search"
                     visible: tr.active || (tr.state === "done")
-                    tip: tr.active ? qsTr("Cancel") : (tr.upload ? qsTr("Show the original") : qsTr("Show in Finder"))
+                    tip: tr.active ? qsTr("Cancel") : (tr.upload ? qsTr("Show the original") : (Qt.platform.os === "osx" ? qsTr("Show in Finder") : Qt.platform.os === "windows" ? qsTr("Show in Explorer") : qsTr("Show in folder")))
                     onClicked: tr.active ? panel.transfers.cancel(tr.transferId) : panel.transfers.reveal(tr.transferId)
                 }
             }

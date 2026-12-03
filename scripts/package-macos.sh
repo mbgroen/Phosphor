@@ -54,6 +54,13 @@ if [[ -n "$leftovers" ]]; then
     exit 1
 fi
 
+# The oldest macOS the app runs on is the newest minimum among the bundled
+# binaries (Homebrew builds for the macOS it runs on); say so in Info.plist.
+minos=$(find "$APP" -type f -print0 | xargs -0 file | grep "Mach-O" | cut -d: -f1 | while read -r f; do
+            otool -l "$f" | awk '/LC_BUILD_VERSION/{b=1} b && /minos/{print $2; b=0}'; done | sort -V | tail -1)
+/usr/libexec/PlistBuddy -c "Set :LSMinimumSystemVersion ${minos:-13.0}" "$APP/Contents/Info.plist"
+echo "Runs on macOS ${minos:-13.0} or later"
+
 # Ad-hoc signature so macOS will run the modified bundle. Replace "-" with a
 # Developer ID identity (and notarize) for public releases.
 codesign --force --deep --sign - "$APP"

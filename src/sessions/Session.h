@@ -98,6 +98,9 @@ public:
     }
     Q_INVOKABLE virtual void sendCtrlAltDel() {}
     virtual void sendClipboardText(const QString &text) { Q_UNUSED(text) }
+    // Protocols that can carry pictures (RDP) take them too.
+    virtual bool acceptsClipboardImages() const { return false; }
+    virtual void sendClipboardImage(const QImage &image) { Q_UNUSED(image) }
 
     // Text sessions (SSH) have a terminal instead of a framebuffer.
     virtual Terminal *terminal() const { return nullptr; }
@@ -119,6 +122,7 @@ signals:
     void frameUpdated(const QRect &dirty);
     void cursorChanged(const QImage &image, int hotX, int hotY);
     void remoteClipboard(const QString &text);
+    void remoteClipboardImage(const QImage &image);
     void optionsChanged();
     void credentialsRequested();
     void certificateRequested();

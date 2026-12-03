@@ -8,9 +8,11 @@
 #include <QStandardPaths>
 #include <QSysInfo>
 
+#include <freerdp/channels/cliprdr.h>
 #include <freerdp/channels/disp.h>
 #include <freerdp/client.h>
 #include <freerdp/client/channels.h>
+#include <freerdp/client/cliprdr.h>
 #include <freerdp/client/cmdline.h>
 #include <freerdp/client/disp.h>
 #include <freerdp/codec/color.h>
@@ -27,6 +29,10 @@
 #include <cstdlib>
 #include <cstring>
 
+#ifndef Q_OS_WIN
+#include <sys/stat.h>
+#endif
+
 namespace {
 
 // Our context: FreeRDP's client context plus a pointer back to the session.
@@ -34,6 +40,18 @@ struct PhContext {
     rdpClientContext common;
     RdpSession *session;
 };
+
+#ifndef Q_OS_WIN
+// freerdp_new() sets the process umask to 077 and leaves it there, which would
+// make every file Phosphor writes afterwards (downloads, settings, exports)
+// private. Remember the real one at start-up, before any threads exist, and
+// put it back after FreeRDP is done.
+const mode_t kProcessUmask = [] {
+    const mode_t m = umask(022);
+    umask(m);
+    return m;
+}();
+#endif
 
 // The session whose context is being created (ClientNew runs inside
 // freerdp_client_context_new, before we can store anything ourselves).
@@ -153,6 +171,110 @@ bool isAuthError(quint32 e)
         || e == FREERDP_ERROR_CONNECT_WRONG_PASSWORD || e == FREERDP_ERROR_CONNECT_NO_OR_MISSING_CREDENTIALS;
 }
 
+// ---- clipboard formats ----
+
+// Standard Windows clipboard format ids.
+constexpr quint32 kCfText = 1, kCfDib = 8, kCfUnicodeText = 13;
+
+QByteArray textToUtf16(const QString &text)
+{
+    QString t = text;
+    t.replace(QLatin1String("\r\n"), QLatin1String("\n")).replace(QLatin1Char('\n'), QLatin1String("\r\n"));
+    QByteArray out(reinterpret_cast<const char *>(t.utf16()), t.size() * 2);
+    out.append(2, '\0');
+    return out;
+}
+
+QString textFromClipboard(quint32 format, const quint8 *data, quint32 size)
+{
+    QString t;
+    if (format == kCfUnicodeText) {
+        const auto *u = reinterpret_cast<const char16_t *>(data);
+        qsizetype n = qsizetype(size / 2);
+        for (qsizetype i = 0; i < n; ++i) if (u[i] == 0) { n = i; break; }
+        t = QString::fromUtf16(u, n);
+    } else {
+        t = QString::fromLocal8Bit(reinterpret_cast<const char *>(data), qstrnlen(reinterpret_cast<const char *>(data), size));
+    }
+    t.replace(QLatin1String("\r\n"), QLatin1String("\n"));
+    return t;
+}
+
+quint32 le32(const quint8 *p) { return quint32(p[0]) | quint32(p[1]) << 8 | quint32(p[2]) << 16 | quint32(p[3]) << 24; }
+
+// CF_DIB is a BMP file without its 14-byte file header.
+QImage imageFromDib(const quint8 *data, quint32 size)
+{
+    if (size < 40) return {};
+    const quint32 headerSize = le32(data);
+    const quint16 bits = quint16(data[14] | data[15] << 8);
+    const quint32 compression = le32(data + 16);
+    quint32 colors = le32(data + 32);
+    if (colors == 0 && bits <= 8) colors = 1u << bits;
+    quint32 masks = (compression == 3 /* BI_BITFIELDS */ && headerSize == 40) ? 12 : 0;
+    const quint32 offset = 14 + headerSize + masks + colors * 4;
+    QByteArray bmp("BM", 2);
+    auto put32 = [&bmp](quint32 v) { for (int i = 0; i < 4; ++i) bmp.append(char((v >> (8 * i)) & 0xff)); };
+    put32(14 + size);
+    put32(0);
+    put32(offset);
+    bmp.append(reinterpret_cast<const char *>(data), qsizetype(size));
+    return QImage::fromData(bmp, "BMP");
+}
+
+// A plain 24-bit bottom-up DIB: the variant every receiver understands.
+QByteArray imageToDib(const QImage &image)
+{
+    const QImage img = image.convertToFormat(QImage::Format_RGB888);
+    const int w = img.width(), h = img.height();
+    const int stride = (w * 3 + 3) & ~3;
+    QByteArray dib(40 + stride * h, '\0');
+    auto *d = reinterpret_cast<quint8 *>(dib.data());
+    auto put32 = [](quint8 *p, quint32 v) { for (int i = 0; i < 4; ++i) p[i] = quint8(v >> (8 * i)); };
+    put32(d, 40);
+    put32(d + 4, quint32(w));
+    put32(d + 8, quint32(h)); // positive: bottom-up
+    d[12] = 1;                // planes
+    d[14] = 24;               // bits per pixel
+    put32(d + 20, quint32(stride * h));
+    put32(d + 24, 2835);      // 72 dpi
+    put32(d + 28, 2835);
+    for (int y = 0; y < h; ++y) {
+        const uchar *src = img.constScanLine(h - 1 - y);
+        quint8 *dst = d + 40 + y * stride;
+        for (int x = 0; x < w; ++x) {
+            dst[x * 3] = src[x * 3 + 2];
+            dst[x * 3 + 1] = src[x * 3 + 1];
+            dst[x * 3 + 2] = src[x * 3];
+        }
+    }
+    return dib;
+}
+
+RdpSession *clipSession(CliprdrClientContext *c) { return static_cast<RdpSession *>(c->custom); }
+
+UINT clipMonitorReady(CliprdrClientContext *c, const CLIPRDR_MONITOR_READY *)
+{
+    return clipSession(c)->onClipMonitorReady();
+}
+UINT clipServerCaps(CliprdrClientContext *, const CLIPRDR_CAPABILITIES *) { return CHANNEL_RC_OK; }
+UINT clipServerFormatList(CliprdrClientContext *c, const CLIPRDR_FORMAT_LIST *list)
+{
+    QVector<quint32> ids;
+    for (UINT32 i = 0; i < list->numFormats; ++i) ids << list->formats[i].formatId;
+    return clipSession(c)->onClipServerFormats(ids.constData(), int(ids.size()));
+}
+UINT clipServerFormatListResponse(CliprdrClientContext *, const CLIPRDR_FORMAT_LIST_RESPONSE *) { return CHANNEL_RC_OK; }
+UINT clipServerDataRequest(CliprdrClientContext *c, const CLIPRDR_FORMAT_DATA_REQUEST *r)
+{
+    return clipSession(c)->onClipDataRequest(r->requestedFormatId);
+}
+UINT clipServerDataResponse(CliprdrClientContext *c, const CLIPRDR_FORMAT_DATA_RESPONSE *r)
+{
+    return clipSession(c)->onClipDataResponse((r->common.msgFlags & CB_RESPONSE_OK) != 0, r->requestedFormatData,
+                                              r->common.dataLen);
+}
+
 } // namespace
 
 // ============================================================================
@@ -244,6 +366,9 @@ bool RdpSession::connectOnce(int attempt, quint32 *error)
     t_creating = this;
     rdpContext *context = freerdp_client_context_new(&eps);
     t_creating = nullptr;
+#ifndef Q_OS_WIN
+    umask(kProcessUmask);
+#endif
     if (!context) { *error = FREERDP_ERROR_CONNECT_FAILED; return false; }
     freerdp *instance = context->instance;
 
@@ -378,7 +503,9 @@ void RdpSession::configure(rdpContext *context)
     // NLA first and RDSTLS for the hand-over to your own session.
     const QString sec = rdp.value("security").toString();
     const bool any = sec.isEmpty() || sec == QLatin1String("negotiate");
-    freerdp_settings_set_bool(s, FreeRDP_NegotiateSecurityLayer, any ? TRUE : FALSE);
+    // Always negotiate, offering only the chosen layer, like the Microsoft client.
+    // Skipping negotiation for a fixed choice is refused by many servers.
+    freerdp_settings_set_bool(s, FreeRDP_NegotiateSecurityLayer, TRUE);
     freerdp_settings_set_bool(s, FreeRDP_NlaSecurity, (any || sec == QLatin1String("nla")) ? TRUE : FALSE);
     freerdp_settings_set_bool(s, FreeRDP_TlsSecurity, (any || sec == QLatin1String("tls")) ? TRUE : FALSE);
     freerdp_settings_set_bool(s, FreeRDP_RdpSecurity, (any || sec == QLatin1String("rdp")) ? TRUE : FALSE);
@@ -402,7 +529,7 @@ void RdpSession::configure(rdpContext *context)
     freerdp_settings_set_bool(s, FreeRDP_SupportDynamicChannels, TRUE);
     freerdp_settings_set_bool(s, FreeRDP_SupportDisplayControl, followWindow ? TRUE : FALSE);
     freerdp_settings_set_bool(s, FreeRDP_DynamicResolutionUpdate, followWindow ? TRUE : FALSE);
-    freerdp_settings_set_bool(s, FreeRDP_RedirectClipboard, FALSE); // TODO: clipboard channel
+    freerdp_settings_set_bool(s, FreeRDP_RedirectClipboard, clipboardEnabled() ? TRUE : FALSE);
     freerdp_settings_set_bool(s, FreeRDP_AudioPlayback, rdp.value("audio", true).toBool() ? TRUE : FALSE);
     freerdp_settings_set_bool(s, FreeRDP_AudioCapture, rdp.value("microphone").toBool() ? TRUE : FALSE);
 
@@ -471,6 +598,20 @@ void RdpSession::onPostDisconnect(freerdp *instance)
 
 void RdpSession::onChannelConnected(const char *name, void *iface)
 {
+    if (name && strcmp(name, CLIPRDR_SVC_CHANNEL_NAME) == 0) {
+        auto *clip = static_cast<CliprdrClientContext *>(iface);
+        clip->custom = this;
+        clip->MonitorReady = clipMonitorReady;
+        clip->ServerCapabilities = clipServerCaps;
+        clip->ServerFormatList = clipServerFormatList;
+        clip->ServerFormatListResponse = clipServerFormatListResponse;
+        clip->ServerFormatDataRequest = clipServerDataRequest;
+        clip->ServerFormatDataResponse = clipServerDataResponse;
+        QMutexLocker lock(&m_clipMutex);
+        m_clip = clip;
+        m_clipReady = false;
+        return;
+    }
     if (name && strcmp(name, DISP_DVC_CHANNEL_NAME) == 0) {
         m_disp = static_cast<DispClientContext *>(iface);
         m_disp->custom = this;
@@ -485,6 +626,12 @@ void RdpSession::onChannelConnected(const char *name, void *iface)
 
 void RdpSession::onChannelDisconnected(const char *name, void *)
 {
+    if (name && strcmp(name, CLIPRDR_SVC_CHANNEL_NAME) == 0) {
+        QMutexLocker lock(&m_clipMutex);
+        m_clip = nullptr;
+        m_clipReady = false;
+        return;
+    }
     if (name && strcmp(name, DISP_DVC_CHANNEL_NAME) == 0) {
         m_disp = nullptr;
         m_dispReady = false;
@@ -837,6 +984,7 @@ void RdpSession::setViewportSize(const QSize &devicePixels, qreal devicePixelRat
 
 void RdpSession::drainInput(rdpContext *context)
 {
+    announceClipboard();
     QQueue<InputEvent> events;
     {
         QMutexLocker lock(&m_inputMutex);
@@ -880,4 +1028,172 @@ void RdpSession::maybeResize()
     layout.DesktopScaleFactor = UINT32(scale);
     layout.DeviceScaleFactor = 100;
     m_disp->SendMonitorLayout(m_disp, 1, &layout);
+}
+
+// ---- clipboard ----
+
+bool RdpSession::clipboardEnabled() const
+{
+    return m_connection.value("rdp").toMap().value("clipboard", true).toBool();
+}
+
+void RdpSession::sendClipboardText(const QString &text)
+{
+    if (!clipboardEnabled() || m_status != Status::Connected) return;
+    {
+        QMutexLocker lock(&m_clipMutex);
+        // The server's own text coming back (we put it on the Mac clipboard): nothing new.
+        if (text == m_lastRemoteText || (text == m_clipText && m_clipImage.isNull())) return;
+        m_clipText = text;
+        m_clipImage = QImage();
+        m_clipPending = true;
+    }
+    if (m_wake) SetEvent(m_wake);
+}
+
+void RdpSession::sendClipboardImage(const QImage &image)
+{
+    if (!clipboardEnabled() || m_status != Status::Connected || image.isNull()) return;
+    {
+        QMutexLocker lock(&m_clipMutex);
+        if (m_clipText.isEmpty() && image == m_clipImage) return;
+        m_clipText.clear();
+        m_clipImage = image;
+        m_clipPending = true;
+    }
+    if (m_wake) SetEvent(m_wake);
+}
+
+void RdpSession::announceClipboard()
+{
+    CliprdrClientContext *clip = nullptr;
+    CLIPRDR_FORMAT formats[2] = {};
+    UINT32 count = 0;
+    {
+        QMutexLocker lock(&m_clipMutex);
+        if (!m_clipPending || !m_clip || !m_clipReady) return;
+        m_clipPending = false;
+        clip = m_clip;
+        if (!m_clipText.isEmpty()) {
+            formats[count++].formatId = kCfUnicodeText;
+            formats[count++].formatId = kCfText;
+        } else if (!m_clipImage.isNull()) {
+            formats[count++].formatId = kCfDib;
+        }
+    }
+    CLIPRDR_FORMAT_LIST list{};
+    list.common.msgType = CB_FORMAT_LIST;
+    list.numFormats = count;
+    list.formats = formats;
+    if (clip->ClientFormatList(clip, &list) != CHANNEL_RC_OK) qWarning("rdp: couldn't offer the clipboard");
+}
+
+unsigned RdpSession::onClipMonitorReady()
+{
+    CliprdrClientContext *clip;
+    {
+        QMutexLocker lock(&m_clipMutex);
+        clip = m_clip;
+        if (!clip) return CHANNEL_RC_OK;
+    }
+    CLIPRDR_GENERAL_CAPABILITY_SET general{};
+    general.capabilitySetType = CB_CAPSTYPE_GENERAL;
+    general.capabilitySetLength = CB_CAPSTYPE_GENERAL_LEN;
+    general.version = CB_CAPS_VERSION_2;
+    general.generalFlags = CB_USE_LONG_FORMAT_NAMES;
+    CLIPRDR_CAPABILITIES caps{};
+    caps.common.msgType = CB_CLIP_CAPS;
+    caps.cCapabilitiesSets = 1;
+    caps.capabilitySets = reinterpret_cast<CLIPRDR_CAPABILITY_SET *>(&general);
+    UINT rc = clip->ClientCapabilities(clip, &caps);
+    if (rc != CHANNEL_RC_OK) return rc;
+
+    // The protocol wants a format list right after Monitor Ready, even an empty one.
+    {
+        QMutexLocker lock(&m_clipMutex);
+        m_clipReady = true;
+        m_clipPending = true;
+    }
+    if (m_wake) SetEvent(m_wake);
+    return CHANNEL_RC_OK;
+}
+
+unsigned RdpSession::onClipServerFormats(const quint32 *ids, int count)
+{
+    CliprdrClientContext *clip;
+    {
+        QMutexLocker lock(&m_clipMutex);
+        clip = m_clip;
+        if (!clip) return CHANNEL_RC_OK;
+        // The server owns the clipboard now; our offer is gone.
+        m_clipText.clear();
+        m_clipImage = QImage();
+    }
+    CLIPRDR_FORMAT_LIST_RESPONSE ack{};
+    ack.common.msgType = CB_FORMAT_LIST_RESPONSE;
+    ack.common.msgFlags = CB_RESPONSE_OK;
+    UINT rc = clip->ClientFormatListResponse(clip, &ack);
+    if (rc != CHANNEL_RC_OK) return rc;
+
+    auto has = [&](quint32 id) { return std::find(ids, ids + count, id) != ids + count; };
+    const quint32 want = has(kCfUnicodeText) ? kCfUnicodeText
+                       : has(kCfText)        ? kCfText
+                       : has(kCfDib)         ? kCfDib
+                                             : 0;
+    if (!want) return CHANNEL_RC_OK;
+    {
+        QMutexLocker lock(&m_clipMutex);
+        m_clipAsked = want;
+    }
+    CLIPRDR_FORMAT_DATA_REQUEST request{};
+    request.common.msgType = CB_FORMAT_DATA_REQUEST;
+    request.requestedFormatId = want;
+    return clip->ClientFormatDataRequest(clip, &request);
+}
+
+unsigned RdpSession::onClipDataRequest(quint32 format)
+{
+    CliprdrClientContext *clip;
+    QByteArray data;
+    {
+        QMutexLocker lock(&m_clipMutex);
+        clip = m_clip;
+        if (!clip) return CHANNEL_RC_OK;
+        if (format == kCfUnicodeText && !m_clipText.isEmpty()) data = textToUtf16(m_clipText);
+        else if (format == kCfText && !m_clipText.isEmpty()) {
+            QString t = m_clipText;
+            data = t.replace(QLatin1Char('\n'), QLatin1String("\r\n")).toLocal8Bit();
+            data.append('\0');
+        } else if (format == kCfDib && !m_clipImage.isNull()) data = imageToDib(m_clipImage);
+    }
+    CLIPRDR_FORMAT_DATA_RESPONSE response{};
+    response.common.msgType = CB_FORMAT_DATA_RESPONSE;
+    response.common.msgFlags = data.isEmpty() ? CB_RESPONSE_FAIL : CB_RESPONSE_OK;
+    response.common.dataLen = UINT32(data.size());
+    response.requestedFormatData = reinterpret_cast<const BYTE *>(data.constData());
+    return clip->ClientFormatDataResponse(clip, &response);
+}
+
+unsigned RdpSession::onClipDataResponse(bool ok, const quint8 *data, quint32 size)
+{
+    quint32 format;
+    {
+        QMutexLocker lock(&m_clipMutex);
+        format = m_clipAsked;
+        m_clipAsked = 0;
+    }
+    if (!ok || !data || size == 0 || !format) return CHANNEL_RC_OK;
+    if (format == kCfDib) {
+        const QImage image = imageFromDib(data, size);
+        if (image.isNull()) return CHANNEL_RC_OK;
+        QMetaObject::invokeMethod(this, [this, image] { emit remoteClipboardImage(image); }, Qt::QueuedConnection);
+    } else {
+        const QString text = textFromClipboard(format, data, size);
+        {
+            QMutexLocker lock(&m_clipMutex);
+            m_lastRemoteText = text;
+        }
+        QMetaObject::invokeMethod(this, [this, text] { emit remoteClipboard(text); }, Qt::QueuedConnection);
+    }
+    return CHANNEL_RC_OK;
 }

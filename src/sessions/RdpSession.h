@@ -11,6 +11,7 @@
 struct rdp_freerdp;
 struct rdp_context;
 struct s_disp_client_context;
+struct s_cliprdr_client_context;
 
 // RDP session on top of FreeRDP 3. Like VncSession, the protocol runs on its
 // own thread and input is queued to it.
@@ -40,6 +41,9 @@ public:
                     const QString &text, bool down) override;
     void sendCtrlAltDel() override;
     void setViewportSize(const QSize &devicePixels, qreal devicePixelRatio) override;
+    void sendClipboardText(const QString &text) override;
+    bool acceptsClipboardImages() const override { return true; }
+    void sendClipboardImage(const QImage &image) override;
 
     // FreeRDP callbacks (static trampolines in the .cpp), on the protocol thread
     bool onPreConnect(rdp_freerdp *instance);
@@ -55,6 +59,12 @@ public:
     void onChannelConnected(const char *name, void *iface);
     void onChannelDisconnected(const char *name, void *iface);
     void onPointer(const QImage &image, int hotX, int hotY); // null image = default arrow
+
+    // Clipboard channel (cliprdr), called by FreeRDP's channel code
+    unsigned onClipMonitorReady();
+    unsigned onClipServerFormats(const quint32 *ids, int count);
+    unsigned onClipDataRequest(quint32 format);
+    unsigned onClipDataResponse(bool ok, const quint8 *data, quint32 size);
 
 private:
     struct InputEvent {
@@ -74,6 +84,8 @@ private:
     QSize desiredSize(int *scale) const;
     QString describeError(quint32 error, QString *outcome) const;
     void copyFrame(const QRect &dirty);
+    bool clipboardEnabled() const;
+    void announceClipboard(); // protocol thread: tell the server what we have
 
     std::thread m_thread;
     std::atomic_bool m_stop{false};
@@ -103,6 +115,16 @@ private:
     qint64 m_viewportChangedAt = 0;
     s_disp_client_context *m_disp = nullptr;
     bool m_dispReady = false;
+
+    // clipboard: what we offer the server, and what we asked it for
+    s_cliprdr_client_context *m_clip = nullptr;
+    QMutex m_clipMutex;
+    QString m_clipText;
+    QImage m_clipImage;
+    bool m_clipPending = false;   // the offer changed; announce it on the protocol thread
+    bool m_clipReady = false;     // the server sent Monitor Ready
+    quint32 m_clipAsked = 0;      // format id of our outstanding data request
+    QString m_lastRemoteText;     // don't bounce the server's own text back to it
 
     QRect m_dirty;
     bool m_wasConnected = false;

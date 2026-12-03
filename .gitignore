@@ -6,3 +6,5 @@ xcuserdata/
 .DS_Store
 build-release/
 dist/
+build-linux/
+aqtinstall.log

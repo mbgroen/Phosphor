@@ -127,7 +127,7 @@ Rectangle {
             ToolIcon {
                 visible: page.isTerminal
                 iconName: "textsize"
-                tip: qsTr("Text size: %1 px (⌘+ / ⌘−)").arg(term.fontSize)
+                tip: (Qt.platform.os === "osx" ? qsTr("Text size: %1 px (⌘+ / ⌘−)") : qsTr("Text size: %1 px (Ctrl+Shift++ / Ctrl+Shift+−)")).arg(term.fontSize)
                 onClicked: { term.fontSize = term.fontSize >= 20 ? 11 : term.fontSize + 2; term.forceActiveFocus() }
             }
             ToolIcon {

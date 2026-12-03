@@ -4,6 +4,7 @@
 #include <QClipboard>
 #include <QCursor>
 #include <QGuiApplication>
+#include <QMimeData>
 #include <QPixmap>
 #include <QQuickWindow>
 #include <QSGSimpleRectNode>
@@ -35,6 +36,9 @@ void RemoteView::setSession(Session *s)
         });
         connect(m_session, &Session::remoteClipboard, this, [](const QString &text) {
             QGuiApplication::clipboard()->setText(text);
+        });
+        connect(m_session, &Session::remoteClipboardImage, this, [](const QImage &image) {
+            QGuiApplication::clipboard()->setImage(image);
         });
     }
     m_frameDirty = true;
@@ -204,8 +208,11 @@ void RemoteView::focusInEvent(QFocusEvent *e)
     QQuickItem::focusInEvent(e);
     // Send our clipboard when the user comes back to the session.
     if (m_session) {
-        const QString text = QGuiApplication::clipboard()->text();
-        if (!text.isEmpty()) m_session->sendClipboardText(text);
+        const QMimeData *data = QGuiApplication::clipboard()->mimeData();
+        if (data && data->hasText() && !data->text().isEmpty())
+            m_session->sendClipboardText(data->text());
+        else if (data && data->hasImage() && m_session->acceptsClipboardImages())
+            m_session->sendClipboardImage(qvariant_cast<QImage>(data->imageData()));
     }
 }
 

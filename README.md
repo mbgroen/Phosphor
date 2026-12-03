@@ -1,36 +1,136 @@
-# Phosphor
+<p align="center">
+  <img src="packaging/png/phosphor-128.png" width="96" height="96" alt="Phosphor icon">
+</p>
 
-A free and open-source remote desktop client for **VNC, RDP and SSH**, with
-one connection list for all of them. It looks and works the same on macOS,
-Windows and Linux (macOS first).
+<h1 align="center">Phosphor</h1>
 
-- **No account, no tracking.** Connections go straight from your computer to
-  your servers. Settings stay on your machine, and passwords go in the
-  system keychain (macOS Keychain, Windows Credential Manager, Secret Service on Linux).
-- **Self-contained builds.** The app carries every library it needs, so it
-  runs on a clean machine with nothing else installed.
+<p align="center">
+  A free, open-source remote desktop client for <b>VNC</b>, <b>RDP</b> and <b>SSH</b>,<br>
+  with one connection list for all of them, on macOS, Windows and Linux.
+</p>
 
-## Status
+<p align="center">
+  <a href="https://github.com/mbgroen/Phosphor/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/mbgroen/Phosphor?color=2BD3A2&label=download"></a>
+  <a href="https://github.com/mbgroen/Phosphor/actions/workflows/release.yml"><img alt="Build" src="https://github.com/mbgroen/Phosphor/actions/workflows/release.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="License: GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue"></a>
+</p>
 
-| Feature | State |
+<p align="center">
+  <img src="docs/screenshots/connections.png" width="820" alt="The connection list, with live previews of the last session on each card">
+</p>
+
+Phosphor keeps all your remote machines in one place: the Windows PC at the
+office, the Linux desktop in the lab, the Raspberry Pi in the cupboard and the
+servers you reach over SSH. Pick one and you're on it, in a window that
+follows its size, with the clipboard shared and files a drag away.
+
+- **No account, no cloud, no tracking.** Phosphor connects straight from your
+  computer to your machines. Settings stay on your computer, and passwords go
+  in the system keychain (macOS Keychain, Windows Credential Manager, or the
+  Secret Service on Linux).
+- **Nothing to install first.** Every download carries all the libraries it
+  needs, so it runs on a clean machine.
+- **Safe by default.** Server certificates and SSH host keys are checked on
+  every connection, and you're asked before a new or changed one is trusted.
+
+## Download
+
+Get the latest version from the [releases page](https://github.com/mbgroen/Phosphor/releases/latest).
+
+| System | File | Requirements |
+| --- | --- | --- |
+| macOS | `Phosphor-<version>-macOS-arm64.dmg` | macOS 15 Sequoia or later, Apple silicon |
+| Windows | `Phosphor-<version>-windows-x64-setup.exe` (installer)<br>`Phosphor-<version>-windows-x64-portable.zip` (no install) | Windows 10 (1809) or Windows 11, 64-bit |
+| Linux | `Phosphor-<version>-linux-x86_64.AppImage` | x86_64 with glibc 2.35 or later (Ubuntu 22.04, Debian 12, Fedora 36 and newer), X11 or Wayland |
+
+`SHA256SUMS.txt` on the release page lists the checksum of every file.
+
+**First start.** The downloads aren't signed with a paid certificate yet, so
+your system asks once whether you trust them:
+
+- **macOS**: open the DMG, drag Phosphor to Applications, then right-click it
+  and choose **Open**. (Or run `xattr -dr com.apple.quarantine /Applications/Phosphor.app`.)
+- **Windows**: if SmartScreen says it protected your PC, click **More info**,
+  then **Run anyway**.
+- **Linux**: make the file executable (`chmod +x Phosphor-*.AppImage`) and run
+  it. Without FUSE 2 on your system, start it with `--appimage-extract-and-run`.
+  To remember passwords, a Secret Service keyring must be running (GNOME
+  Keyring and KWallet both provide one).
+
+## Features
+
+### Remote desktops: RDP
+
+<img src="docs/screenshots/rdp-session.png" width="820" alt="An RDP session to a Linux desktop">
+
+- Windows Remote Desktop, **GNOME Remote Desktop**, xrdp and other RDP servers,
+  including GNOME's remote login, which hands you over to your own session.
+- Built on FreeRDP 3: NLA, TLS and RDSTLS security; the graphics pipeline with
+  H.264 (AVC420/AVC444) and RemoteFX.
+- The remote desktop follows the window size, sharp on Retina and HiDPI screens.
+- **Shared clipboard** for text and pictures, both ways.
+- Sound, microphone, a shared local folder and Remote Desktop Gateway.
+- Opens and saves `.rdp` files.
+
+### Remote desktops: VNC
+
+- For VNC servers that sign in with a VNC password, VeNCrypt (TLS with user
+  name and password), Apple Remote Desktop (macOS Screen Sharing) or UltraVNC
+  MS-Logon, such as TigerVNC, TightVNC, x11vnc and UltraVNC. RealVNC's and
+  wayvnc's RSA-AES sign-in is on the roadmap.
+- Picture quality presets, encodings and compression, scaling, view-only mode,
+  shared sessions, the remote cursor drawn locally, and a shared clipboard.
+
+### Terminals and files: SSH and SFTP
+
+<img src="docs/screenshots/ssh-sftp.png" width="820" alt="An SSH terminal running htop next to the SFTP file browser">
+
+- A full terminal: 256 colours and true colour, Unicode and emoji, 10,000
+  lines of scrollback, selection, copy and paste, and the mouse in vim, htop and tmux.
+- Signs in with your SSH agent, your keys (with passphrase), a password or
+  keyboard-interactive. Reads `~/.ssh/config` (host aliases, `User`, `Port`,
+  `IdentityFile`, `ProxyJump`) and checks host keys against `~/.ssh/known_hosts`,
+  just like the `ssh` command.
+- **SFTP file browser** next to the terminal: browse, upload and download files
+  and whole folders (with drag and drop), create, rename and delete, and jump
+  the terminal to the folder you're looking at.
+
+### One place for everything
+
+<img src="docs/screenshots/editor.png" width="820" alt="The connection editor">
+
+- Connections in groups, with favourites, search and live previews of your
+  last session.
+- A quick-connect bar: type `pi.local`, `nas:5901`, `rdp desktop` or
+  `ssh me@server` and press Return.
+- Several sessions open at once in the sidebar, and a session log with
+  duration and outcome.
+- Light and dark appearance, following your system.
+
+<img src="docs/screenshots/certificate.png" width="820" alt="Asked before trusting a new server certificate">
+
+## Status and roadmap
+
+| Area | State |
 | --- | --- |
-| Connection list, groups, favorites, search, quick-connect bar | ✅ |
-| Session history (duration, outcome) | ✅ |
-| Import / export `.rdp` files | ✅ |
-| System / light / dark appearance | ✅ |
-| **VNC**: picture quality presets, encodings, compression, scaling, view-only, clipboard, shared sessions, remote cursor | ✅ |
-| VNC sign-in: VNC password, VeNCrypt (TLS + user/password), Apple Remote Desktop, UltraVNC MS-Logon | ✅ |
-| VNC sign-in: RealVNC RA2 / wayvnc RSA-AES (Raspberry Pi OS defaults) | 🔜 |
-| **RDP** via FreeRDP 3: NLA / TLS / RDSTLS, graphics pipeline (H.264, AVC444, RemoteFX), remote desktop follows the window size, Retina scaling, remote pointer, certificate check (trust on first use) | ✅ |
-| RDP: server redirection for **GNOME remote login**, RD Gateway, sound, microphone, shared folder | ✅ wired up, needs testing against real servers |
-| RDP: clipboard | 🔜 |
-| **SSH** terminal (libssh + libvterm): xterm-256color, true colour, Unicode and emoji, scrollback, selection and copy/paste, mouse in vim / htop / tmux | ✅ |
-| SSH sign-in: ssh-agent, default and configured keys (with passphrase), password, keyboard-interactive; `~/.ssh/config` (aliases, User, Port, IdentityFile, ProxyJump); host keys checked against `~/.ssh/known_hosts` | ✅ |
-| **SFTP** file browser next to the terminal: browse, upload and download files and whole folders (drag and drop, pipelined transfers, timestamps kept), new folder, rename, delete, go to a folder in the terminal | ✅ |
+| Connection list, groups, favourites, search, quick connect, session log | ✅ |
+| RDP: security, graphics pipeline, window-sized desktop, certificates, clipboard (text and pictures) | ✅ |
+| RDP: GNOME remote login, RD Gateway, sound, microphone, shared folder | ✅ built, needs testing against more servers |
+| VNC: quality, encodings, scaling, view-only, clipboard, sign-in methods above | ✅ |
+| VNC: RealVNC RA2 and wayvnc RSA-AES sign-in (Raspberry Pi OS defaults) | 🔜 |
+| SSH terminal, sign-in, `~/.ssh/config`, host keys | ✅ |
+| SFTP file browser | ✅ |
 | Session recording | 🔜 |
-| Windows installer, Linux AppImage | later |
+| Builds for macOS, Windows (installer) and Linux (AppImage) | ✅ |
+| Signed and notarized downloads | 🔜 |
 
-## Building on macOS
+## Building from source
+
+Phosphor is C++17 and Qt 6 (Qt Quick), built with CMake. It needs Qt 6.5 or
+later, FreeRDP 3, LibVNCServer (its client library), libssh 0.11 or later,
+libvterm 0.3 and QtKeychain.
+
+### macOS
 
 ```bash
 brew install qt cmake ninja pkg-config libvncserver qtkeychain freerdp libssh libvterm
@@ -39,19 +139,62 @@ cmake --build build
 open build/Phosphor.app
 ```
 
-### Self-contained app and DMG
+`scripts/package-macos.sh` makes the self-contained `dist/Phosphor.app` and a
+DMG. It copies Qt and every library into the bundle, fails if anything still
+points at Homebrew, and sets the minimum macOS version from the bundled
+libraries (Homebrew builds them for the macOS they're installed on).
+
+### Linux
+
+Most distributions don't ship all dependencies in new enough versions yet, so
+`scripts/build-linux-deps.sh` builds them (on Ubuntu 22.04, or a container of
+it). It takes Qt from qt.io and compiles FreeRDP, libssh, libvterm,
+LibVNCServer and QtKeychain from pinned releases:
 
 ```bash
-scripts/package-macos.sh
+scripts/build-linux-deps.sh /opt/phosphor-deps    # once; uses sudo for apt
+scripts/package-linux.sh /opt/phosphor-deps       # -> dist/Phosphor-<version>-linux-x86_64.AppImage
 ```
 
-This writes `dist/Phosphor.app` and `dist/Phosphor-<version>-macOS-<arch>.dmg`.
-The script copies Qt and all libraries into the bundle. It then fails the
-build if any file still points at Homebrew.
+On a distribution with recent packages (Arch, Fedora 42 and newer, Debian 13)
+you can build against the system libraries instead with the plain CMake
+commands from the macOS section.
 
-Note: Homebrew libraries are built for the macOS version you build on, so a
-DMG made on the newest macOS may not open on older versions. Release builds
-should come from CI with a fixed minimum macOS version.
+### Windows
+
+Use the **UCRT64** shell of [MSYS2](https://www.msys2.org):
+
+```bash
+pacman -S --needed zip mingw-w64-ucrt-x86_64-{toolchain,cmake,ninja,pkgconf,qt6-base,qt6-declarative,qt6-svg,qt6-tools,freerdp,libvncserver,libssh,libvterm,qtkeychain,nsis}
+scripts/package-windows.sh    # -> dist/Phosphor-<version>-windows-x64-setup.exe and -portable.zip
+```
+
+The script copies Qt (with `windeployqt6`) and every DLL from MSYS2 next to
+`Phosphor.exe`, checks that nothing is left behind, and builds the installer
+with NSIS.
+
+### Releases
+
+[`.github/workflows/release.yml`](.github/workflows/release.yml) builds all
+three when a GitHub release is published, and attaches the files and their
+checksums to it. The release tag must match the version in `CMakeLists.txt`
+(tag `v0.2.0` for `project(Phosphor VERSION 0.2.0)`). **Run workflow** on the
+Actions tab builds them without making a release.
+
+### Tests
+
+The end-to-end tests run the app's own session code against real servers:
+
+```bash
+# SFTP: upload and download round trip
+cmake --build build --target phosphor-sftp-test
+
+# RDP clipboard: text and pictures both ways, against xrdp in Docker
+docker build -t phosphor-xrdp-test tests/xrdp
+docker run -d --rm --name phosphor-xrdp -p 127.0.0.1:3391:3389 phosphor-xrdp-test
+cmake --build build --target phosphor-rdp-clipboard-test
+tests/rdp_clipboard_test.sh
+```
 
 ## Project layout
 
@@ -61,15 +204,27 @@ src/sessions/   Session base class; VNC (libvncclient), RDP (FreeRDP) and SSH (l
 src/terminal/   terminal screen (libvterm), scrollback, selection and the terminal view
 src/sftp/       SFTP transfers on the SSH thread, remote folder model, transfer list
 qml/            the interface (one theme file: qml/PTheme.qml)
-icons/          line icons and the app icon
-scripts/        packaging
-tests/          end-to-end SFTP check against a real server (target phosphor-sftp-test)
+icons/          line icons and the app icon (icons/app.svg)
+packaging/      macOS bundle files, Windows icon and installer, Linux desktop entry
+scripts/        dependency builds and packaging for each system; scripts/make-icons.sh
+tests/          end-to-end tests against real servers
+tools/          small helpers that render the icons and installer pictures
+docs/           screenshots
 ```
+
+## Contributing
+
+Bug reports and pull requests are welcome. For a bug, say which system and
+which kind of server you connect to (for example "Windows 11 RDP", "Raspberry
+Pi OS wayvnc", "OpenSSH 9.6"), and what you expected to happen. For larger
+changes, open an issue first so we can agree on the approach.
 
 ## License
 
-GPL-3.0-or-later. See [LICENSE](LICENSE).
-Built on [Qt](https://www.qt.io), [libvncclient](https://libvnc.github.io),
-[FreeRDP](https://www.freerdp.com), [libssh](https://www.libssh.org),
+Phosphor is free software under the [GNU General Public License v3.0 or later](LICENSE).
+
+It's built on [Qt](https://www.qt.io), [FreeRDP](https://www.freerdp.com),
+[LibVNCServer](https://libvnc.github.io), [libssh](https://www.libssh.org),
 [libvterm](https://www.leonerd.org.uk/code/libvterm/) and
-[QtKeychain](https://github.com/frankosterfeld/qtkeychain).
+[QtKeychain](https://github.com/frankosterfeld/qtkeychain). Thank you to
+everyone who works on them.
