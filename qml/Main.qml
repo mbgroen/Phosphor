@@ -36,8 +36,9 @@ ApplicationWindow {
         link: PTheme.accent
     }
 
-    // "all" | "favorites" | "history" | "group:<name>" | "session:<id>"
+    // "all" | "favorites" | "recent" | "history" | "group:<name>" | "session:<id>"
     property string selection: "all"
+    property bool sidebarHiddenInSession: false
     readonly property bool showingSession: selection.startsWith("session:")
     readonly property bool showingHistory: selection === "history"
 
@@ -51,12 +52,16 @@ ApplicationWindow {
         select("session:" + sessionId)
     }
 
+    function goHome() {
+        select(ConnectionList.section)
+    }
+
     Connections {
         target: Sessions
         function onOpenSessionsChanged() {
-            // If the session we were looking at went away, go back to the list.
+            // If the session we were looking at went away, go back home.
             if (window.showingSession && !Sessions.session(window.selection.substring(8)))
-                window.select(ConnectionList.section)
+                window.goHome()
         }
     }
 
@@ -64,10 +69,11 @@ ApplicationWindow {
         id: sidebar
         width: PTheme.sidebarWidth
         height: parent.height
-        visible: !(window.visibility === Window.FullScreen && window.showingSession)
+        visible: !(window.showingSession && (window.sidebarHiddenInSession || window.visibility === Window.FullScreen))
         selection: window.selection
         onSelected: (key) => window.select(key)
-        onSettingsRequested: aboutPopup.open()
+        onNewRequested: editor.create("vnc", window.selection.startsWith("group:") ? { group: window.selection.substring(6) } : null)
+        onSettingsRequested: settings.open()
     }
 
     Item {
@@ -77,67 +83,24 @@ ApplicationWindow {
         anchors.top: parent.top
         anchors.bottom: parent.bottom
 
-        // Connections
-        Item {
+        HomePage {
+            id: home
             anchors.fill: parent
             visible: !window.showingSession && !window.showingHistory
-
-            PageHeader {
-                id: listHeader
-                width: parent.width
-                title: connectionsPage.sectionTitle
-                subtitle: ConnectionList.count + (ConnectionList.count === 1 ? qsTr(" connection") : qsTr(" connections"))
-                PTextField {
-                    id: search
-                    width: 300
-                    placeholderText: qsTr("Search by name, server or user")
-                    leftPadding: 30
-                    onTextChanged: ConnectionList.search = text
-                    PIcon {
-                        name: "search"
-                        size: 15
-                        color: PTheme.textTertiary
-                        x: 10
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-                }
-            }
-
-            ConnectionsPage {
-                id: connectionsPage
-                anchors.top: listHeader.bottom
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                section: window.selection
-                sectionTitle: window.selection === "favorites" ? qsTr("Favorites")
-                            : window.selection.startsWith("group:") ? window.selection.substring(6)
-                            : qsTr("All connections")
-                sectionIcon: window.selection === "favorites" ? "star"
-                           : window.selection.startsWith("group:") ? "folder" : "servers"
-                onOpenSession: (sid) => window.showSession(sid)
-                onEditConnection: (id) => editor.edit(id)
-                onNewConnection: (proto) => editor.create(proto,
-                    window.selection.startsWith("group:") ? { group: window.selection.substring(6) } : null)
+            section: window.selection
+            onOpenSession: (sid) => window.showSession(sid)
+            onEditConnection: (id) => editor.edit(id)
+            onNewConnection: (proto, prefill) => {
+                const p = Object.assign({}, prefill || {})
+                if (window.selection.startsWith("group:")) p.group = window.selection.substring(6)
+                editor.create(proto, p)
             }
         }
 
-        // History
-        Item {
+        HistoryPage {
             anchors.fill: parent
             visible: window.showingHistory
-            PageHeader {
-                id: historyHeader
-                width: parent.width
-                title: qsTr("History")
-                subtitle: History.count + (History.count === 1 ? qsTr(" session") : qsTr(" sessions"))
-            }
-            HistoryPage {
-                anchors.top: historyHeader.bottom
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-            }
+            onOpenSession: (sid) => window.showSession(sid)
         }
 
         // Sessions: one page per open session, kept alive while you switch
@@ -148,7 +111,9 @@ ApplicationWindow {
                 anchors.fill: parent
                 visible: window.selection === "session:" + sessionId
                 session: Sessions.session(sessionId)
+                sidebarShown: sidebar.visible
                 onClosed: Sessions.close(sessionId)
+                onToggleSidebar: window.sidebarHiddenInSession = !window.sidebarHiddenInSession
                 onToggleFullScreen: window.visibility === Window.FullScreen ? window.showNormal() : window.showFullScreen()
             }
         }
@@ -164,80 +129,19 @@ ApplicationWindow {
         }
     }
 
-    Popup {
-        id: aboutPopup
-        modal: true
-        anchors.centerIn: Overlay.overlay
-        width: 380
-        padding: 24
-        background: Rectangle { radius: 12; color: PTheme.window; border.color: PTheme.border }
-        contentItem: Column {
-            spacing: 10
-            Text {
-                text: qsTr("Appearance")
-                font.pixelSize: PTheme.fontBody
-                font.weight: Font.DemiBold
-                color: PTheme.text
-            }
-            Row {
-                id: appearanceChoice
-                width: parent.width
-                Repeater {
-                    model: [{ k: "system", t: qsTr("System") }, { k: "light", t: qsTr("Light") }, { k: "dark", t: qsTr("Dark") }]
-                    Rectangle {
-                        required property var modelData
-                        required property int index
-                        readonly property bool on: Appearance.mode === modelData.k
-                        width: appearanceChoice.width / 3
-                        height: 30
-                        radius: 6
-                        color: on ? PTheme.accent : PTheme.surfaceRaised
-                        border.color: on ? PTheme.accent : PTheme.border
-                        Text {
-                            anchors.centerIn: parent
-                            text: modelData.t
-                            font.pixelSize: PTheme.fontBody
-                            font.weight: parent.on ? Font.DemiBold : Font.Normal
-                            color: parent.on ? PTheme.onAccent : PTheme.text
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: Appearance.mode = modelData.k
-                        }
-                    }
-                }
-            }
-            Rectangle { width: parent.width; height: 1; color: PTheme.border }
-            Item { width: 1; height: 4 }
-            Image {
-                source: Qt.resolvedUrl("icons/app.svg")
-                sourceSize: Qt.size(64, 64)
-                anchors.horizontalCenter: parent.horizontalCenter
-            }
-            Text {
-                text: "Phosphor " + AppVersion
-                font.pixelSize: PTheme.fontTitle
-                font.weight: Font.Bold
-                color: PTheme.text
-                anchors.horizontalCenter: parent.horizontalCenter
-            }
-            Text {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: qsTr("Free and open-source remote desktop client for VNC, RDP and SSH.\nLicensed under the GNU GPL v3.\n\nBuilt with Qt, libvncclient, FreeRDP and libssh.")
-                font.pixelSize: PTheme.fontBody
-                color: PTheme.textSecondary
-            }
-        }
-    }
+    SettingsPanel { id: settings }
 
     Shortcut {
         sequences: [StandardKey.New]
         onActivated: editor.create("vnc")
     }
     Shortcut {
-        sequences: [StandardKey.Find]
-        onActivated: { window.select(ConnectionList.section); search.forceActiveFocus() }
+        // With AA_MacDontSwapCtrlAndMeta, "Meta" is the Command key on macOS.
+        sequences: [StandardKey.Find, Qt.platform.os === "osx" ? "Meta+K" : "Ctrl+K"]
+        onActivated: { window.goHome(); home.focusSearch() }
+    }
+    Shortcut {
+        sequences: [StandardKey.Preferences, Qt.platform.os === "osx" ? "Meta+," : "Ctrl+,"]
+        onActivated: settings.open()
     }
 }

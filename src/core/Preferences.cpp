@@ -1,0 +1,56 @@
+#include "Preferences.h"
+
+#include <QGuiApplication>
+#include <QSettings>
+#include <QStyleHints>
+
+Preferences::Preferences(QObject *parent)
+    : QObject(parent)
+{
+    QSettings s;
+    const QString saved = s.value(QStringLiteral("appearance"), QStringLiteral("system")).toString();
+    if (saved == QLatin1String("light") || saved == QLatin1String("dark"))
+        m_mode = saved;
+    m_savePreviews = s.value(QStringLiteral("savePreviews"), true).toBool();
+    m_view = s.value(QStringLiteral("view"), QStringLiteral("cards")).toString() == QLatin1String("list")
+                 ? QStringLiteral("list") : QStringLiteral("cards");
+    apply();
+}
+
+void Preferences::setMode(const QString &mode)
+{
+    const QString m = (mode == QLatin1String("light") || mode == QLatin1String("dark")) ? mode : QStringLiteral("system");
+    if (m == m_mode) return;
+    m_mode = m;
+    QSettings().setValue(QStringLiteral("appearance"), m_mode);
+    apply();
+    emit modeChanged();
+}
+
+void Preferences::setSavePreviews(bool on)
+{
+    if (on == m_savePreviews) return;
+    m_savePreviews = on;
+    QSettings().setValue(QStringLiteral("savePreviews"), on);
+    emit savePreviewsChanged();
+}
+
+void Preferences::setView(const QString &view)
+{
+    const QString v = view == QLatin1String("list") ? QStringLiteral("list") : QStringLiteral("cards");
+    if (v == m_view) return;
+    m_view = v;
+    QSettings().setValue(QStringLiteral("view"), v);
+    emit viewChanged();
+}
+
+void Preferences::apply()
+{
+    QStyleHints *hints = QGuiApplication::styleHints();
+    if (m_mode == QLatin1String("dark"))
+        hints->setColorScheme(Qt::ColorScheme::Dark);
+    else if (m_mode == QLatin1String("light"))
+        hints->setColorScheme(Qt::ColorScheme::Light);
+    else
+        hints->unsetColorScheme(); // follow the operating system
+}

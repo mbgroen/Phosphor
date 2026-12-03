@@ -52,6 +52,16 @@ QVariant HistoryStore::data(const QModelIndex &index, int role) const
     case OutcomeRole: return e.outcome;
     case OutcomeTextRole: return outcomeText(e.outcome);
     case DetailRole: return e.detail;
+    case ConnectionIdRole: return e.connectionId;
+    case DayRole: {
+        const QDate d = e.started.date();
+        const QDate today = QDate::currentDate();
+        if (d == today) return QStringLiteral("Today");
+        if (d == today.addDays(-1)) return QStringLiteral("Yesterday");
+        if (d.daysTo(today) < 7) return QLocale().toString(d, QStringLiteral("dddd"));
+        return QLocale().toString(d, d.year() == today.year() ? QStringLiteral("dddd d MMMM") : QStringLiteral("d MMMM yyyy"));
+    }
+    case TimeRole: return QLocale().toString(e.started.time(), QLocale::ShortFormat);
     }
     return {};
 }
@@ -60,7 +70,7 @@ QHash<int, QByteArray> HistoryStore::roleNames() const
 {
     return {{NameRole, "name"}, {ServerRole, "server"}, {ProtoRole, "proto"}, {StartedRole, "started"},
             {DurationRole, "duration"}, {OutcomeRole, "outcome"}, {OutcomeTextRole, "outcomeText"},
-            {DetailRole, "detail"}};
+            {DetailRole, "detail"}, {ConnectionIdRole, "connectionId"}, {DayRole, "day"}, {TimeRole, "time"}};
 }
 
 QString HistoryStore::summary() const

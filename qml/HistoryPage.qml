@@ -2,181 +2,221 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Dialogs
 
+// Past sessions as a timeline, grouped by day.
 Rectangle {
     id: page
     color: PTheme.window
+    signal openSession(string sessionId)
 
-    readonly property var columns: [
-        { title: qsTr("Connection"), w: 0.28 },
-        { title: qsTr("Started"), w: 0.22 },
-        { title: qsTr("Duration"), w: 0.14 },
-        { title: qsTr("Outcome"), w: 0.24 },
-        { title: qsTr("Protocol"), w: 0.12 },
-    ]
-
-    Rectangle {
+    Item {
         id: top
-        width: parent.width
-        height: 96
-        color: PTheme.surface
-        HeroCard {
-            anchors.left: parent.left
+        x: 28
+        y: 22
+        width: parent.width - 56
+        height: 58
+        Column {
+            spacing: 4
+            Text {
+                text: qsTr("Session log")
+                font.pixelSize: PTheme.fontDisplay
+                font.weight: Font.Bold
+                color: PTheme.text
+            }
+            Text {
+                text: History.summary
+                font.pixelSize: PTheme.fontBody
+                color: PTheme.textSecondary
+            }
+        }
+        PButton {
             anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.margins: 20
-            iconName: "history"
-            title: qsTr("Session history")
-            subtitle: History.summary
-            PButton {
-                text: qsTr("Clear history")
-                iconName: "trash"
-                enabled: History.count > 0
-                onClicked: clearConfirm.open()
-            }
+            anchors.top: parent.top
+            text: qsTr("Clear log")
+            iconName: "trash"
+            enabled: History.count > 0
+            onClicked: clearConfirm.open()
         }
     }
-    Rectangle { anchors.top: top.bottom; width: parent.width; height: 1; color: PTheme.border }
-
-    Row {
-        id: tableHeader
-        anchors.top: top.bottom
-        anchors.topMargin: 1
-        x: 20
-        width: parent.width - 40
-        height: 36
-        Repeater {
-            model: page.columns
-            Item {
-                required property var modelData
-                width: tableHeader.width * modelData.w
-                height: tableHeader.height
-                Text {
-                    text: modelData.title
-                    x: 4
-                    anchors.verticalCenter: parent.verticalCenter
-                    font.pixelSize: PTheme.fontBody
-                    font.weight: Font.Medium
-                    color: PTheme.textSecondary
-                }
-            }
-        }
-    }
-    Rectangle { anchors.top: tableHeader.bottom; width: parent.width; height: 1; color: PTheme.border }
 
     ListView {
         id: list
-        anchors.top: tableHeader.bottom
-        anchors.topMargin: 6
+        anchors.top: top.bottom
+        anchors.topMargin: 10
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        anchors.leftMargin: 14
-        anchors.rightMargin: 14
+        anchors.leftMargin: 28
+        anchors.rightMargin: 28
         clip: true
         model: History
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar {}
 
-        delegate: Rectangle {
-            id: row
+        section.property: "day"
+        section.delegate: Item {
+            required property string section
+            width: list.width
+            height: 40
+            Text {
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 8
+                text: parent.section
+                font.pixelSize: PTheme.fontSmall
+                font.weight: Font.DemiBold
+                font.letterSpacing: 0.8
+                font.capitalization: Font.AllUppercase
+                color: PTheme.textTertiary
+            }
+        }
+
+        delegate: Item {
+            id: entry
             required property int index
+            required property string connectionId
             required property string name
             required property string server
             required property string proto
-            required property string started
+            required property string time
             required property string duration
             required property string outcome
             required property string outcomeText
             required property string detail
+            readonly property bool ok: outcome === "completed"
+            readonly property bool active: outcome === "active"
+            readonly property color tone: active ? PTheme.accent : (ok ? PTheme.success : PTheme.warning)
             width: list.width
-            height: 48
-            radius: 6
-            color: index % 2 === 1 ? PTheme.rowAlt : "transparent"
+            height: 56
 
-            Row {
-                x: 6
-                width: parent.width - 12
+            // Timeline rail
+            Rectangle {
+                x: 49
+                width: 2
                 height: parent.height
+                color: PTheme.border
+            }
+            Text {
+                width: 38
+                anchors.verticalCenter: parent.verticalCenter
+                horizontalAlignment: Text.AlignRight
+                text: entry.time
+                font.pixelSize: PTheme.fontSmall + 1
+                font.family: PTheme.monoFamily
+                color: PTheme.textTertiary
+            }
+            Rectangle {
+                x: 45
+                anchors.verticalCenter: parent.verticalCenter
+                width: 10; height: 10; radius: 5
+                color: PTheme.window
+                border.width: 2.5
+                border.color: entry.tone
+            }
+
+            Rectangle {
+                id: bubble
+                x: 66
+                width: parent.width - 66
+                height: 46
+                anchors.verticalCenter: parent.verticalCenter
+                radius: PTheme.radius
+                color: rowMouse.containsMouse ? PTheme.rowHover : PTheme.card
+                border.color: PTheme.border
+
+                MouseArea { id: rowMouse; anchors.fill: parent; hoverEnabled: true }
+
+                Rectangle {
+                    id: glyph
+                    x: 10
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 28; height: 28; radius: 7
+                    color: Qt.alpha(PTheme.protoColor(entry.proto), 0.12)
+                    PIcon { anchors.centerIn: parent; name: PTheme.protoIcon(entry.proto); size: 16; color: PTheme.protoColor(entry.proto) }
+                }
                 Column {
-                    width: (list.width - 12) * page.columns[0].w
+                    anchors.left: glyph.right
+                    anchors.leftMargin: 10
+                    anchors.right: outcomeBadge.left
+                    anchors.rightMargin: 12
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 1
                     Text {
-                        width: parent.width - 10
-                        text: row.name
+                        width: parent.width
+                        text: entry.name
                         elide: Text.ElideRight
                         font.pixelSize: PTheme.fontBody + 1
+                        font.weight: Font.DemiBold
                         color: PTheme.text
                     }
                     Text {
-                        width: parent.width - 10
-                        text: row.server
+                        width: parent.width
+                        text: entry.server + "  ·  " + entry.proto.toUpperCase() + (entry.duration !== "—" ? "  ·  " + entry.duration : "")
                         elide: Text.ElideRight
-                        font.pixelSize: PTheme.fontSmall
+                        font.pixelSize: PTheme.fontSmall + 1
                         font.family: PTheme.monoFamily
                         color: PTheme.textSecondary
                     }
                 }
-                Text {
-                    width: (list.width - 12) * page.columns[1].w
-                    text: row.started
+                Rectangle {
+                    id: outcomeBadge
+                    anchors.right: again.visible ? again.left : parent.right
+                    anchors.rightMargin: 10
                     anchors.verticalCenter: parent.verticalCenter
-                    font.pixelSize: PTheme.fontBody + 1
-                    color: PTheme.text
-                }
-                Text {
-                    width: (list.width - 12) * page.columns[2].w
-                    text: row.duration
-                    anchors.verticalCenter: parent.verticalCenter
-                    font.pixelSize: PTheme.fontBody + 1
-                    color: PTheme.text
-                }
-                Item {
-                    width: (list.width - 12) * page.columns[3].w
-                    height: parent.height
-                    Rectangle {
-                        readonly property bool ok: row.outcome === "completed"
-                        readonly property bool active: row.outcome === "active"
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: badge.implicitWidth + 16
-                        height: 22
-                        radius: 5
-                        color: active ? PTheme.accentSoft : (ok ? PTheme.successSoft : PTheme.warningSoft)
-                        Text {
-                            id: badge
-                            anchors.centerIn: parent
-                            text: (parent.active ? "● " : (parent.ok ? "✓ " : "⚠ ")) + row.outcomeText
-                            font.pixelSize: PTheme.fontBody
-                            font.weight: Font.Medium
-                            color: parent.active ? PTheme.accent : (parent.ok ? PTheme.success : PTheme.warning)
-                        }
-                        ToolTip.visible: tipMouse.containsMouse && row.detail !== ""
-                        ToolTip.text: row.detail
-                        MouseArea { id: tipMouse; anchors.fill: parent; hoverEnabled: true }
+                    width: badgeText.implicitWidth + 16
+                    height: 22
+                    radius: 11
+                    color: Qt.alpha(entry.tone, 0.13)
+                    Text {
+                        id: badgeText
+                        anchors.centerIn: parent
+                        text: entry.outcomeText
+                        font.pixelSize: PTheme.fontSmall + 1
+                        font.weight: Font.Medium
+                        color: entry.tone
                     }
+                    ToolTip.visible: tipMouse.containsMouse && entry.detail !== ""
+                    ToolTip.text: entry.detail
+                    MouseArea { id: tipMouse; anchors.fill: parent; hoverEnabled: true }
                 }
-                Text {
-                    width: (list.width - 12) * page.columns[4].w
-                    text: row.proto.toUpperCase()
+                PButton {
+                    id: again
+                    anchors.right: parent.right
+                    anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
-                    font.pixelSize: PTheme.fontBody
-                    color: PTheme.textSecondary
+                    visible: (rowMouse.containsMouse || hovered) && entry.connectionId !== "" && Store.get(entry.connectionId).id !== undefined
+                    kind: "primary"
+                    text: qsTr("Connect again")
+                    onClicked: {
+                        const sid = Sessions.open(entry.connectionId)
+                        if (sid) page.openSession(sid)
+                    }
                 }
             }
         }
 
-        Text {
+        Column {
             visible: list.count === 0
             anchors.centerIn: parent
-            text: qsTr("No sessions yet")
-            font.pixelSize: PTheme.fontLarge
-            color: PTheme.textSecondary
+            spacing: 10
+            PIcon { anchors.horizontalCenter: parent.horizontalCenter; name: "history"; size: 34; color: PTheme.textTertiary }
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: qsTr("No sessions yet")
+                font.pixelSize: PTheme.fontLarge + 1
+                font.weight: Font.DemiBold
+                color: PTheme.text
+            }
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: qsTr("Every connection you make is logged here: when, how long and how it ended.")
+                font.pixelSize: PTheme.fontBody + 1
+                color: PTheme.textSecondary
+            }
         }
     }
 
     MessageDialog {
         id: clearConfirm
-        text: qsTr("Clear the session history?")
+        text: qsTr("Clear the session log?")
         informativeText: qsTr("This removes the list of past sessions. Your saved connections stay.")
         buttons: MessageDialog.Cancel | MessageDialog.Ok
         onButtonClicked: (button) => { if (button === MessageDialog.Ok) History.clear() }

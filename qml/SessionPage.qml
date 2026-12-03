@@ -9,51 +9,114 @@ Rectangle {
     property Session session
     signal closed()
     signal toggleFullScreen()
-    color: "#101113"
+    signal toggleSidebar()
+    property bool sidebarShown: true
+    color: "#08090A"
 
     readonly property string status: session ? session.status : ""
 
-    PageHeader {
+    // Session bar: always dark, so it reads as part of the remote screen
+    Rectangle {
         id: header
         width: parent.width
-        title: page.session ? page.session.name : ""
-        subtitle: {
-            if (!page.session) return ""
-            let s = page.session.host
-            if (page.session.frameWidth > 0) s += " · " + page.session.frameWidth + " × " + page.session.frameHeight
-            if (page.session.serverName) s += " · " + page.session.serverName
-            return s
-        }
+        height: 46
+        color: "#0B0E0F"
+        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: "#1F2729" }
 
         ToolIcon {
-            iconName: "fit"
-            tip: page.session && page.session.scaleToFit ? qsTr("Show at actual size") : qsTr("Scale to fit window")
-            checked: page.session && page.session.scaleToFit
-            enabled: page.status === "connected"
-            onClicked: page.session.scaleToFit = !page.session.scaleToFit
+            id: sidebarToggle
+            x: 8
+            anchors.verticalCenter: parent.verticalCenter
+            iconName: "sidebar"
+            tip: page.sidebarShown ? qsTr("Hide sidebar") : qsTr("Show sidebar")
+            onClicked: page.toggleSidebar()
         }
-        ToolIcon {
-            iconName: "eye"
-            tip: page.session && page.session.viewOnly ? qsTr("View only: on (click to control)") : qsTr("View only: off")
-            checked: page.session && page.session.viewOnly
-            enabled: page.status === "connected"
-            onClicked: page.session.viewOnly = !page.session.viewOnly
+        Rectangle {
+            id: stateDot
+            anchors.left: sidebarToggle.right
+            anchors.leftMargin: 10
+            anchors.verticalCenter: parent.verticalCenter
+            width: 8; height: 8; radius: 4
+            color: page.status === "connected" ? PTheme.success
+                 : (page.status === "failed" || page.status === "unsupported" || page.status === "closed") ? PTheme.danger
+                 : PTheme.warning
         }
-        ToolIcon {
-            iconName: "keyboard"
-            tip: qsTr("Send Ctrl+Alt+Del")
-            enabled: page.status === "connected"
-            onClicked: page.session.sendCtrlAltDel()
+        Text {
+            id: titleText
+            anchors.left: stateDot.right
+            anchors.leftMargin: 9
+            anchors.verticalCenter: parent.verticalCenter
+            text: page.session ? page.session.name : ""
+            font.pixelSize: PTheme.fontBody + 1
+            font.weight: Font.DemiBold
+            color: "#E6ECEA"
         }
-        ToolIcon {
-            iconName: "expand"
-            tip: qsTr("Full screen")
-            onClicked: page.toggleFullScreen()
+        Text {
+            anchors.left: titleText.right
+            anchors.leftMargin: 10
+            anchors.right: tools.left
+            anchors.rightMargin: 12
+            anchors.verticalCenter: parent.verticalCenter
+            elide: Text.ElideRight
+            text: {
+                if (!page.session) return ""
+                let s = page.session.host
+                if (page.session.frameWidth > 0) s += "  ·  " + page.session.frameWidth + "×" + page.session.frameHeight
+                if (page.session.serverName) s += "  ·  " + page.session.serverName
+                return s
+            }
+            font.pixelSize: PTheme.fontSmall + 1
+            font.family: PTheme.monoFamily
+            color: "#7F8D89"
         }
-        ToolIcon {
-            iconName: "close"
-            tip: qsTr("Disconnect")
-            onClicked: page.closed()
+
+        Row {
+            id: tools
+            anchors.right: parent.right
+            anchors.rightMargin: 8
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 2
+            ToolIcon {
+                iconName: "fit"
+                tip: page.session && page.session.scaleToFit ? qsTr("Show at actual size") : qsTr("Scale to fit window")
+                checked: page.session && page.session.scaleToFit
+                enabled: page.status === "connected"
+                onClicked: page.session.scaleToFit = !page.session.scaleToFit
+            }
+            ToolIcon {
+                iconName: "eye"
+                tip: page.session && page.session.viewOnly ? qsTr("View only: on (click to control)") : qsTr("View only: off")
+                checked: page.session && page.session.viewOnly
+                enabled: page.status === "connected"
+                onClicked: page.session.viewOnly = !page.session.viewOnly
+            }
+            ToolIcon {
+                iconName: "keyboard"
+                tip: qsTr("Send Ctrl+Alt+Del")
+                enabled: page.status === "connected"
+                onClicked: page.session.sendCtrlAltDel()
+            }
+            ToolIcon {
+                iconName: "expand"
+                tip: qsTr("Full screen")
+                onClicked: page.toggleFullScreen()
+            }
+            Rectangle { width: 1; height: 20; color: "#26302F"; anchors.verticalCenter: parent.verticalCenter }
+            Rectangle {
+                width: discRow.implicitWidth + 20; height: 28
+                radius: 14
+                anchors.verticalCenter: parent.verticalCenter
+                color: discMouse.containsMouse ? Qt.alpha(PTheme.danger, 0.22) : "transparent"
+                border.color: Qt.alpha(PTheme.danger, 0.5)
+                Row {
+                    id: discRow
+                    anchors.centerIn: parent
+                    spacing: 5
+                    PIcon { name: "close"; size: 13; color: "#FF8A80"; anchors.verticalCenter: parent.verticalCenter }
+                    Text { text: qsTr("Disconnect"); font.pixelSize: PTheme.fontBody; color: "#FF8A80"; anchors.verticalCenter: parent.verticalCenter }
+                }
+                MouseArea { id: discMouse; anchors.fill: parent; hoverEnabled: true; onClicked: page.closed() }
+            }
         }
     }
 
@@ -219,14 +282,15 @@ Rectangle {
         property bool checked: false
         signal clicked()
         width: 32; height: 30
+        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
         radius: 6
         opacity: enabled ? 1 : 0.4
-        color: checked ? PTheme.accentSoft : (toolMouse.containsMouse ? PTheme.rowHover : "transparent")
+        color: checked ? Qt.alpha(PTheme.accent, 0.16) : (toolMouse.containsMouse ? "#1C2427" : "transparent")
         PIcon {
             anchors.centerIn: parent
             name: tool.iconName
             size: 19
-            color: tool.checked ? PTheme.accent : PTheme.textSecondary
+            color: tool.checked ? "#2BD3A2" : "#A7B4B0"
         }
         MouseArea {
             id: toolMouse

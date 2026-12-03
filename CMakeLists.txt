@@ -27,7 +27,9 @@ qt_add_executable(Phosphor
     src/core/Credentials.h src/core/Credentials.cpp
     src/core/QuickConnect.h src/core/QuickConnect.cpp
     src/core/RdpFile.h src/core/RdpFile.cpp
-    src/core/Appearance.h src/core/Appearance.cpp
+    src/core/Preferences.h src/core/Preferences.cpp
+    src/core/PreviewCache.h src/core/PreviewCache.cpp
+    src/core/Reachability.h src/core/Reachability.cpp
     src/sessions/Session.h src/sessions/Session.cpp
     src/sessions/VncSession.h src/sessions/VncSession.cpp
     src/sessions/SessionManager.h src/sessions/SessionManager.cpp
@@ -52,9 +54,10 @@ qt_add_qml_module(Phosphor
         qml/PTheme.qml
         qml/Sidebar.qml
         qml/SidebarItem.qml
-        qml/PageHeader.qml
-        qml/HeroCard.qml
-        qml/ConnectionsPage.qml
+        qml/HomePage.qml
+        qml/ConnectionCard.qml
+        qml/ConnectionRow.qml
+        qml/SettingsPanel.qml
         qml/HistoryPage.qml
         qml/SessionPage.qml
         qml/ConnectionEditor.qml
@@ -87,6 +90,13 @@ qt_add_qml_module(Phosphor
         icons/fit.svg
         icons/servers.svg
         icons/history.svg
+        icons/list.svg
+        icons/more.svg
+        icons/play.svg
+        icons/pulse.svg
+        icons/pencil.svg
+        icons/sidebar.svg
+        icons/scanlines.svg
 )
 
 target_include_directories(Phosphor PRIVATE src)

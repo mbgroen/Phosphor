@@ -18,7 +18,18 @@ void ConnectionFilter::setSection(const QString &s)
     m_section = s;
     beginFilterChange();
     endFilterChange();
+    invalidate(); // sort order depends on the section
     emit sectionChanged();
+    emit countChanged();
+}
+
+void ConnectionFilter::setProto(const QString &p)
+{
+    if (p == m_proto) return;
+    m_proto = p;
+    beginFilterChange();
+    endFilterChange();
+    emit protoChanged();
     emit countChanged();
 }
 
@@ -45,6 +56,10 @@ bool ConnectionFilter::filterAcceptsRow(int sourceRow, const QModelIndex &source
     if (m_section.startsWith(QLatin1String("group:"))
         && idx.data(ConnectionStore::GroupRole).toString() != m_section.mid(6))
         return false;
+    if (m_section == QLatin1String("recent") && idx.data(ConnectionStore::LastConnectedRole).toString().isEmpty())
+        return false;
+    if (!m_proto.isEmpty() && idx.data(ConnectionStore::ProtoRole).toString() != m_proto)
+        return false;
 
     const QString q = m_search.trimmed();
     if (q.isEmpty()) return true;
@@ -57,6 +72,9 @@ bool ConnectionFilter::filterAcceptsRow(int sourceRow, const QModelIndex &source
 
 bool ConnectionFilter::lessThan(const QModelIndex &left, const QModelIndex &right) const
 {
+    if (m_section == QLatin1String("recent")) // most recent first
+        return left.data(ConnectionStore::LastConnectedRole).toString()
+             > right.data(ConnectionStore::LastConnectedRole).toString();
     return QString::localeAwareCompare(left.data(ConnectionStore::NameRole).toString(),
                                        right.data(ConnectionStore::NameRole).toString()) < 0;
 }

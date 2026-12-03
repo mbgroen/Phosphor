@@ -1,4 +1,5 @@
 #include "ConnectionStore.h"
+#include "PreviewCache.h"
 #include "RdpFile.h"
 
 #include <QDir>
@@ -118,6 +119,13 @@ QVariant ConnectionStore::data(const QModelIndex &index, int role) const
     }
     case GatewayRole: return proto == QLatin1String("rdp") ? c.value("rdp").toMap().value("gateway") : QVariant(QString());
     case DataRole: return c;
+    case ReachableRole: return m_reachable.value(c.value("id").toString(), QStringLiteral("unknown"));
+    case PreviewRole: {
+        const QString id = c.value("id").toString();
+        if (!m_previews || !m_previews->has(id)) return QString();
+        // The counter changes the URL so QML reloads the picture after an update.
+        return QStringLiteral("image://preview/%1?v=%2").arg(id).arg(m_previewStamp.value(id));
+    }
     }
     return {};
 }
@@ -141,6 +149,8 @@ QHash<int, QByteArray> ConnectionStore::roleNames() const
         {UserLabelRole, "userLabel"},
         {GatewayRole, "gateway"},
         {DataRole, "connectionData"},
+        {ReachableRole, "reachable"},
+        {PreviewRole, "preview"},
     };
 }
 
@@ -162,6 +172,57 @@ QVariantList ConnectionStore::groups() const
     for (auto it = counts.cbegin(); it != counts.cend(); ++it)
         out.append(QVariantMap{{"name", it.key()}, {"count", it.value()}});
     return out;
+}
+
+QVariantMap ConnectionStore::protoCounts() const
+{
+    QVariantMap out{{"all", int(m_items.size())}, {"vnc", 0}, {"rdp", 0}, {"ssh", 0}};
+    for (const QVariantMap &c : m_items) {
+        const QString p = c.value("proto").toString();
+        out[p] = out.value(p).toInt() + 1;
+    }
+    return out;
+}
+
+void ConnectionStore::setReachable(const QString &id, const QString &state)
+{
+    if (m_reachable.value(id) == state) return;
+    m_reachable.insert(id, state);
+    const int i = indexOf(id);
+    if (i >= 0) emit dataChanged(index(i), index(i), {ReachableRole});
+}
+
+QString ConnectionStore::previewPath(const QString &id) const
+{
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/previews");
+    QDir().mkpath(dir);
+    return dir + QLatin1Char('/') + id + QStringLiteral(".jpg");
+}
+
+void ConnectionStore::setPreviewCache(PreviewCache *cache)
+{
+    m_previews = cache;
+    for (const QVariantMap &c : std::as_const(m_items)) {
+        const QString id = c.value("id").toString();
+        if (QFile::exists(previewPath(id))) cache->load(id, previewPath(id));
+    }
+}
+
+void ConnectionStore::clearPreviews()
+{
+    for (const QVariantMap &c : std::as_const(m_items)) {
+        const QString id = c.value("id").toString();
+        QFile::remove(previewPath(id));
+        if (m_previews) m_previews->forget(id);
+        previewUpdated(id);
+    }
+}
+
+void ConnectionStore::previewUpdated(const QString &id)
+{
+    m_previewStamp[id] += 1;
+    const int i = indexOf(id);
+    if (i >= 0) emit dataChanged(index(i), index(i), {PreviewRole});
 }
 
 QVariantMap ConnectionStore::get(const QString &id) const
@@ -239,6 +300,9 @@ void ConnectionStore::remove(const QString &id)
     beginRemoveRows({}, i, i);
     m_items.removeAt(i);
     endRemoveRows();
+    QFile::remove(previewPath(id));
+    if (m_previews) m_previews->forget(id);
+    m_reachable.remove(id);
     persist();
     emit countsChanged();
 }

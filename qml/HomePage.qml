@@ -1,0 +1,537 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Dialogs
+
+// The home screen: one bar that both finds saved connections and connects to
+// a typed address, protocol filters, and the connections as cards or a list.
+Rectangle {
+    id: page
+    property string section: "all"
+    signal openSession(string sessionId)
+    signal editConnection(string connectionId)
+    signal newConnection(string proto, var prefill)
+
+    color: PTheme.window
+
+    readonly property string title: section === "favorites" ? qsTr("Favorites")
+                                  : section === "recent" ? qsTr("Recently used")
+                                  : section.startsWith("group:") ? section.substring(6)
+                                  : qsTr("All connections")
+    readonly property string query: command.text.trim()
+    readonly property var parsed: query.length > 0 ? QuickConnect.parse(query) : ({})
+    readonly property bool looksLikeAddress: parsed.host !== undefined && /[.:@\/\\]|^(vnc|rdp|ssh)\s/i.test(query)
+    readonly property bool cards: Prefs.view === "cards"
+
+    function focusSearch() { command.forceActiveFocus(); command.selectAll() }
+
+    function connect(connectionId) {
+        const sid = Sessions.open(connectionId)
+        if (sid) page.openSession(sid)
+    }
+    function connectTyped() {
+        if (!parsed.host) return
+        const sid = Sessions.openQuick(parsed)
+        command.text = ""
+        if (sid) page.openSession(sid)
+    }
+    // Enter: the best saved match, or the typed address if nothing matches.
+    function commit() {
+        if (ConnectionList.count > 0) { const id = ConnectionList.idAt(0); command.text = ""; connect(id) }
+        else connectTyped()
+    }
+    function showMenu(connectionId, favorite, item, x, y) {
+        menu.connectionId = connectionId
+        menu.favorite = favorite
+        menu.popup(item, x, y)
+    }
+
+    Column {
+        id: top
+        x: 28
+        y: 22
+        width: parent.width - 56
+        spacing: 16
+
+        // Title row
+        Item {
+            width: parent.width
+            height: 32
+            Row {
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 10
+                Text {
+                    text: page.title
+                    font.pixelSize: PTheme.fontDisplay
+                    font.weight: Font.Bold
+                    color: PTheme.text
+                    anchors.baseline: parent.children[1].baseline
+                }
+                Text {
+                    text: ConnectionList.count
+                    font.pixelSize: PTheme.fontLarge
+                    font.family: PTheme.monoFamily
+                    color: PTheme.textTertiary
+                }
+            }
+            Row {
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 8
+                IconButton {
+                    iconName: "import"
+                    tip: qsTr("Import a .rdp file")
+                    onClicked: importDialog.open()
+                }
+                // Cards / list
+                Rectangle {
+                    width: 68; height: 30
+                    radius: PTheme.radius
+                    color: PTheme.surface
+                    border.color: PTheme.border
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: 2
+                        Repeater {
+                            model: [{ k: "cards", i: "grid", t: qsTr("Cards") }, { k: "list", i: "list", t: qsTr("List") }]
+                            Rectangle {
+                                required property var modelData
+                                readonly property bool on: Prefs.view === modelData.k
+                                width: 31; height: 24
+                                radius: 6
+                                color: on ? PTheme.surfaceRaised : "transparent"
+                                border.color: on ? PTheme.border : "transparent"
+                                PIcon {
+                                    anchors.centerIn: parent
+                                    name: modelData.i
+                                    size: 15
+                                    color: parent.on ? PTheme.accent : PTheme.textTertiary
+                                }
+                                MouseArea {
+                                    id: viewMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    onClicked: Prefs.view = modelData.k
+                                }
+                                ToolTip.visible: viewMouse.containsMouse
+                                ToolTip.delay: 500
+                                ToolTip.text: modelData.t
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Command bar
+        Rectangle {
+            id: bar
+            width: parent.width
+            height: 50
+            radius: PTheme.radiusLarge
+            color: PTheme.surfaceRaised
+            border.color: command.activeFocus ? PTheme.accent : PTheme.border
+            border.width: command.activeFocus ? 1.5 : 1
+
+            // Soft glow while focused
+            Rectangle {
+                z: -1
+                anchors.fill: parent
+                anchors.margins: -4
+                radius: parent.radius + 4
+                color: "transparent"
+                border.width: 4
+                border.color: PTheme.accentGlow
+                visible: command.activeFocus
+            }
+
+            PIcon {
+                id: barIcon
+                name: page.looksLikeAddress ? "bolt" : "search"
+                size: 18
+                color: command.activeFocus ? PTheme.accent : PTheme.textTertiary
+                anchors.left: parent.left
+                anchors.leftMargin: 16
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            TextField {
+                id: command
+                anchors.left: barIcon.right
+                anchors.right: hint.left
+                anchors.leftMargin: 8
+                anchors.rightMargin: 8
+                anchors.verticalCenter: parent.verticalCenter
+                background: null
+                font.pixelSize: PTheme.fontLarge
+                color: PTheme.text
+                selectionColor: Qt.alpha(PTheme.accent, 0.35)
+                selectedTextColor: PTheme.text
+                placeholderTextColor: PTheme.textTertiary
+                placeholderText: qsTr("Find a connection, or type an address to connect  —  pi.local · nas:5901 · rdp desktop · ssh me@server")
+                onAccepted: page.commit()
+                Keys.onEscapePressed: { text = ""; focus = false }
+            }
+            Binding { // keep the list filtered by what's typed
+                target: ConnectionList
+                property: "search"
+                value: command.text.trim()
+            }
+            Rectangle {
+                id: hint
+                anchors.right: parent.right
+                anchors.rightMargin: 12
+                anchors.verticalCenter: parent.verticalCenter
+                width: hintText.implicitWidth + 12
+                height: 22
+                radius: 5
+                color: PTheme.surface
+                border.color: PTheme.border
+                Text {
+                    id: hintText
+                    anchors.centerIn: parent
+                    text: page.query.length > 0 ? qsTr("↵ to connect") : (Qt.platform.os === "osx" ? "⌘K" : "Ctrl+K")
+                    font.pixelSize: PTheme.fontSmall
+                    color: PTheme.textTertiary
+                }
+            }
+        }
+
+        // What Enter will do, and protocol filters
+        Item {
+            width: parent.width
+            height: 30
+
+            Row {
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 6
+                visible: page.query.length === 0
+                Repeater {
+                    model: [
+                        { k: "", t: qsTr("All"), n: Store.protoCounts.all },
+                        { k: "vnc", t: "VNC", n: Store.protoCounts.vnc },
+                        { k: "rdp", t: "RDP", n: Store.protoCounts.rdp },
+                        { k: "ssh", t: "SSH", n: Store.protoCounts.ssh },
+                    ]
+                    Chip {
+                        required property var modelData
+                        text: modelData.t
+                        count: modelData.n
+                        dotColor: modelData.k ? PTheme.protoColor(modelData.k) : "transparent"
+                        on: ConnectionList.proto === modelData.k
+                        onClicked: ConnectionList.proto = modelData.k
+                    }
+                }
+            }
+
+            Row {
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 8
+                visible: page.query.length > 0
+                Text {
+                    text: qsTr("Enter:")
+                    font.pixelSize: PTheme.fontBody
+                    color: PTheme.textTertiary
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+                Chip {
+                    visible: ConnectionList.count > 0
+                    on: true
+                    iconName: "play"
+                    text: ConnectionList.count > 0 ? qsTr("Open “%1”").arg(Store.get(ConnectionList.idAt(0)).name || "") : ""
+                    onClicked: page.commit()
+                }
+                Chip {
+                    visible: page.parsed.host !== undefined && (page.looksLikeAddress || ConnectionList.count === 0)
+                    on: ConnectionList.count === 0
+                    iconName: "bolt"
+                    text: page.parsed.host !== undefined
+                          ? qsTr("Connect to %1 with %2").arg(page.parsed.host + (page.parsed.port ? ":" + page.parsed.port : "")).arg((page.parsed.proto || "").toUpperCase())
+                          : ""
+                    onClicked: page.connectTyped()
+                }
+            }
+        }
+    }
+
+    // ---- Cards ----
+    GridView {
+        id: grid
+        visible: page.cards && count > 0
+        anchors.top: top.bottom
+        anchors.topMargin: 12
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.leftMargin: 20
+        anchors.rightMargin: 20
+        clip: true
+        model: ConnectionList
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar {}
+        readonly property int columns: Math.max(1, Math.floor(width / 250))
+        cellWidth: Math.floor(width / columns)
+        cellHeight: Math.round((cellWidth - 16) * 0.58) + 92
+        delegate: ConnectionCard {
+            width: grid.cellWidth
+            height: grid.cellHeight
+            topMatch: page.query.length > 0 && index === 0
+            onActivated: page.connect(connectionId)
+            onMenuRequested: (item, x, y) => page.showMenu(connectionId, favorite, item, x, y)
+        }
+        footer: Item { width: 1; height: 16 }
+    }
+
+    // ---- List ----
+    ListView {
+        id: list
+        visible: !page.cards && count > 0
+        anchors.top: top.bottom
+        anchors.topMargin: 12
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.leftMargin: 20
+        anchors.rightMargin: 20
+        clip: true
+        spacing: 2
+        model: ConnectionList
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar {}
+        delegate: ConnectionRow {
+            width: list.width
+            topMatch: page.query.length > 0 && index === 0
+            onActivated: page.connect(connectionId)
+            onEditRequested: page.editConnection(connectionId)
+            onMenuRequested: (item, x, y) => page.showMenu(connectionId, favorite, item, x, y)
+        }
+    }
+
+    // ---- Empty states ----
+    Column {
+        visible: ConnectionList.count === 0
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: top.bottom
+        anchors.topMargin: Math.max(30, (page.height - top.height) / 2 - 170)
+        width: Math.min(640, parent.width - 60)
+        spacing: 12
+
+        // First run: nothing saved yet
+        Column {
+            visible: Store.count === 0 && page.query.length === 0
+            width: parent.width
+            spacing: 12
+            Text {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                text: qsTr("What would you like to connect to?")
+                font.pixelSize: PTheme.fontTitle + 2
+                font.weight: Font.Bold
+                color: PTheme.text
+            }
+            Text {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                text: qsTr("Type an address in the bar above to connect right away, or pick a starting point to save a connection with the right settings.")
+                font.pixelSize: PTheme.fontBody + 1
+                color: PTheme.textSecondary
+            }
+            Item { width: 1; height: 8 }
+            Row {
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: 12
+                Preset { proto: "vnc"; title: qsTr("Raspberry Pi"); detail: qsTr("VNC · screen sharing"); prefill: ({ os: "raspberryPi" }) }
+                Preset { proto: "rdp"; title: qsTr("Windows or GNOME"); detail: qsTr("RDP · your own desktop"); prefill: ({ os: "windows" }) }
+                Preset { proto: "ssh"; title: qsTr("Server"); detail: qsTr("SSH · terminal"); prefill: ({ os: "linux" }) }
+            }
+        }
+
+        // Nothing in this section / filter
+        Column {
+            visible: !(Store.count === 0 && page.query.length === 0)
+            width: parent.width
+            spacing: 10
+            PIcon {
+                anchors.horizontalCenter: parent.horizontalCenter
+                name: page.query.length > 0 ? "search" : (page.section === "favorites" ? "star" : "grid")
+                size: 34
+                color: PTheme.textTertiary
+            }
+            Text {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                text: page.query.length > 0 ? qsTr("No saved connection matches “%1”").arg(page.query)
+                    : page.section === "favorites" ? qsTr("No favorites yet")
+                    : page.section === "recent" ? qsTr("Nothing used yet")
+                    : ConnectionList.proto ? qsTr("No %1 connections here").arg(ConnectionList.proto.toUpperCase())
+                    : qsTr("This group is empty")
+                font.pixelSize: PTheme.fontLarge + 1
+                font.weight: Font.DemiBold
+                color: PTheme.text
+            }
+            Text {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                text: page.query.length > 0
+                      ? (page.parsed.host !== undefined ? qsTr("Press Enter to connect to it as an address.") : "")
+                      : page.section === "favorites" ? qsTr("Click the star on a connection to keep it here.")
+                      : page.section === "recent" ? qsTr("Connections you open show up here, most recent first.")
+                      : ""
+                font.pixelSize: PTheme.fontBody + 1
+                color: PTheme.textSecondary
+            }
+        }
+    }
+
+    // ---- Pieces ----
+
+    component IconButton: Rectangle {
+        id: ib
+        property string iconName
+        property string tip
+        signal clicked()
+        width: 30; height: 30
+        radius: PTheme.radius
+        color: ibMouse.containsMouse ? PTheme.rowHover : "transparent"
+        PIcon { anchors.centerIn: parent; name: ib.iconName; size: 17; color: PTheme.textSecondary }
+        MouseArea { id: ibMouse; anchors.fill: parent; hoverEnabled: true; onClicked: ib.clicked() }
+        ToolTip.visible: ibMouse.containsMouse
+        ToolTip.delay: 500
+        ToolTip.text: tip
+    }
+
+    component Chip: Rectangle {
+        id: chip
+        property string text
+        property int count: -1
+        property bool on: false
+        property string iconName: ""
+        property color dotColor: "transparent"
+        signal clicked()
+        width: chipRow.implicitWidth + 22
+        height: 28
+        radius: 14
+        color: on ? PTheme.accentSoft : (chipMouse.containsMouse ? PTheme.rowHover : "transparent")
+        border.color: on ? Qt.alpha(PTheme.accent, 0.6) : PTheme.border
+        Row {
+            id: chipRow
+            anchors.centerIn: parent
+            spacing: 6
+            Rectangle {
+                visible: chip.dotColor.a > 0
+                width: 7; height: 7; radius: 3.5
+                color: chip.dotColor
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            PIcon {
+                visible: chip.iconName !== ""
+                name: chip.iconName
+                size: 14
+                color: chip.on ? PTheme.accent : PTheme.textSecondary
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Text {
+                text: chip.text
+                font.pixelSize: PTheme.fontBody
+                font.weight: chip.on ? Font.DemiBold : Font.Normal
+                color: chip.on ? PTheme.accent : PTheme.text
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Text {
+                visible: chip.count >= 0
+                text: chip.count
+                font.pixelSize: PTheme.fontSmall
+                font.family: PTheme.monoFamily
+                color: chip.on ? PTheme.accent : PTheme.textTertiary
+                anchors.verticalCenter: parent.verticalCenter
+            }
+        }
+        MouseArea { id: chipMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: chip.clicked() }
+    }
+
+    component Preset: Rectangle {
+        id: preset
+        property string proto
+        property string title
+        property string detail
+        property var prefill
+        width: 190; height: 118
+        radius: PTheme.radiusLarge
+        color: presetMouse.containsMouse ? PTheme.surfaceRaised : PTheme.card
+        border.color: presetMouse.containsMouse ? PTheme.accent : PTheme.border
+        Column {
+            anchors.fill: parent
+            anchors.margins: 16
+            spacing: 6
+            Rectangle {
+                width: 36; height: 36; radius: 9
+                color: Qt.alpha(PTheme.protoColor(preset.proto), 0.14)
+                PIcon { anchors.centerIn: parent; name: PTheme.protoIcon(preset.proto); size: 20; color: PTheme.protoColor(preset.proto) }
+            }
+            Item { width: 1; height: 4 }
+            Text { text: preset.title; font.pixelSize: PTheme.fontBody + 1; font.weight: Font.DemiBold; color: PTheme.text }
+            Text { text: preset.detail; font.pixelSize: PTheme.fontSmall + 1; color: PTheme.textSecondary }
+        }
+        MouseArea {
+            id: presetMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: page.newConnection(preset.proto, preset.prefill)
+        }
+    }
+
+    Menu {
+        id: menu
+        property string connectionId
+        property bool favorite
+        MenuItem { text: qsTr("Connect"); onTriggered: page.connect(menu.connectionId) }
+        MenuItem { text: qsTr("Edit…"); onTriggered: page.editConnection(menu.connectionId) }
+        MenuItem { text: qsTr("Duplicate"); onTriggered: Store.duplicate(menu.connectionId) }
+        MenuItem {
+            text: menu.favorite ? qsTr("Remove from favorites") : qsTr("Add to favorites")
+            onTriggered: Store.toggleFavorite(menu.connectionId)
+        }
+        MenuItem {
+            text: qsTr("Export .rdp…")
+            enabled: Store.get(menu.connectionId).proto === "rdp"
+            onTriggered: { exportDialog.connectionId = menu.connectionId; exportDialog.open() }
+        }
+        MenuSeparator {}
+        MenuItem {
+            text: qsTr("Delete…")
+            onTriggered: { deleteConfirm.connectionId = menu.connectionId; deleteConfirm.open() }
+        }
+    }
+
+    FileDialog {
+        id: importDialog
+        title: qsTr("Import Remote Desktop file")
+        nameFilters: [qsTr("Remote Desktop files (*.rdp)")]
+        onAccepted: Store.importRdpFile(selectedFile)
+    }
+
+    FileDialog {
+        id: exportDialog
+        property string connectionId
+        title: qsTr("Export Remote Desktop file")
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "rdp"
+        nameFilters: [qsTr("Remote Desktop files (*.rdp)")]
+        onAccepted: Store.exportRdpFile(connectionId, selectedFile)
+    }
+
+    MessageDialog {
+        id: deleteConfirm
+        property string connectionId
+        text: qsTr("Delete “%1”?").arg(Store.get(connectionId).name || "")
+        informativeText: qsTr("The connection, its saved password and its screen preview are removed from this computer.")
+        buttons: MessageDialog.Cancel | MessageDialog.Ok
+        onButtonClicked: (button) => {
+            if (button === MessageDialog.Ok) {
+                Credentials.removePassword(connectionId)
+                Store.remove(connectionId)
+            }
+        }
+    }
+}

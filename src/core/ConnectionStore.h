@@ -2,6 +2,7 @@
 
 #include <QAbstractListModel>
 #include <QDateTime>
+#include <QHash>
 #include <QVariantMap>
 #include <QVector>
 
@@ -9,12 +10,15 @@
 // edit it as a plain JavaScript object; protocol options live in nested maps
 // ("vnc", "rdp", "ssh"). Data is stored as JSON in the app data folder on
 // this computer only.
+class PreviewCache;
+
 class ConnectionStore : public QAbstractListModel
 {
     Q_OBJECT
     Q_PROPERTY(int count READ count NOTIFY countsChanged)
     Q_PROPERTY(int favoriteCount READ favoriteCount NOTIFY countsChanged)
     Q_PROPERTY(QVariantList groups READ groups NOTIFY countsChanged)
+    Q_PROPERTY(QVariantMap protoCounts READ protoCounts NOTIFY countsChanged)
 
 public:
     enum Roles {
@@ -34,6 +38,8 @@ public:
         UserLabelRole,
         GatewayRole,
         DataRole,
+        ReachableRole,   // "online" | "offline" | "unknown" (not saved)
+        PreviewRole,     // file URL of the last screen picture, or ""
     };
 
     explicit ConnectionStore(QObject *parent = nullptr);
@@ -45,6 +51,17 @@ public:
     int count() const { return m_items.size(); }
     int favoriteCount() const;
     QVariantList groups() const;
+    QVariantMap protoCounts() const;
+
+    // Live reachability from the background prober (kept in memory only).
+    void setReachable(const QString &id, const QString &state);
+    // Where the screen picture for a connection lives, and a hook to tell
+    // views it changed.
+    QString previewPath(const QString &id) const;
+    void previewUpdated(const QString &id);
+    void setPreviewCache(PreviewCache *cache);
+    // Deletes every saved screen picture (when the user turns previews off).
+    Q_INVOKABLE void clearPreviews();
 
     Q_INVOKABLE QVariantMap get(const QString &id) const;
     Q_INVOKABLE QVariantMap newConnection(const QString &proto = QStringLiteral("vnc")) const;
@@ -72,4 +89,7 @@ private:
     QString filePath() const;
 
     QVector<QVariantMap> m_items;
+    QHash<QString, QString> m_reachable;
+    QHash<QString, int> m_previewStamp;
+    PreviewCache *m_previews = nullptr;
 };

@@ -6,39 +6,37 @@ Rectangle {
     property string label
     property int count: -1
     property bool selected: false
-    property color dotColor: "transparent"
     signal clicked()
 
     width: parent ? parent.width : 200
-    height: 30
-    radius: 6
-    color: selected ? PTheme.sidebarSelected : (mouse.containsMouse ? Qt.alpha(PTheme.sidebarSelected, 0.5) : "transparent")
+    height: 32
+    radius: PTheme.radius
+    color: selected ? PTheme.sidebarSelected : (mouse.containsMouse ? Qt.alpha(PTheme.sidebarSelected, 0.55) : "transparent")
+
+    // Glow bar on the selected item
+    Rectangle {
+        visible: item.selected
+        x: 0
+        anchors.verticalCenter: parent.verticalCenter
+        width: 3; height: 16; radius: 1.5
+        color: PTheme.accent
+    }
 
     Row {
         anchors.left: parent.left
-        anchors.leftMargin: 9
+        anchors.leftMargin: 10
         anchors.verticalCenter: parent.verticalCenter
-        spacing: 9
-        Item {
-            width: 17; height: 17
+        spacing: 10
+        PIcon {
+            name: item.iconName
+            size: 17
+            color: item.selected ? PTheme.accent : PTheme.textSecondary
             anchors.verticalCenter: parent.verticalCenter
-            PIcon {
-                anchors.centerIn: parent
-                visible: item.iconName !== ""
-                name: item.iconName
-                size: 17
-                color: item.selected ? PTheme.accent : PTheme.textSecondary
-            }
-            Rectangle {
-                anchors.centerIn: parent
-                visible: item.iconName === ""
-                width: 9; height: 9; radius: 4.5
-                color: item.dotColor
-            }
         }
         Text {
             text: item.label
             font.pixelSize: PTheme.fontBody + 1
+            font.weight: item.selected ? Font.DemiBold : Font.Normal
             color: PTheme.text
             elide: Text.ElideRight
             width: item.width - 80
@@ -46,23 +44,15 @@ Rectangle {
         }
     }
 
-    Rectangle {
+    Text {
         visible: item.count >= 0
         anchors.right: parent.right
-        anchors.rightMargin: 8
+        anchors.rightMargin: 10
         anchors.verticalCenter: parent.verticalCenter
-        width: Math.max(22, countText.implicitWidth + 10)
-        height: 18
-        radius: 9
-        color: PTheme.dark ? "#3A3B40" : "#E2E2E6"
-        Text {
-            id: countText
-            anchors.centerIn: parent
-            text: item.count
-            font.pixelSize: PTheme.fontSmall
-            font.weight: Font.Medium
-            color: PTheme.textSecondary
-        }
+        text: item.count
+        font.pixelSize: PTheme.fontSmall + 1
+        font.family: PTheme.monoFamily
+        color: item.selected ? PTheme.accent : PTheme.textTertiary
     }
 
     MouseArea {

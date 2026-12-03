@@ -24,7 +24,8 @@ public:
         QString detail;
     };
 
-    enum Roles { NameRole = Qt::UserRole + 1, ServerRole, ProtoRole, StartedRole, DurationRole, OutcomeRole, OutcomeTextRole, DetailRole };
+    enum Roles { NameRole = Qt::UserRole + 1, ServerRole, ProtoRole, StartedRole, DurationRole, OutcomeRole, OutcomeTextRole, DetailRole,
+                 ConnectionIdRole, DayRole, TimeRole };
 
     explicit HistoryStore(QObject *parent = nullptr);
 

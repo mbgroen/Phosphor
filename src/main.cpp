@@ -4,12 +4,14 @@
 #include <QQmlContext>
 #include <QQuickStyle>
 
-#include "core/Appearance.h"
+#include "core/Preferences.h"
 #include "core/ConnectionFilter.h"
 #include "core/ConnectionStore.h"
 #include "core/Credentials.h"
 #include "core/HistoryStore.h"
+#include "core/PreviewCache.h"
 #include "core/QuickConnect.h"
+#include "core/Reachability.h"
 #include "sessions/RemoteView.h"
 #include "sessions/SessionManager.h"
 
@@ -29,12 +31,15 @@ int main(int argc, char *argv[])
     // Same controls on every platform: the look is defined by our QML, not the OS.
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 
-    Appearance appearance;
+    Preferences prefs;
     ConnectionStore connections;
     HistoryStore history;
     Credentials credentials;
     QuickConnect quickConnect;
-    SessionManager sessions(&connections, &credentials, &history);
+    auto *previews = new PreviewCache; // owned by the engine below
+    connections.setPreviewCache(previews);
+    SessionManager sessions(&connections, &credentials, &history, previews, &prefs);
+    Reachability reachability(&connections);
     ConnectionFilter filter;
     filter.setSourceModel(&connections);
 
@@ -42,6 +47,7 @@ int main(int argc, char *argv[])
     qmlRegisterType<RemoteView>("Phosphor.Core", 1, 0, "RemoteView");
 
     QQmlApplicationEngine engine;
+    engine.addImageProvider(QStringLiteral("preview"), previews);
     QQmlContext *ctx = engine.rootContext();
     ctx->setContextProperty(QStringLiteral("Store"), &connections);
     ctx->setContextProperty(QStringLiteral("ConnectionList"), &filter);
@@ -49,7 +55,8 @@ int main(int argc, char *argv[])
     ctx->setContextProperty(QStringLiteral("Credentials"), &credentials);
     ctx->setContextProperty(QStringLiteral("QuickConnect"), &quickConnect);
     ctx->setContextProperty(QStringLiteral("Sessions"), &sessions);
-    ctx->setContextProperty(QStringLiteral("Appearance"), &appearance);
+    ctx->setContextProperty(QStringLiteral("Prefs"), &prefs);
+    ctx->setContextProperty(QStringLiteral("Reachability"), &reachability);
     ctx->setContextProperty(QStringLiteral("AppVersion"), QStringLiteral(PHOSPHOR_VERSION));
 
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &sessions, &SessionManager::closeAll);

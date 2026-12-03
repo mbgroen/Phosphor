@@ -2,23 +2,27 @@
 
 #include <QAbstractListModel>
 #include <QHash>
+#include <QTimer>
 #include <QVector>
 
 class ConnectionStore;
 class Credentials;
 class HistoryStore;
 class Session;
+class PreviewCache;
+class Preferences;
 
-// Open sessions, shown in the sidebar under "Open sessions".
+// Open sessions, shown in the sidebar under "Live" with a small live preview.
 class SessionManager : public QAbstractListModel
 {
     Q_OBJECT
     Q_PROPERTY(int count READ count NOTIFY countChanged)
 
 public:
-    enum Roles { SessionIdRole = Qt::UserRole + 1, ConnectionIdRole, NameRole, StatusRole, ProtoRole, SessionRole };
+    enum Roles { SessionIdRole = Qt::UserRole + 1, ConnectionIdRole, NameRole, StatusRole, ProtoRole, SessionRole, HostRole };
 
-    SessionManager(ConnectionStore *connections, Credentials *credentials, HistoryStore *history, QObject *parent = nullptr);
+    SessionManager(ConnectionStore *connections, Credentials *credentials, HistoryStore *history,
+                   PreviewCache *previews, Preferences *prefs, QObject *parent = nullptr);
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
@@ -44,10 +48,16 @@ signals:
 private:
     int indexOf(const QString &sessionId) const;
     void onFinished(Session *s);
+    void snapshot(Session *s);
+    void snapshotAll();
+    void keepPreview(Session *s);
 
     ConnectionStore *m_connections;
     Credentials *m_credentials;
     HistoryStore *m_history;
     QVector<Session *> m_sessions;
     QHash<Session *, QString> m_historyIds;
+    PreviewCache *m_previews;
+    Preferences *m_prefs;
+    QTimer m_snapshotTimer;
 };

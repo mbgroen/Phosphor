@@ -3,14 +3,50 @@
 #include "core/ConnectionStore.h"
 #include "core/Credentials.h"
 #include "core/HistoryStore.h"
+#include "core/Preferences.h"
+#include "core/PreviewCache.h"
 #include "sessions/VncSession.h"
 
-SessionManager::SessionManager(ConnectionStore *connections, Credentials *credentials, HistoryStore *history, QObject *parent)
+SessionManager::SessionManager(ConnectionStore *connections, Credentials *credentials, HistoryStore *history,
+                               PreviewCache *previews, Preferences *prefs, QObject *parent)
     : QAbstractListModel(parent)
     , m_connections(connections)
     , m_credentials(credentials)
     , m_history(history)
+    , m_previews(previews)
+    , m_prefs(prefs)
 {
+    m_snapshotTimer.setInterval(3000);
+    connect(&m_snapshotTimer, &QTimer::timeout, this, &SessionManager::snapshotAll);
+    m_snapshotTimer.start();
+}
+
+void SessionManager::snapshot(Session *s)
+{
+    if (s->statusValue() != Session::Status::Connected) return;
+    QImage copy;
+    {
+        QMutexLocker lock(&s->frameMutex());
+        if (s->frameImage().isNull()) return;
+        copy = s->frameImage().width() > PreviewCache::kWidth
+            ? s->frameImage().scaledToWidth(PreviewCache::kWidth, Qt::SmoothTransformation)
+            : s->frameImage().copy();
+    }
+    m_previews->put(s->connectionId(), copy);
+    m_connections->previewUpdated(s->connectionId());
+}
+
+void SessionManager::snapshotAll()
+{
+    for (Session *s : std::as_const(m_sessions))
+        snapshot(s);
+}
+
+void SessionManager::keepPreview(Session *s)
+{
+    snapshot(s);
+    if (m_prefs->savePreviews() && m_previews->has(s->connectionId()))
+        m_previews->save(s->connectionId(), m_connections->previewPath(s->connectionId()));
 }
 
 int SessionManager::rowCount(const QModelIndex &parent) const
@@ -29,6 +65,7 @@ QVariant SessionManager::data(const QModelIndex &index, int role) const
     case StatusRole: return s->status();
     case ProtoRole: return s->proto();
     case SessionRole: return QVariant::fromValue(s);
+    case HostRole: return s->host();
     }
     return {};
 }
@@ -36,7 +73,7 @@ QVariant SessionManager::data(const QModelIndex &index, int role) const
 QHash<int, QByteArray> SessionManager::roleNames() const
 {
     return {{SessionIdRole, "sessionId"}, {ConnectionIdRole, "connectionId"}, {NameRole, "name"},
-            {StatusRole, "status"}, {ProtoRole, "proto"}, {SessionRole, "session"}};
+            {StatusRole, "status"}, {ProtoRole, "proto"}, {SessionRole, "session"}, {HostRole, "host"}};
 }
 
 QString SessionManager::open(const QString &connectionId)
@@ -99,6 +136,7 @@ QString SessionManager::openQuick(const QVariantMap &connection)
 
 void SessionManager::onFinished(Session *s)
 {
+    keepPreview(s);
     const QString historyId = m_historyIds.take(s);
     if (historyId.isEmpty()) return;
     QString outcome = s->outcome();
@@ -111,6 +149,7 @@ void SessionManager::close(const QString &sessionId)
     const int i = indexOf(sessionId);
     if (i < 0) return;
     Session *s = m_sessions.at(i);
+    keepPreview(s); // while the picture is still live
     s->stop();
     onFinished(s);
     beginRemoveRows({}, i, i);

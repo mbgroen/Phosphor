@@ -1,14 +1,26 @@
 import QtQuick
 import QtQuick.Controls.Basic
 
+// Left column: library sections, groups and the sessions that are live
+// right now (each with a small live picture of the remote screen).
 Rectangle {
     id: sidebar
-    // "all" | "favorites" | "history" | "group:<name>" | "session:<id>"
+    // "all" | "favorites" | "recent" | "history" | "group:<name>" | "session:<id>"
     property string selection: "all"
     signal selected(string key)
+    signal newRequested()
     signal settingsRequested()
 
     color: PTheme.sidebar
+
+    // Bumped every few seconds so live thumbnails reload.
+    property int tick: 0
+    Timer {
+        interval: 3000
+        repeat: true
+        running: Sessions.count > 0
+        onTriggered: sidebar.tick++
+    }
 
     Rectangle { // divider
         anchors.right: parent.right
@@ -16,70 +28,91 @@ Rectangle {
         color: PTheme.border
     }
 
-    Flickable {
-        anchors.top: parent.top
+    // App mark
+    Row {
+        id: brand
+        x: 18
+        y: 16
+        spacing: 9
+        Image {
+            source: Qt.resolvedUrl("icons/app.svg")
+            sourceSize: Qt.size(26, 26)
+            anchors.verticalCenter: parent.verticalCenter
+        }
+        Text {
+            text: "phosphor"
+            font.pixelSize: PTheme.fontTitle
+            font.weight: Font.Bold
+            font.letterSpacing: 0.3
+            color: PTheme.text
+            anchors.verticalCenter: parent.verticalCenter
+        }
+    }
+
+    // New connection
+    Rectangle {
+        id: newButton
+        anchors.top: brand.bottom
+        anchors.topMargin: 16
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.bottom: privacy.top
-        anchors.margins: 12
-        anchors.topMargin: 14
-        contentHeight: column.implicitHeight
+        anchors.leftMargin: 12
+        anchors.rightMargin: 13
+        height: 36
+        radius: PTheme.radius
+        color: newMouse.pressed ? PTheme.accentHover : (newMouse.containsMouse ? PTheme.accentSoft : "transparent")
+        border.color: Qt.alpha(PTheme.accent, newMouse.containsMouse ? 0.9 : 0.55)
+        border.width: 1.2
+        Row {
+            anchors.centerIn: parent
+            spacing: 7
+            PIcon { name: "plus"; size: 16; color: PTheme.accent; anchors.verticalCenter: parent.verticalCenter }
+            Text {
+                text: qsTr("New connection")
+                font.pixelSize: PTheme.fontBody
+                font.weight: Font.DemiBold
+                color: PTheme.accent
+                anchors.verticalCenter: parent.verticalCenter
+            }
+        }
+        Text {
+            anchors.right: parent.right
+            anchors.rightMargin: 10
+            anchors.verticalCenter: parent.verticalCenter
+            text: Qt.platform.os === "osx" ? "⌘N" : "Ctrl+N"
+            font.pixelSize: PTheme.fontSmall
+            color: Qt.alpha(PTheme.accent, 0.7)
+            visible: newMouse.containsMouse
+        }
+        MouseArea {
+            id: newMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: sidebar.newRequested()
+        }
+    }
+
+    Flickable {
+        anchors.top: newButton.bottom
+        anchors.topMargin: 8
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: settingsRow.top
+        anchors.leftMargin: 12
+        anchors.rightMargin: 13
+        contentHeight: column.implicitHeight + 12
         clip: true
         boundsBehavior: Flickable.StopAtBounds
 
         Column {
             id: column
             width: parent.width
-            spacing: 2
+            spacing: 1
 
-            // App header
-            Item {
-                width: parent.width
-                height: 40
-                Image {
-                    id: logo
-                    source: Qt.resolvedUrl("icons/app.svg")
-                    sourceSize: Qt.size(30, 30)
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-                Text {
-                    id: appName
-                    text: "Phosphor"
-                    font.pixelSize: PTheme.fontTitle + 1
-                    font.weight: Font.Bold
-                    color: PTheme.text
-                    anchors.left: logo.right
-                    anchors.leftMargin: 9
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-                Text {
-                    text: "v" + AppVersion
-                    font.pixelSize: PTheme.fontSmall + 1
-                    color: PTheme.textTertiary
-                    anchors.left: appName.right
-                    anchors.leftMargin: 7
-                    anchors.baseline: appName.baseline
-                }
-                PIcon {
-                    name: "gear"
-                    size: 17
-                    color: gearMouse.containsMouse ? PTheme.accent : PTheme.textTertiary
-                    anchors.right: parent.right
-                    anchors.rightMargin: 4
-                    anchors.verticalCenter: parent.verticalCenter
-                    MouseArea {
-                        id: gearMouse
-                        anchors.fill: parent
-                        anchors.margins: -6
-                        hoverEnabled: true
-                        onClicked: sidebar.settingsRequested()
-                    }
-                }
-            }
-
-            SectionTitle { text: qsTr("Connections") }
+            SectionTitle { text: qsTr("LIBRARY") }
             SidebarItem {
-                iconName: "grid"; label: qsTr("All"); count: Store.count
+                iconName: "grid"; label: qsTr("All connections"); count: Store.count
                 selected: sidebar.selection === "all"
                 onClicked: sidebar.selected("all")
             }
@@ -89,12 +122,17 @@ Rectangle {
                 onClicked: sidebar.selected("favorites")
             }
             SidebarItem {
-                iconName: "clock"; label: qsTr("History")
+                iconName: "clock"; label: qsTr("Recently used")
+                selected: sidebar.selection === "recent"
+                onClicked: sidebar.selected("recent")
+            }
+            SidebarItem {
+                iconName: "history"; label: qsTr("Session log")
                 selected: sidebar.selection === "history"
                 onClicked: sidebar.selected("history")
             }
 
-            SectionTitle { text: qsTr("Groups"); visible: Store.groups.length > 0 }
+            SectionTitle { text: qsTr("GROUPS"); visible: Store.groups.length > 0 }
             Repeater {
                 model: Store.groups
                 SidebarItem {
@@ -105,77 +143,194 @@ Rectangle {
                 }
             }
 
-            SectionTitle { text: qsTr("Open sessions"); visible: Sessions.count > 0 }
+            // Live sessions
+            Item {
+                width: parent.width
+                height: 34
+                visible: Sessions.count > 0
+                Row {
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 5
+                    x: 8
+                    spacing: 6
+                    Rectangle {
+                        width: 7; height: 7; radius: 3.5
+                        color: PTheme.success
+                        anchors.verticalCenter: parent.verticalCenter
+                        SequentialAnimation on opacity {
+                            loops: Animation.Infinite
+                            running: Sessions.count > 0
+                            NumberAnimation { to: 0.35; duration: 900; easing.type: Easing.InOutSine }
+                            NumberAnimation { to: 1; duration: 900; easing.type: Easing.InOutSine }
+                        }
+                    }
+                    Text {
+                        text: qsTr("LIVE")
+                        font.pixelSize: PTheme.fontSmall
+                        font.weight: Font.DemiBold
+                        font.letterSpacing: 0.8
+                        color: PTheme.textTertiary
+                    }
+                }
+            }
             Repeater {
                 model: Sessions
-                SidebarItem {
-                    required property string sessionId
-                    required property string name
-                    required property string status
-                    iconName: ""
-                    label: name
-                    dotColor: status === "connected" ? PTheme.success
-                            : (status === "failed" || status === "unsupported") ? PTheme.danger : PTheme.warning
-                    selected: sidebar.selection === "session:" + sessionId
-                    onClicked: sidebar.selected("session:" + sessionId)
-                }
+                LiveItem {}
             }
         }
     }
 
-    // Privacy note, like a promise on the bottom of the sidebar
+    // Settings
     Rectangle {
-        id: privacy
+        id: settingsRow
+        anchors.bottom: parent.bottom
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.bottom: parent.bottom
         anchors.margins: 12
-        height: privacyText.implicitHeight + 20
-        radius: 8
-        color: PTheme.successSoft
-        border.color: Qt.alpha(PTheme.success, 0.35)
-        PIcon {
-            id: shieldIcon
-            name: "shield"
-            size: 16
-            color: PTheme.success
-            anchors.left: parent.left
-            anchors.top: parent.top
-            anchors.margins: 10
-        }
-        Column {
-            id: privacyText
-            anchors.left: shieldIcon.right
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.leftMargin: 8
-            anchors.rightMargin: 10
-            anchors.topMargin: 10
-            spacing: 2
+        anchors.rightMargin: 13
+        height: 34
+        radius: PTheme.radius
+        color: settingsMouse.containsMouse ? PTheme.rowHover : "transparent"
+        Row {
+            x: 9
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 9
+            PIcon { name: "gear"; size: 17; color: PTheme.textSecondary; anchors.verticalCenter: parent.verticalCenter }
             Text {
-                width: parent.width
-                text: qsTr("Your data stays on this computer")
-                font.pixelSize: PTheme.fontSmall + 1
-                font.weight: Font.DemiBold
-                color: PTheme.text
-                wrapMode: Text.WordWrap
-            }
-            Text {
-                width: parent.width
-                text: qsTr("Open source · no account · no tracking · direct connections")
-                font.pixelSize: PTheme.fontSmall
+                text: qsTr("Settings")
+                font.pixelSize: PTheme.fontBody + 1
                 color: PTheme.textSecondary
-                wrapMode: Text.WordWrap
+                anchors.verticalCenter: parent.verticalCenter
             }
+        }
+        Text {
+            anchors.right: parent.right
+            anchors.rightMargin: 10
+            anchors.verticalCenter: parent.verticalCenter
+            text: "v" + AppVersion
+            font.pixelSize: PTheme.fontSmall
+            color: PTheme.textTertiary
+        }
+        MouseArea {
+            id: settingsMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            onClicked: sidebar.settingsRequested()
         }
     }
 
     component SectionTitle: Text {
-        topPadding: 14
-        bottomPadding: 4
-        leftPadding: 6
-        font.pixelSize: PTheme.fontSmall + 1
-        font.weight: Font.Medium
+        topPadding: 16
+        bottomPadding: 5
+        leftPadding: 8
+        font.pixelSize: PTheme.fontSmall
+        font.weight: Font.DemiBold
+        font.letterSpacing: 0.8
         color: PTheme.textTertiary
+    }
+
+    // One live session: small screen picture, name, state, and a close button
+    component LiveItem: Rectangle {
+        id: live
+        required property string sessionId
+        required property string connectionId
+        required property string name
+        required property string status
+        required property string host
+        readonly property bool isSelected: sidebar.selection === "session:" + sessionId
+        readonly property color stateColor: status === "connected" ? PTheme.success
+                                          : (status === "failed" || status === "unsupported" || status === "closed") ? PTheme.danger
+                                          : PTheme.warning
+
+        width: parent ? parent.width : 200
+        height: 50
+        radius: PTheme.radius
+        color: isSelected ? PTheme.sidebarSelected : (liveMouse.containsMouse ? Qt.alpha(PTheme.sidebarSelected, 0.55) : "transparent")
+
+        Rectangle {
+            id: thumb
+            x: 6
+            anchors.verticalCenter: parent.verticalCenter
+            width: 56; height: 36
+            radius: 5
+            color: PTheme.screen
+            border.color: live.isSelected ? PTheme.accent : PTheme.border
+            border.width: live.isSelected ? 1.5 : 1
+            clip: true
+            Image {
+                anchors.fill: parent
+                anchors.margins: 1.5
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: true
+                cache: false
+                source: live.status === "connected" ? "image://preview/" + live.connectionId + "?t=" + sidebar.tick : ""
+                visible: status === Image.Ready
+            }
+            PIcon {
+                anchors.centerIn: parent
+                visible: live.status !== "connected"
+                name: "vnc"
+                size: 16
+                color: live.stateColor
+            }
+        }
+        Column {
+            anchors.left: thumb.right
+            anchors.leftMargin: 9
+            anchors.right: closeButton.left
+            anchors.rightMargin: 4
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 2
+            Text {
+                width: parent.width
+                text: live.name
+                elide: Text.ElideRight
+                font.pixelSize: PTheme.fontBody
+                font.weight: live.isSelected ? Font.DemiBold : Font.Medium
+                color: PTheme.text
+            }
+            Row {
+                spacing: 5
+                Rectangle {
+                    width: 6; height: 6; radius: 3
+                    color: live.stateColor
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+                Text {
+                    text: live.status === "connected" ? qsTr("Connected")
+                        : live.status === "connecting" ? qsTr("Connecting…")
+                        : live.status === "authenticating" ? qsTr("Waiting for sign-in")
+                        : live.status === "unsupported" ? qsTr("Coming soon")
+                        : live.status === "closed" ? qsTr("Disconnected") : qsTr("Failed")
+                    font.pixelSize: PTheme.fontSmall
+                    color: PTheme.textSecondary
+                }
+            }
+        }
+        MouseArea {
+            id: liveMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            onClicked: sidebar.selected("session:" + live.sessionId)
+        }
+        Rectangle {
+            id: closeButton
+            anchors.right: parent.right
+            anchors.rightMargin: 6
+            anchors.verticalCenter: parent.verticalCenter
+            width: 22; height: 22; radius: 11
+            visible: liveMouse.containsMouse || closeMouse.containsMouse
+            color: closeMouse.containsMouse ? PTheme.rowHover : "transparent"
+            PIcon { anchors.centerIn: parent; name: "close"; size: 13; color: PTheme.textSecondary }
+            MouseArea {
+                id: closeMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                onClicked: Sessions.close(live.sessionId)
+            }
+            ToolTip.visible: closeMouse.containsMouse
+            ToolTip.delay: 500
+            ToolTip.text: qsTr("Disconnect")
+        }
     }
 }

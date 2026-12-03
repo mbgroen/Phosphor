@@ -1,0 +1,168 @@
+import QtQuick
+import QtQuick.Controls.Basic
+
+// A saved connection as a compact row, for people with many machines.
+Rectangle {
+    id: row
+    required property int index
+    required property string connectionId
+    required property string name
+    required property string proto
+    required property string serverLabel
+    required property string userLabel
+    required property string group
+    required property string os
+    required property bool favorite
+    required property string lastConnectedText
+    required property string reachable
+    property bool topMatch: false
+    signal activated()
+    signal editRequested()
+    signal menuRequested(Item item, real x, real y)
+
+    readonly property bool live: Sessions.count >= 0 && Sessions.isOpen(connectionId)
+    readonly property bool hovered: mouse.containsMouse || actions.hovered
+
+    height: PTheme.rowHeight + 4
+    radius: PTheme.radius
+    color: hovered ? PTheme.rowHover : (topMatch ? PTheme.accentSoft : "transparent")
+    border.color: topMatch ? Qt.alpha(PTheme.accent, 0.6) : "transparent"
+
+    MouseArea {
+        id: mouse
+        anchors.fill: parent
+        hoverEnabled: true
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        onDoubleClicked: row.activated()
+        onClicked: (m) => { if (m.button === Qt.RightButton) row.menuRequested(row, m.x, m.y) }
+    }
+
+    // State dot + protocol glyph
+    Rectangle {
+        id: dot
+        x: 12
+        anchors.verticalCenter: parent.verticalCenter
+        width: 8; height: 8; radius: 4
+        color: row.live ? PTheme.accent : row.reachable === "online" ? PTheme.success
+             : row.reachable === "offline" ? PTheme.textTertiary : "transparent"
+        border.color: row.reachable === "unknown" && !row.live ? PTheme.borderStrong : "transparent"
+        ToolTip.visible: dotMouse.containsMouse
+        ToolTip.text: row.live ? qsTr("Live now") : row.reachable === "online" ? qsTr("Online")
+                    : row.reachable === "offline" ? qsTr("Not reachable") : qsTr("Checking…")
+        MouseArea { id: dotMouse; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true }
+    }
+    Rectangle {
+        id: glyph
+        anchors.left: dot.right
+        anchors.leftMargin: 12
+        anchors.verticalCenter: parent.verticalCenter
+        width: 30; height: 30; radius: 8
+        color: Qt.alpha(PTheme.protoColor(row.proto), 0.12)
+        PIcon { anchors.centerIn: parent; name: PTheme.protoIcon(row.proto); size: 17; color: PTheme.protoColor(row.proto) }
+    }
+
+    Row {
+        anchors.left: glyph.right
+        anchors.leftMargin: 12
+        anchors.right: actions.left
+        anchors.rightMargin: 12
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: 12
+        readonly property real flexible: width - 3 * spacing
+
+        Row {
+            width: parent.flexible * 0.34
+            spacing: 6
+            Text {
+                width: Math.min(implicitWidth, parent.width - badges.width - 6)
+                text: row.name
+                elide: Text.ElideRight
+                font.pixelSize: PTheme.fontBody + 1
+                font.weight: Font.DemiBold
+                color: PTheme.text
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Row {
+                id: badges
+                spacing: 5
+                anchors.verticalCenter: parent.verticalCenter
+                OsBadge { os: row.os; anchors.verticalCenter: parent.verticalCenter }
+                PIcon { visible: row.favorite; name: "star-fill"; size: 13; color: "#E8B93A"; anchors.verticalCenter: parent.verticalCenter }
+            }
+        }
+        Text {
+            width: parent.flexible * 0.30
+            text: (row.userLabel ? row.userLabel + "@" : "") + row.serverLabel
+            elide: Text.ElideMiddle
+            font.pixelSize: PTheme.fontBody
+            font.family: PTheme.monoFamily
+            color: PTheme.textSecondary
+            anchors.verticalCenter: parent.verticalCenter
+        }
+        Text {
+            width: parent.flexible * 0.14
+            text: row.group
+            elide: Text.ElideRight
+            font.pixelSize: PTheme.fontBody
+            color: PTheme.textTertiary
+            anchors.verticalCenter: parent.verticalCenter
+        }
+        Text {
+            width: parent.flexible * 0.22
+            text: row.live ? qsTr("Live now") : row.lastConnectedText
+            elide: Text.ElideRight
+            font.pixelSize: PTheme.fontBody
+            color: row.live ? PTheme.accent : PTheme.textTertiary
+            anchors.verticalCenter: parent.verticalCenter
+        }
+    }
+
+    // Actions, shown on hover
+    Row {
+        id: actions
+        property bool hovered: editMouse.containsMouse || moreMouse.containsMouse || goMouse.containsMouse
+        anchors.right: parent.right
+        anchors.rightMargin: 8
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: 4
+        opacity: row.hovered || row.topMatch ? 1 : 0
+        Rectangle {
+            width: 28; height: 28; radius: 6
+            color: editMouse.containsMouse ? PTheme.surfaceRaised : "transparent"
+            anchors.verticalCenter: parent.verticalCenter
+            PIcon { anchors.centerIn: parent; name: "pencil"; size: 15; color: PTheme.textSecondary }
+            MouseArea { id: editMouse; anchors.fill: parent; hoverEnabled: true; onClicked: row.editRequested() }
+            ToolTip.visible: editMouse.containsMouse
+            ToolTip.delay: 500
+            ToolTip.text: qsTr("Edit")
+        }
+        Rectangle {
+            id: moreButton
+            width: 28; height: 28; radius: 6
+            color: moreMouse.containsMouse ? PTheme.surfaceRaised : "transparent"
+            anchors.verticalCenter: parent.verticalCenter
+            PIcon { anchors.centerIn: parent; name: "more"; size: 16; color: PTheme.textSecondary }
+            MouseArea { id: moreMouse; anchors.fill: parent; hoverEnabled: true; onClicked: row.menuRequested(moreButton, 0, moreButton.height + 2) }
+        }
+        Rectangle {
+            width: goRow.implicitWidth + 20; height: 28
+            radius: 14
+            color: goMouse.containsMouse ? PTheme.accentHover : PTheme.accent
+            anchors.verticalCenter: parent.verticalCenter
+            Row {
+                id: goRow
+                anchors.centerIn: parent
+                spacing: 5
+                Text {
+                    text: row.live ? qsTr("Show") : qsTr("Connect")
+                    font.pixelSize: PTheme.fontBody
+                    font.weight: Font.DemiBold
+                    color: PTheme.onAccent
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+                PIcon { name: "play"; size: 14; color: PTheme.onAccent; anchors.verticalCenter: parent.verticalCenter }
+            }
+            MouseArea { id: goMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: row.activated() }
+        }
+    }
+}
