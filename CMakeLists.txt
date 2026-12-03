@@ -13,9 +13,13 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(VNCCLIENT REQUIRED IMPORTED_TARGET libvncclient)
 find_package(Qt6Keychain REQUIRED)
 
+set(PHOSPHOR_ICNS ${CMAKE_SOURCE_DIR}/packaging/macos/Phosphor.icns)
+set_source_files_properties(${PHOSPHOR_ICNS} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+
 qt_add_executable(Phosphor
     MACOSX_BUNDLE
     WIN32
+    ${PHOSPHOR_ICNS}
     src/main.cpp
     src/core/ConnectionStore.h src/core/ConnectionStore.cpp
     src/core/ConnectionFilter.h src/core/ConnectionFilter.cpp
@@ -102,6 +106,7 @@ target_link_libraries(Phosphor PRIVATE
 set_target_properties(Phosphor PROPERTIES
     MACOSX_BUNDLE_GUI_IDENTIFIER app.phosphor.Phosphor
     MACOSX_BUNDLE_BUNDLE_NAME Phosphor
+    MACOSX_BUNDLE_ICON_FILE Phosphor.icns
     MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
     MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
     MACOSX_BUNDLE_INFO_PLIST ${CMAKE_SOURCE_DIR}/packaging/macos/Info.plist.in
