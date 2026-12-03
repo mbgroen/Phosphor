@@ -15,6 +15,12 @@ VERSION=$(sed -n 's/^project(Phosphor VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt
 PREFIX=${MINGW_PREFIX:-/ucrt64}
 STAGE=build-windows/stage
 
+# MSYS2's vterm.pc names its folders as MSYS paths (/ucrt64/include), which
+# the native CMake can't use: give it a copy with Windows paths.
+mkdir -p build-windows/pkgconfig
+sed -E "s#$PREFIX(/|\$)#$(cygpath -m "$PREFIX")\1#g" "$PREFIX/lib/pkgconfig/vterm.pc" > build-windows/pkgconfig/vterm.pc
+export PKG_CONFIG_PATH="$PWD/build-windows/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+
 cmake -S . -B build-windows -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build-windows -j "$(nproc)"
 
