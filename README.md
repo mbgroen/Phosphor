@@ -26,7 +26,8 @@ Windows and Linux (macOS first).
 | RDP: clipboard | 🔜 |
 | **SSH** terminal (libssh + libvterm): xterm-256color, true colour, Unicode and emoji, scrollback, selection and copy/paste, mouse in vim / htop / tmux | ✅ |
 | SSH sign-in: ssh-agent, default and configured keys (with passphrase), password, keyboard-interactive; `~/.ssh/config` (aliases, User, Port, IdentityFile, ProxyJump); host keys checked against `~/.ssh/known_hosts` | ✅ |
-| SFTP file browser, session recording | 🔜 |
+| **SFTP** file browser next to the terminal: browse, upload and download files and whole folders (drag and drop, pipelined transfers, timestamps kept), new folder, rename, delete, go to a folder in the terminal | ✅ |
+| Session recording | 🔜 |
 | Windows installer, Linux AppImage | later |
 
 ## Building on macOS
@@ -58,9 +59,11 @@ should come from CI with a fixed minimum macOS version.
 src/core/       connection store, history, keychain, quick-connect parser, .rdp files
 src/sessions/   Session base class; VNC (libvncclient), RDP (FreeRDP) and SSH (libssh) sessions; remote screen view
 src/terminal/   terminal screen (libvterm), scrollback, selection and the terminal view
+src/sftp/       SFTP transfers on the SSH thread, remote folder model, transfer list
 qml/            the interface (one theme file: qml/PTheme.qml)
 icons/          line icons and the app icon
 scripts/        packaging
+tests/          end-to-end SFTP check against a real server (target phosphor-sftp-test)
 ```
 
 ## License

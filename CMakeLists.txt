@@ -38,6 +38,9 @@ qt_add_executable(Phosphor
     src/sessions/RdpSession.h src/sessions/RdpSession.cpp
     src/sessions/SshSession.h src/sessions/SshSession.cpp
     src/terminal/Terminal.h src/terminal/Terminal.cpp
+    src/sftp/SftpWorker.h src/sftp/SftpWorker.cpp
+    src/sftp/FileBrowser.h src/sftp/FileBrowser.cpp
+    src/sftp/TransferList.h src/sftp/TransferList.cpp
     src/terminal/TerminalView.h src/terminal/TerminalView.cpp
     src/sessions/SessionManager.h src/sessions/SessionManager.cpp
     src/sessions/RemoteView.h src/sessions/RemoteView.cpp
@@ -73,6 +76,7 @@ qt_add_qml_module(Phosphor
         qml/PIcon.qml
         qml/OsBadge.qml
         qml/FormRow.qml
+        qml/FilesPanel.qml
     RESOURCES
         icons/app.svg
         icons/grid.svg
@@ -107,6 +111,13 @@ qt_add_qml_module(Phosphor
         icons/copy.svg
         icons/paste.svg
         icons/textsize.svg
+        icons/file.svg
+        icons/up.svg
+        icons/home.svg
+        icons/refresh.svg
+        icons/folder-plus.svg
+        icons/upload.svg
+        icons/download.svg
 )
 
 target_include_directories(Phosphor PRIVATE src)
@@ -134,5 +145,19 @@ set_target_properties(Phosphor PROPERTIES
     MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
     MACOSX_BUNDLE_INFO_PLIST ${CMAKE_SOURCE_DIR}/packaging/macos/Info.plist.in
 )
+
+# End-to-end SFTP check against a real server (see tests/sftp_test.cpp).
+# Not built by default: cmake --build build --target phosphor-sftp-test
+add_executable(phosphor-sftp-test EXCLUDE_FROM_ALL
+    tests/sftp_test.cpp
+    src/sessions/Session.h src/sessions/Session.cpp
+    src/sessions/SshSession.h src/sessions/SshSession.cpp
+    src/terminal/Terminal.h src/terminal/Terminal.cpp
+    src/sftp/SftpWorker.h src/sftp/SftpWorker.cpp
+    src/sftp/FileBrowser.h src/sftp/FileBrowser.cpp
+    src/sftp/TransferList.h src/sftp/TransferList.cpp
+)
+target_include_directories(phosphor-sftp-test PRIVATE src)
+target_link_libraries(phosphor-sftp-test PRIVATE Qt6::Gui PkgConfig::LIBSSH PkgConfig::VTERM)
 
 install(TARGETS Phosphor BUNDLE DESTINATION . RUNTIME DESTINATION bin)

@@ -7,7 +7,12 @@
 #include <atomic>
 #include <thread>
 
+#include <functional>
+
+class FileBrowser;
+class SftpWorker;
 class Terminal;
+class TransferList;
 struct ssh_session_struct;
 
 // An SSH shell on top of libssh. Like the other sessions, the protocol runs
@@ -33,6 +38,12 @@ public:
     void answerCertificate(int decision) override;
 
     Terminal *terminal() const override { return m_term; }
+    QObject *filesObject() const override;
+    FileBrowser *files() const { return m_files; }
+
+    // Runs an SFTP job on the SSH thread, between terminal reads. False when
+    // not connected.
+    bool runSftp(std::function<void(SftpWorker &)> job);
     QImage snapshotImage() override;
 
     // From the terminal view: the size in character cells.
@@ -55,6 +66,9 @@ private:
     void send(const QByteArray &bytes);
 
     Terminal *m_term = nullptr;
+    TransferList *m_transfers = nullptr;
+    FileBrowser *m_files = nullptr;
+    QList<std::function<void(SftpWorker &)>> m_sftpJobs; // guarded by m_ioMutex
     std::thread m_thread;
     std::atomic_bool m_stop{false};
     int m_wakeFds[2] = {-1, -1};

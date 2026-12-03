@@ -1,5 +1,8 @@
 #include "SshSession.h"
 
+#include "sftp/FileBrowser.h"
+#include "sftp/SftpWorker.h"
+#include "sftp/TransferList.h"
 #include "terminal/Terminal.h"
 
 #include <QDateTime>
@@ -116,6 +119,11 @@ SshSession::SshSession(const QVariantMap &connection, const QString &password, Q
     , m_password(password)
 {
     m_scaleToFit = true;
+    m_transfers = new TransferList(this);
+    m_files = new FileBrowser(this, m_transfers, this);
+    connect(this, &Session::statusChanged, this, [this] {
+        m_files->connectionChanged(m_status == Status::Connected);
+    });
     connect(m_term, &Terminal::output, this, &SshSession::send);
     connect(m_term, &Terminal::titleChanged, this, [this] {
         m_serverName = m_term->title();
@@ -151,6 +159,7 @@ void SshSession::start()
     {
         QMutexLocker lock(&m_ioMutex);
         m_outgoing.clear();
+        m_sftpJobs.clear();
     }
     setStatus(Status::Connecting, tr("Connecting to %1…").arg(host()));
     m_thread = std::thread([this] { run(); });
@@ -195,6 +204,22 @@ void SshSession::send(const QByteArray &bytes)
         m_outgoing += bytes;
     }
     wake();
+}
+
+QObject *SshSession::filesObject() const
+{
+    return m_files;
+}
+
+bool SshSession::runSftp(std::function<void(SftpWorker &)> job)
+{
+    if (m_status != Status::Connected) return false;
+    {
+        QMutexLocker lock(&m_ioMutex);
+        m_sftpJobs.append(std::move(job));
+    }
+    wake();
+    return true;
 }
 
 void SshSession::setTerminalSize(int rows, int cols)
@@ -326,6 +351,8 @@ SshSession::Result SshSession::connectOnce(QString *error, QString *outcome)
     }, Qt::QueuedConnection);
 
     // Shell loop: read what the remote side sends, write what the user types.
+    // SFTP jobs and transfers run in between, over the same connection.
+    SftpWorker sftp(s);
     const socket_t fd = ssh_get_fd(s);
     QByteArray buf(32768, Qt::Uninitialized);
     qint64 lastTraffic = QDateTime::currentMSecsSinceEpoch();
@@ -348,11 +375,13 @@ SshSession::Result SshSession::connectOnce(QString *error, QString *outcome)
 
         QByteArray out;
         QSize resize;
+        QList<std::function<void(SftpWorker &)>> jobs;
         {
             QMutexLocker lock(&m_ioMutex);
             out.swap(m_outgoing);
             resize = m_pendingSize;
             m_pendingSize = QSize();
+            jobs.swap(m_sftpJobs);
         }
         if (resize.isValid()) ssh_channel_change_pty_size(ch, resize.width(), resize.height());
         for (qsizetype done = 0; done < out.size();) {
@@ -363,6 +392,13 @@ SshSession::Result SshSession::connectOnce(QString *error, QString *outcome)
         if (lost) break;
         if (!out.isEmpty()) lastTraffic = QDateTime::currentMSecsSinceEpoch();
 
+        for (auto &job : jobs) job(sftp);
+        if (sftp.busy()) {
+            // A slice of transfer work, then back to the terminal.
+            sftp.step(QDateTime::currentMSecsSinceEpoch() + 25);
+            lastTraffic = QDateTime::currentMSecsSinceEpoch();
+        }
+
         // Keep NAT routers from dropping a quiet connection.
         if (QDateTime::currentMSecsSinceEpoch() - lastTraffic > 60000) {
             if (ssh_send_ignore(s, "") != SSH_OK) { lost = true; break; }
@@ -371,10 +407,10 @@ SshSession::Result SshSession::connectOnce(QString *error, QString *outcome)
 
 #ifdef Q_OS_WIN
         WSAPOLLFD fds[1] = {{SOCKET(fd), POLLIN, 0}};
-        WSAPoll(fds, 1, 20);
+        WSAPoll(fds, 1, sftp.busy() ? 0 : 20);
 #else
         pollfd fds[2] = {{fd, POLLIN, 0}, {m_wakeFds[0], POLLIN, 0}};
-        poll(fds, m_wakeFds[0] >= 0 ? 2 : 1, 1000);
+        poll(fds, m_wakeFds[0] >= 0 ? 2 : 1, sftp.busy() ? 0 : 1000);
         char drain[64];
         while (m_wakeFds[0] >= 0 && read(m_wakeFds[0], drain, sizeof drain) > 0) {}
 #endif

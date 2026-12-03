@@ -15,6 +15,8 @@ Rectangle {
 
     readonly property string status: session ? session.status : ""
     readonly property bool isTerminal: session !== null && session.proto === "ssh"
+    property bool filesShown: false
+    property real filesWidth: 420
     // An SSH session that has shown output keeps it on screen after it ends.
     readonly property bool keepTerminal: isTerminal && session.frameWidth > 0
                                          && (status === "connected" || status === "closed" || status === "failed")
@@ -102,6 +104,14 @@ Rectangle {
             }
             ToolIcon {
                 visible: page.isTerminal
+                iconName: "folder"
+                tip: page.filesShown ? qsTr("Hide files") : qsTr("Files on this server (SFTP)")
+                checked: page.filesShown
+                enabled: page.status === "connected" || page.filesShown
+                onClicked: page.toggleFiles()
+            }
+            ToolIcon {
+                visible: page.isTerminal
                 iconName: "copy"
                 tip: Qt.platform.os === "osx" ? qsTr("Copy (⌘C)") : qsTr("Copy (Ctrl+Shift+C)")
                 enabled: term.hasSelection
@@ -181,7 +191,7 @@ Rectangle {
         id: term
         anchors.top: header.bottom
         anchors.left: parent.left
-        anchors.right: parent.right
+        anchors.right: filesPanel.visible ? filesPanel.left : parent.right
         anchors.bottom: ended.visible ? ended.top : parent.bottom
         session: page.isTerminal ? page.session : null
         visible: page.keepTerminal
@@ -205,6 +215,40 @@ Rectangle {
             }
             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { term.scroll = 0; term.forceActiveFocus() } }
         }
+    }
+
+    // Remote files beside the terminal
+    FilesPanel {
+        id: filesPanel
+        anchors.top: header.bottom
+        anchors.right: parent.right
+        anchors.bottom: ended.visible ? ended.top : parent.bottom
+        width: Math.min(page.filesWidth, page.width - 320)
+        visible: page.isTerminal && page.filesShown && page.keepTerminal
+        files: page.isTerminal && page.session ? page.session.files : null
+        onCloseRequested: { page.filesShown = false; term.forceActiveFocus() }
+        onFocusTerminal: term.forceActiveFocus()
+
+        // Drag the left edge to resize
+        MouseArea {
+            x: -3
+            width: 7
+            height: parent.height
+            cursorShape: Qt.SplitHCursor
+            property real startX
+            property real startWidth
+            onPressed: (m) => { startX = mapToItem(page, m.x, 0).x; startWidth = filesPanel.width }
+            onPositionChanged: (m) => {
+                const dx = mapToItem(page, m.x, 0).x - startX
+                page.filesWidth = Math.max(280, Math.min(page.width - 320, startWidth - dx))
+            }
+        }
+    }
+
+    function toggleFiles() {
+        filesShown = !filesShown
+        if (filesShown) filesPanel.show()
+        else term.forceActiveFocus()
     }
 
     // After an SSH session ends: keep the output, offer to reconnect.

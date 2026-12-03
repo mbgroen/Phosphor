@@ -31,6 +31,8 @@ class Session : public QObject
     Q_PROPERTY(QVariantMap certificate READ certificate NOTIFY certificateRequested)
     // What the sign-in card asks for: password, passphrase (SSH key) or answer (SSH keyboard-interactive).
     Q_PROPERTY(QString askKind READ askKind NOTIFY credentialsRequested)
+    // SSH: the remote file browser (FileBrowser), null for other protocols.
+    Q_PROPERTY(QObject *files READ filesObject CONSTANT)
 
 public:
     enum class Status { Connecting, Authenticating, Connected, Failed, Closed, Unsupported };
@@ -99,6 +101,7 @@ public:
 
     // Text sessions (SSH) have a terminal instead of a framebuffer.
     virtual Terminal *terminal() const { return nullptr; }
+    virtual QObject *filesObject() const { return nullptr; }
     // A picture of the session for the sidebar and the connection card.
     virtual QImage snapshotImage()
     {
