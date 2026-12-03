@@ -6,6 +6,8 @@
 #include <QRect>
 #include <QVariantMap>
 
+class Terminal;
+
 // One open remote session. Protocol implementations (VNC, later RDP and SSH)
 // subclass this; RemoteView draws any Session that has a framebuffer.
 class Session : public QObject
@@ -27,6 +29,8 @@ class Session : public QObject
     Q_PROPERTY(QString prompt READ prompt NOTIFY statusChanged)
     Q_PROPERTY(QVariantMap connection READ connection CONSTANT)
     Q_PROPERTY(QVariantMap certificate READ certificate NOTIFY certificateRequested)
+    // What the sign-in card asks for: password, passphrase (SSH key) or answer (SSH keyboard-interactive).
+    Q_PROPERTY(QString askKind READ askKind NOTIFY credentialsRequested)
 
 public:
     enum class Status { Connecting, Authenticating, Connected, Failed, Closed, Unsupported };
@@ -61,6 +65,7 @@ public:
     // (the server's identity needs the user's OK).
     QString prompt() const { return m_prompt; }
     QVariantMap certificate() const { return m_certificate; }
+    QString askKind() const { return m_askKind; }
 
     virtual void start() = 0;
     Q_INVOKABLE virtual void stop() = 0;
@@ -91,6 +96,15 @@ public:
     }
     Q_INVOKABLE virtual void sendCtrlAltDel() {}
     virtual void sendClipboardText(const QString &text) { Q_UNUSED(text) }
+
+    // Text sessions (SSH) have a terminal instead of a framebuffer.
+    virtual Terminal *terminal() const { return nullptr; }
+    // A picture of the session for the sidebar and the connection card.
+    virtual QImage snapshotImage()
+    {
+        QMutexLocker lock(&m_frameMutex);
+        return m_frame.copy();
+    }
 
     // The view locks the framebuffer while uploading it to the GPU.
     QMutex &frameMutex() { return m_frameMutex; }
@@ -124,6 +138,7 @@ protected:
     bool m_scaleToFit = true;
     QString m_prompt = QStringLiteral("credentials");
     QVariantMap m_certificate;
+    QString m_askKind = QStringLiteral("password");
 };
 
 // Placeholder for protocols that are not wired up yet.

@@ -12,6 +12,8 @@ qt_standard_project_setup(REQUIRES 6.5)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(VNCCLIENT REQUIRED IMPORTED_TARGET libvncclient)
 pkg_check_modules(FREERDP REQUIRED IMPORTED_TARGET freerdp3 freerdp-client3 winpr3)
+pkg_check_modules(LIBSSH REQUIRED IMPORTED_TARGET libssh)
+pkg_check_modules(VTERM REQUIRED IMPORTED_TARGET vterm)
 find_package(Qt6Keychain REQUIRED)
 
 set(PHOSPHOR_ICNS ${CMAKE_SOURCE_DIR}/packaging/macos/Phosphor.icns)
@@ -34,6 +36,9 @@ qt_add_executable(Phosphor
     src/sessions/Session.h src/sessions/Session.cpp
     src/sessions/VncSession.h src/sessions/VncSession.cpp
     src/sessions/RdpSession.h src/sessions/RdpSession.cpp
+    src/sessions/SshSession.h src/sessions/SshSession.cpp
+    src/terminal/Terminal.h src/terminal/Terminal.cpp
+    src/terminal/TerminalView.h src/terminal/TerminalView.cpp
     src/sessions/SessionManager.h src/sessions/SessionManager.cpp
     src/sessions/RemoteView.h src/sessions/RemoteView.cpp
     src/sessions/KeyMap.h src/sessions/KeyMap.cpp
@@ -99,6 +104,9 @@ qt_add_qml_module(Phosphor
         icons/pencil.svg
         icons/sidebar.svg
         icons/scanlines.svg
+        icons/copy.svg
+        icons/paste.svg
+        icons/textsize.svg
 )
 
 target_include_directories(Phosphor PRIVATE src)
@@ -113,6 +121,8 @@ target_link_libraries(Phosphor PRIVATE
     Qt6::Network
     PkgConfig::VNCCLIENT
     PkgConfig::FREERDP
+    PkgConfig::LIBSSH
+    PkgConfig::VTERM
     Qt6Keychain::Qt6Keychain
 )
 

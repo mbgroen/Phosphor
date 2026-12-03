@@ -6,6 +6,7 @@
 #include "core/Preferences.h"
 #include "core/PreviewCache.h"
 #include "sessions/RdpSession.h"
+#include "sessions/SshSession.h"
 #include "sessions/VncSession.h"
 
 SessionManager::SessionManager(ConnectionStore *connections, Credentials *credentials, HistoryStore *history,
@@ -25,14 +26,10 @@ SessionManager::SessionManager(ConnectionStore *connections, Credentials *creden
 void SessionManager::snapshot(Session *s)
 {
     if (s->statusValue() != Session::Status::Connected) return;
-    QImage copy;
-    {
-        QMutexLocker lock(&s->frameMutex());
-        if (s->frameImage().isNull()) return;
-        copy = s->frameImage().width() > PreviewCache::kWidth
-            ? s->frameImage().scaledToWidth(PreviewCache::kWidth, Qt::SmoothTransformation)
-            : s->frameImage().copy();
-    }
+    QImage copy = s->snapshotImage();
+    if (copy.isNull()) return;
+    if (copy.width() > PreviewCache::kWidth)
+        copy = copy.scaledToWidth(PreviewCache::kWidth, Qt::SmoothTransformation);
     m_previews->put(s->connectionId(), copy);
     m_connections->previewUpdated(s->connectionId());
 }
@@ -98,6 +95,8 @@ QString SessionManager::open(const QString &connectionId)
         s = new VncSession(c, m_credentials->password(connectionId), this);
     else if (proto == QLatin1String("rdp"))
         s = new RdpSession(c, m_credentials->password(connectionId), this);
+    else if (proto == QLatin1String("ssh"))
+        s = new SshSession(c, m_credentials->password(connectionId), this);
     else
         s = new UnsupportedSession(c, this);
 

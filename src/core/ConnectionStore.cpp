@@ -58,6 +58,7 @@ QVariantMap defaultSsh()
         {"agent", true},
         {"sshConfig", true},
         {"fontSize", 13},
+        {"optionAsMeta", false},
     };
 }
 

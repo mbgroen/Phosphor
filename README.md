@@ -24,14 +24,15 @@ Windows and Linux (macOS first).
 | **RDP** via FreeRDP 3: NLA / TLS / RDSTLS, graphics pipeline (H.264, AVC444, RemoteFX), remote desktop follows the window size, Retina scaling, remote pointer, certificate check (trust on first use) | ✅ |
 | RDP: server redirection for **GNOME remote login**, RD Gateway, sound, microphone, shared folder | ✅ wired up, needs testing against real servers |
 | RDP: clipboard | 🔜 |
-| **SSH** terminal (libssh), ssh-agent, `~/.ssh/config` | 🔜 milestone 3 |
-| SFTP, session recording | later |
+| **SSH** terminal (libssh + libvterm): xterm-256color, true colour, Unicode and emoji, scrollback, selection and copy/paste, mouse in vim / htop / tmux | ✅ |
+| SSH sign-in: ssh-agent, default and configured keys (with passphrase), password, keyboard-interactive; `~/.ssh/config` (aliases, User, Port, IdentityFile, ProxyJump); host keys checked against `~/.ssh/known_hosts` | ✅ |
+| SFTP file browser, session recording | 🔜 |
 | Windows installer, Linux AppImage | later |
 
 ## Building on macOS
 
 ```bash
-brew install qt cmake ninja pkg-config libvncserver qtkeychain freerdp libssh
+brew install qt cmake ninja pkg-config libvncserver qtkeychain freerdp libssh libvterm
 cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH="$(brew --prefix qt);$(brew --prefix qtkeychain)"
 cmake --build build
 open build/Phosphor.app
@@ -55,7 +56,8 @@ should come from CI with a fixed minimum macOS version.
 
 ```
 src/core/       connection store, history, keychain, quick-connect parser, .rdp files
-src/sessions/   Session base class, VNC session (libvncclient), remote screen view
+src/sessions/   Session base class; VNC (libvncclient), RDP (FreeRDP) and SSH (libssh) sessions; remote screen view
+src/terminal/   terminal screen (libvterm), scrollback, selection and the terminal view
 qml/            the interface (one theme file: qml/PTheme.qml)
 icons/          line icons and the app icon
 scripts/        packaging
@@ -65,5 +67,6 @@ scripts/        packaging
 
 GPL-3.0-or-later. See [LICENSE](LICENSE).
 Built on [Qt](https://www.qt.io), [libvncclient](https://libvnc.github.io),
-[FreeRDP](https://www.freerdp.com), [libssh](https://www.libssh.org) and
+[FreeRDP](https://www.freerdp.com), [libssh](https://www.libssh.org),
+[libvterm](https://www.leonerd.org.uk/code/libvterm/) and
 [QtKeychain](https://github.com/frankosterfeld/qtkeychain).

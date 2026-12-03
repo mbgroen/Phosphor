@@ -56,8 +56,7 @@ void UnsupportedSession::start()
 {
     const QString p = proto().toUpper();
     setStatus(Status::Unsupported,
-              tr("%1 sessions are not available in this build yet. VNC and RDP work today; "
-                 "SSH is the next milestone.").arg(p),
+              tr("%1 sessions are not available in this build.").arg(p),
               QStringLiteral("failed"));
 }
 

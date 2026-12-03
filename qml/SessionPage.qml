@@ -14,6 +14,10 @@ Rectangle {
     color: "#08090A"
 
     readonly property string status: session ? session.status : ""
+    readonly property bool isTerminal: session !== null && session.proto === "ssh"
+    // An SSH session that has shown output keeps it on screen after it ends.
+    readonly property bool keepTerminal: isTerminal && session.frameWidth > 0
+                                         && (status === "connected" || status === "closed" || status === "failed")
 
     // Session bar: always dark, so it reads as part of the remote screen
     Rectangle {
@@ -61,6 +65,11 @@ Rectangle {
             text: {
                 if (!page.session) return ""
                 let s = page.session.host
+                if (page.isTerminal) {
+                    if (page.session.serverName) s = page.session.serverName
+                    if (page.session.frameWidth > 0) s += "  ·  " + page.session.frameWidth + "×" + page.session.frameHeight
+                    return s
+                }
                 if (page.session.frameWidth > 0) s += "  ·  " + page.session.frameWidth + "×" + page.session.frameHeight
                 if (page.session.serverName) s += "  ·  " + page.session.serverName
                 return s
@@ -77,6 +86,7 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             spacing: 2
             ToolIcon {
+                visible: !page.isTerminal
                 iconName: "fit"
                 tip: page.session && page.session.scaleToFit ? qsTr("Show at actual size") : qsTr("Scale to fit window")
                 checked: page.session && page.session.scaleToFit
@@ -91,6 +101,27 @@ Rectangle {
                 onClicked: page.session.viewOnly = !page.session.viewOnly
             }
             ToolIcon {
+                visible: page.isTerminal
+                iconName: "copy"
+                tip: Qt.platform.os === "osx" ? qsTr("Copy (⌘C)") : qsTr("Copy (Ctrl+Shift+C)")
+                enabled: term.hasSelection
+                onClicked: { term.copy(); term.forceActiveFocus() }
+            }
+            ToolIcon {
+                visible: page.isTerminal
+                iconName: "paste"
+                tip: Qt.platform.os === "osx" ? qsTr("Paste (⌘V)") : qsTr("Paste (Ctrl+Shift+V)")
+                enabled: page.status === "connected"
+                onClicked: { term.paste(); term.forceActiveFocus() }
+            }
+            ToolIcon {
+                visible: page.isTerminal
+                iconName: "textsize"
+                tip: qsTr("Text size: %1 px (⌘+ / ⌘−)").arg(term.fontSize)
+                onClicked: { term.fontSize = term.fontSize >= 20 ? 11 : term.fontSize + 2; term.forceActiveFocus() }
+            }
+            ToolIcon {
+                visible: !page.isTerminal
                 iconName: "keyboard"
                 tip: qsTr("Send Ctrl+Alt+Del")
                 enabled: page.status === "connected"
@@ -129,7 +160,7 @@ Rectangle {
         anchors.bottom: parent.bottom
         clip: true
         interactive: false // the remote screen gets the mouse; use scrollbars or the wheel outside
-        visible: page.status === "connected"
+        visible: page.status === "connected" && !page.isTerminal
         readonly property bool fit: page.session ? page.session.scaleToFit : true
         contentWidth: fit ? width : Math.max(width, view.width)
         contentHeight: fit ? height : Math.max(height, view.height)
@@ -145,7 +176,74 @@ Rectangle {
         }
     }
 
-    onStatusChanged: if (status === "connected") view.forceActiveFocus()
+    // SSH terminal
+    TerminalView {
+        id: term
+        anchors.top: header.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: ended.visible ? ended.top : parent.bottom
+        session: page.isTerminal ? page.session : null
+        visible: page.keepTerminal
+        focus: page.isTerminal
+
+        // Scrollback position
+        Rectangle {
+            visible: term.scroll > 0
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: 10
+            width: scrollText.implicitWidth + 20; height: 26; radius: 13
+            color: Qt.rgba(0.17, 0.83, 0.64, 0.16)
+            border.color: Qt.rgba(0.17, 0.83, 0.64, 0.5)
+            Text {
+                id: scrollText
+                anchors.centerIn: parent
+                text: qsTr("%1 lines up · click to return").arg(term.scroll)
+                font.pixelSize: PTheme.fontSmall + 1
+                color: "#2BD3A2"
+            }
+            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { term.scroll = 0; term.forceActiveFocus() } }
+        }
+    }
+
+    // After an SSH session ends: keep the output, offer to reconnect.
+    Rectangle {
+        id: ended
+        visible: page.keepTerminal && page.status !== "connected"
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: 48
+        color: "#111618"
+        Rectangle { width: parent.width; height: 1; color: "#1F2729" }
+        Row {
+            x: 16
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 10
+            Rectangle {
+                width: 8; height: 8; radius: 4
+                anchors.verticalCenter: parent.verticalCenter
+                color: page.status === "failed" ? PTheme.danger : "#7F8D89"
+            }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: page.session ? (page.session.message || qsTr("Disconnected")) : ""
+                font.pixelSize: PTheme.fontBody
+                color: "#C9D3CF"
+            }
+        }
+        Row {
+            anchors.right: parent.right
+            anchors.rightMargin: 12
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 8
+            PButton { kind: "primary"; text: qsTr("Reconnect"); onClicked: page.session.reconnect() }
+            PButton { text: qsTr("Close"); onClicked: page.closed() }
+        }
+    }
+
+    onStatusChanged: if (status === "connected") (isTerminal ? term : view).forceActiveFocus()
 
     // Connecting / failed / unsupported overlay
     Column {
@@ -153,7 +251,7 @@ Rectangle {
         anchors.verticalCenterOffset: header.height / 2
         spacing: 14
         width: Math.min(460, parent.width - 40)
-        visible: page.status !== "connected" && page.status !== "authenticating"
+        visible: page.status !== "connected" && page.status !== "authenticating" && !page.keepTerminal
 
         BusyIndicator {
             anchors.horizontalCenter: parent.horizontalCenter
@@ -163,7 +261,7 @@ Rectangle {
         PIcon {
             anchors.horizontalCenter: parent.horizontalCenter
             visible: page.status === "failed" || page.status === "unsupported" || page.status === "closed"
-            name: page.status === "unsupported" ? "monitor" : "vnc"
+            name: page.status === "unsupported" ? "monitor" : page.isTerminal ? "terminal" : "vnc"
             size: 42
             color: "#8A8B91"
         }
@@ -228,7 +326,10 @@ Rectangle {
             anchors.margins: 20
             spacing: 10
             Text {
-                text: page.session ? qsTr("Sign in to %1").arg(page.session.name) : ""
+                text: !page.session ? ""
+                      : page.session.askKind === "passphrase" ? qsTr("Unlock your key")
+                      : page.session.askKind === "answer" ? qsTr("%1 asks a question").arg(page.session.name)
+                      : qsTr("Sign in to %1").arg(page.session.name)
                 font.pixelSize: PTheme.fontLarge
                 font.weight: Font.Bold
                 color: PTheme.text
@@ -237,6 +338,7 @@ Rectangle {
                 width: parent.width
                 wrapMode: Text.WordWrap
                 text: !page.session ? ""
+                      : page.isTerminal ? page.session.message
                       : page.session.proto === "rdp"
                         ? (page.session.message.indexOf("not accepted") >= 0
                            ? page.session.message
@@ -257,11 +359,13 @@ Rectangle {
                 id: pw
                 width: parent.width
                 echoMode: TextInput.Password
-                placeholderText: qsTr("Password")
+                placeholderText: !page.session ? "" : page.session.askKind === "passphrase" ? qsTr("Passphrase")
+                                 : page.session.askKind === "answer" ? qsTr("Answer") : qsTr("Password")
                 onAccepted: page.submitCredentials()
             }
             CheckBox {
                 id: remember
+                visible: !page.session || page.session.askKind === "password"
                 checked: true
                 text: qsTr("Remember in the system keychain")
                 font.pixelSize: PTheme.fontBody
@@ -277,7 +381,11 @@ Rectangle {
                 anchors.right: parent.right
                 spacing: 8
                 PButton { text: qsTr("Cancel"); onClicked: page.session.cancelCredentials() }
-                PButton { kind: "primary"; text: qsTr("Sign in"); onClicked: page.submitCredentials() }
+                PButton {
+                    kind: "primary"
+                    text: page.session && page.session.askKind === "passphrase" ? qsTr("Unlock") : qsTr("Sign in")
+                    onClicked: page.submitCredentials()
+                }
             }
         }
     }
@@ -288,6 +396,7 @@ Rectangle {
         visible: page.status === "authenticating" && page.session && page.session.prompt === "certificate"
         readonly property var cert: page.session ? page.session.certificate : ({})
         readonly property bool changed: cert && cert.changed === true
+        readonly property bool hostKey: cert && cert.kind === "hostkey"
         anchors.centerIn: parent
         width: 460
         height: certColumn.implicitHeight + 40
@@ -305,7 +414,8 @@ Rectangle {
                 spacing: 10
                 PIcon { name: "shield"; size: 22; color: certCard.changed ? PTheme.danger : PTheme.accent; anchors.verticalCenter: parent.verticalCenter }
                 Text {
-                    text: certCard.changed ? qsTr("This computer's identity has changed")
+                    text: certCard.hostKey && certCard.changed ? qsTr("This server's host key has changed")
+                        : certCard.changed ? qsTr("This computer's identity has changed")
                         : certCard.cert.redirect ? qsTr("Continue to your session?")
                         : qsTr("First connection to %1").arg(certCard.cert.host || "")
                     font.pixelSize: PTheme.fontLarge
@@ -317,7 +427,11 @@ Rectangle {
             Text {
                 width: parent.width
                 wrapMode: Text.WordWrap
-                text: certCard.changed
+                text: certCard.hostKey
+                      ? (certCard.changed
+                         ? qsTr("The server identifies itself with a different key than last time. That happens after a reinstall (a re-flashed Raspberry Pi, for example), but it can also mean someone is intercepting the connection. Only continue if you know why it changed.")
+                         : qsTr("Phosphor hasn't seen this server before. If you trust it, its host key is saved in ~/.ssh/known_hosts (shared with the ssh command) and you'll be warned if it ever changes."))
+                      : certCard.changed
                       ? qsTr("The certificate is different from the one you trusted before. That happens after a reinstall or a new certificate, but it can also mean someone is intercepting the connection. Only continue if you know why it changed.")
                       : certCard.cert.redirect
                         ? qsTr("After signing in, the server hands you over to your own session, which has its own certificate. Check that it's the computer you expect.")
@@ -346,6 +460,7 @@ Rectangle {
                     Repeater {
                         model: [
                             { k: qsTr("Server"), v: (certCard.cert.host || "") + ":" + (certCard.cert.port || "") },
+                            { k: qsTr("Key type"), v: certCard.cert.keyType || "" },
                             { k: qsTr("Issued to"), v: certCard.cert.commonName || certCard.cert.subject || "" },
                             { k: qsTr("Issued by"), v: certCard.cert.issuer || "" },
                             { k: qsTr("Fingerprint"), v: certCard.cert.fingerprint || "" },

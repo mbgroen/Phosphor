@@ -13,6 +13,7 @@
 #include "core/QuickConnect.h"
 #include "core/Reachability.h"
 #include "sessions/RemoteView.h"
+#include "terminal/TerminalView.h"
 #include "sessions/SessionManager.h"
 
 int main(int argc, char *argv[])
@@ -45,6 +46,7 @@ int main(int argc, char *argv[])
 
     qmlRegisterUncreatableType<Session>("Phosphor.Core", 1, 0, "Session", QStringLiteral("Created by SessionManager"));
     qmlRegisterType<RemoteView>("Phosphor.Core", 1, 0, "RemoteView");
+    qmlRegisterType<TerminalView>("Phosphor.Core", 1, 0, "TerminalView");
 
     QQmlApplicationEngine engine;
     engine.addImageProvider(QStringLiteral("preview"), previews);

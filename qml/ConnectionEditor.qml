@@ -357,6 +357,11 @@ Popup {
                                 onValueModified: editor.setOpt("ssh", "fontSize", value)
                             }
                         }
+                        FormRow {
+                            label: qsTr("Keyboard")
+                            visible: Qt.platform.os === "osx"
+                            OptCheck { group: "ssh"; key: "optionAsMeta"; text: qsTr("Use Option as Meta key (for Emacs and shell shortcuts)") }
+                        }
                     }
                 }
 
