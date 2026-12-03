@@ -283,6 +283,21 @@ QString ConnectionStore::save(const QVariantMap &connection)
     return id;
 }
 
+QString ConnectionStore::findMatching(const QVariantMap &want) const
+{
+    const QString proto = want.value("proto").toString();
+    const QString host = want.value("host").toString();
+    const int port = want.value("port").toInt() > 0 ? want.value("port").toInt() : defaultPort(proto);
+    const QString user = want.value("username").toString();
+    for (const QVariantMap &c : m_items) {
+        const int cport = c.value("port").toInt() > 0 ? c.value("port").toInt() : defaultPort(proto);
+        if (c.value("proto").toString() == proto && c.value("host").toString().compare(host, Qt::CaseInsensitive) == 0
+            && cport == port && (user.isEmpty() || c.value("username").toString() == user))
+            return c.value("id").toString();
+    }
+    return {};
+}
+
 QString ConnectionStore::duplicate(const QString &id)
 {
     QVariantMap c = get(id);

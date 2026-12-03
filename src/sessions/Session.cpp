@@ -44,6 +44,8 @@ void Session::setStatus(Status s, const QString &message, const QString &outcome
 {
     m_status = s;
     m_message = message;
+    qInfo("[%s %s] %s%s%s", qPrintable(proto()), qPrintable(host()), qPrintable(status()),
+          message.isEmpty() ? "" : ": ", qPrintable(QString(message).replace(QLatin1Char('\n'), QLatin1Char(' '))));
     if (!outcome.isEmpty()) m_outcome = outcome;
     emit statusChanged();
     if (s == Status::Failed || s == Status::Closed || s == Status::Unsupported)
@@ -54,8 +56,8 @@ void UnsupportedSession::start()
 {
     const QString p = proto().toUpper();
     setStatus(Status::Unsupported,
-              tr("%1 sessions are not available in this build yet. VNC works today; "
-                 "RDP (including GNOME remote login) and SSH are the next milestones.").arg(p),
+              tr("%1 sessions are not available in this build yet. VNC and RDP work today; "
+                 "SSH is the next milestone.").arg(p),
               QStringLiteral("failed"));
 }
 

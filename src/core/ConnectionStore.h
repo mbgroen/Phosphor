@@ -68,6 +68,9 @@ public:
     // Inserts or updates; returns the id.
     Q_INVOKABLE QString save(const QVariantMap &connection);
     Q_INVOKABLE QString duplicate(const QString &id);
+    // A saved connection to the same place (protocol, server, port and user,
+    // when given), so typing a known address doesn't create a copy.
+    Q_INVOKABLE QString findMatching(const QVariantMap &connection) const;
     Q_INVOKABLE void remove(const QString &id);
     Q_INVOKABLE void toggleFavorite(const QString &id);
     Q_INVOKABLE void markConnected(const QString &id);

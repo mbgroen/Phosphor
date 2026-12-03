@@ -17,6 +17,8 @@
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
     <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Phosphor can pass your microphone to a remote computer when you turn this on for an RDP connection.</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>Phosphor connects to computers on your local network (Raspberry Pis, NAS, desktops) that you add yourself.</string>
     <key>NSBonjourServices</key>

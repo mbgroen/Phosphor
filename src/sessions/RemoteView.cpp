@@ -30,13 +30,16 @@ void RemoteView::setSession(Session *s)
         connect(m_session, &Session::frameSizeChanged, this, [this] { m_frameDirty = true; emit layoutChanged(); update(); });
         connect(m_session, &Session::optionsChanged, this, [this] { emit layoutChanged(); update(); });
         connect(m_session, &Session::cursorChanged, this, [this](const QImage &img, int hx, int hy) {
-            setCursor(QCursor(QPixmap::fromImage(img), hx, hy));
+            if (img.isNull()) setCursor(Qt::ArrowCursor); // the system default
+            else setCursor(QCursor(QPixmap::fromImage(img), hx, hy));
         });
         connect(m_session, &Session::remoteClipboard, this, [](const QString &text) {
             QGuiApplication::clipboard()->setText(text);
         });
     }
     m_frameDirty = true;
+    m_lastViewport = QSize();
+    reportViewport();
     emit sessionChanged();
     emit layoutChanged();
     update();
@@ -167,23 +170,32 @@ void RemoteView::wheelEvent(QWheelEvent *e)
     e->accept();
 }
 
+static int keyId(QKeyEvent *e)
+{
+    if (e->nativeScanCode()) return int(e->nativeScanCode());
+    if (e->nativeVirtualKey()) return int(e->nativeVirtualKey()) | 0x10000;
+    return e->key() | 0x20000;
+}
+
 void RemoteView::keyPressEvent(QKeyEvent *e)
 {
     if (!m_session) return;
     const quint32 ks = KeyMap::keysymFor(e);
-    if (ks == 0) return;
-    const int code = int(e->nativeScanCode() ? e->nativeScanCode() : quint32(e->key()));
-    m_pressed.insert(code, ks);
-    m_session->keyEvent(ks, true);
+    if (ks == 0 && e->nativeVirtualKey() == 0 && e->nativeScanCode() == 0) return;
+    const PressedKey k{ks, e->nativeScanCode(), e->nativeVirtualKey(), e->text()};
+    m_pressed.insert(keyId(e), k);
+    m_session->keyEventEx(k.keysym, k.scan, k.vk, k.text, true);
     e->accept();
 }
 
 void RemoteView::keyReleaseEvent(QKeyEvent *e)
 {
     if (!m_session) return;
-    const int code = int(e->nativeScanCode() ? e->nativeScanCode() : quint32(e->key()));
-    const quint32 ks = m_pressed.take(code);
-    m_session->keyEvent(ks ? ks : KeyMap::keysymFor(e), false);
+    const int id = keyId(e);
+    const PressedKey k = m_pressed.contains(id)
+        ? m_pressed.take(id)
+        : PressedKey{KeyMap::keysymFor(e), e->nativeScanCode(), e->nativeVirtualKey(), e->text()};
+    m_session->keyEventEx(k.keysym, k.scan, k.vk, k.text, false);
     e->accept();
 }
 
@@ -207,12 +219,27 @@ void RemoteView::releaseAllKeys()
 {
     // Avoid "stuck" modifiers on the remote side after Cmd-Tab etc.
     if (m_session)
-        for (quint32 ks : std::as_const(m_pressed)) m_session->keyEvent(ks, false);
+        for (const PressedKey &k : std::as_const(m_pressed))
+            m_session->keyEventEx(k.keysym, k.scan, k.vk, k.text, false);
     m_pressed.clear();
 }
 
 void RemoteView::geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry)
 {
     QQuickItem::geometryChange(newGeometry, oldGeometry);
+    reportViewport();
     update();
+}
+
+void RemoteView::reportViewport()
+{
+    if (!m_session || width() <= 0 || height() <= 0) return;
+    // In fit mode the view is the window area; at 1:1 the Flickable makes us
+    // as large as the remote screen, so there's nothing to report.
+    if (!m_session->scaleToFit()) return;
+    const qreal dpr = window() ? window()->effectiveDevicePixelRatio() : 1.0;
+    const QSize px(qRound(width() * dpr), qRound(height() * dpr));
+    if (px == m_lastViewport) return;
+    m_lastViewport = px;
+    m_session->setViewportSize(px, dpr);
 }

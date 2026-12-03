@@ -11,6 +11,7 @@ qt_standard_project_setup(REQUIRES 6.5)
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(VNCCLIENT REQUIRED IMPORTED_TARGET libvncclient)
+pkg_check_modules(FREERDP REQUIRED IMPORTED_TARGET freerdp3 freerdp-client3 winpr3)
 find_package(Qt6Keychain REQUIRED)
 
 set(PHOSPHOR_ICNS ${CMAKE_SOURCE_DIR}/packaging/macos/Phosphor.icns)
@@ -32,6 +33,7 @@ qt_add_executable(Phosphor
     src/core/Reachability.h src/core/Reachability.cpp
     src/sessions/Session.h src/sessions/Session.cpp
     src/sessions/VncSession.h src/sessions/VncSession.cpp
+    src/sessions/RdpSession.h src/sessions/RdpSession.cpp
     src/sessions/SessionManager.h src/sessions/SessionManager.cpp
     src/sessions/RemoteView.h src/sessions/RemoteView.cpp
     src/sessions/KeyMap.h src/sessions/KeyMap.cpp
@@ -110,6 +112,7 @@ target_link_libraries(Phosphor PRIVATE
     Qt6::Svg
     Qt6::Network
     PkgConfig::VNCCLIENT
+    PkgConfig::FREERDP
     Qt6Keychain::Qt6Keychain
 )
 

@@ -24,6 +24,9 @@ class Session : public QObject
     Q_PROPERTY(bool viewOnly READ viewOnly WRITE setViewOnly NOTIFY optionsChanged)
     Q_PROPERTY(bool scaleToFit READ scaleToFit WRITE setScaleToFit NOTIFY optionsChanged)
     Q_PROPERTY(bool needsUsername READ needsUsername NOTIFY credentialsRequested)
+    Q_PROPERTY(QString prompt READ prompt NOTIFY statusChanged)
+    Q_PROPERTY(QVariantMap connection READ connection CONSTANT)
+    Q_PROPERTY(QVariantMap certificate READ certificate NOTIFY certificateRequested)
 
 public:
     enum class Status { Connecting, Authenticating, Connected, Failed, Closed, Unsupported };
@@ -54,6 +57,10 @@ public:
     bool scaleToFit() const { return m_scaleToFit; }
     void setScaleToFit(bool v);
     virtual bool needsUsername() const { return false; }
+    // While Authenticating: "credentials" (sign-in card) or "certificate"
+    // (the server's identity needs the user's OK).
+    QString prompt() const { return m_prompt; }
+    QVariantMap certificate() const { return m_certificate; }
 
     virtual void start() = 0;
     Q_INVOKABLE virtual void stop() = 0;
@@ -62,10 +69,26 @@ public:
     // Called by the UI after credentialsRequested().
     Q_INVOKABLE virtual void provideCredentials(const QString &username, const QString &password, bool remember);
     Q_INVOKABLE virtual void cancelCredentials() { stop(); }
+    // Answer to certificateRequested(): 0 = don't connect, 1 = trust always, 2 = only this time.
+    Q_INVOKABLE virtual void answerCertificate(int decision) { Q_UNUSED(decision) }
 
     // Input from the view, in framebuffer coordinates.
     virtual void pointerEvent(int x, int y, int buttonMask) { Q_UNUSED(x) Q_UNUSED(y) Q_UNUSED(buttonMask) }
     virtual void keyEvent(quint32 keysym, bool down) { Q_UNUSED(keysym) Q_UNUSED(down) }
+    // Same, with the platform's own key codes for protocols that send
+    // physical keys (RDP). Defaults to keyEvent().
+    virtual void keyEventEx(quint32 keysym, quint32 nativeScanCode, quint32 nativeVirtualKey,
+                            const QString &text, bool down)
+    {
+        Q_UNUSED(nativeScanCode) Q_UNUSED(nativeVirtualKey) Q_UNUSED(text)
+        keyEvent(keysym, down);
+    }
+    // The size the remote screen is shown at, in device pixels, so protocols
+    // that can resize the remote desktop (RDP) can match the window.
+    virtual void setViewportSize(const QSize &devicePixels, qreal devicePixelRatio)
+    {
+        Q_UNUSED(devicePixels) Q_UNUSED(devicePixelRatio)
+    }
     Q_INVOKABLE virtual void sendCtrlAltDel() {}
     virtual void sendClipboardText(const QString &text) { Q_UNUSED(text) }
 
@@ -81,6 +104,7 @@ signals:
     void remoteClipboard(const QString &text);
     void optionsChanged();
     void credentialsRequested();
+    void certificateRequested();
     void passwordToRemember(const QString &connectionId, const QString &username, const QString &password);
     void finished();
 
@@ -98,6 +122,8 @@ protected:
     QMutex m_frameMutex;
     bool m_viewOnly = false;
     bool m_scaleToFit = true;
+    QString m_prompt = QStringLiteral("credentials");
+    QVariantMap m_certificate;
 };
 
 // Placeholder for protocols that are not wired up yet.

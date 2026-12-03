@@ -1,0 +1,883 @@
+#include "RdpSession.h"
+
+#include <QDateTime>
+#include <QDir>
+#include <QFileInfo>
+#include <QMetaObject>
+#include <QRegularExpression>
+#include <QStandardPaths>
+#include <QSysInfo>
+
+#include <freerdp/channels/disp.h>
+#include <freerdp/client.h>
+#include <freerdp/client/channels.h>
+#include <freerdp/client/cmdline.h>
+#include <freerdp/client/disp.h>
+#include <freerdp/codec/color.h>
+#include <freerdp/error.h>
+#include <freerdp/event.h>
+#include <freerdp/freerdp.h>
+#include <freerdp/gdi/gdi.h>
+#include <freerdp/graphics.h>
+#include <freerdp/input.h>
+#include <freerdp/settings.h>
+#include <winpr/input.h>
+#include <winpr/synch.h>
+
+#include <cstdlib>
+#include <cstring>
+
+namespace {
+
+// Our context: FreeRDP's client context plus a pointer back to the session.
+struct PhContext {
+    rdpClientContext common;
+    RdpSession *session;
+};
+
+// The session whose context is being created (ClientNew runs inside
+// freerdp_client_context_new, before we can store anything ourselves).
+thread_local RdpSession *t_creating = nullptr;
+
+RdpSession *self(rdpContext *c) { return c ? reinterpret_cast<PhContext *>(c)->session : nullptr; }
+RdpSession *self(freerdp *i) { return i ? self(i->context) : nullptr; }
+
+void replace(char **target, const QString &value)
+{
+    free(*target);
+    *target = value.isEmpty() ? nullptr : strdup(value.toUtf8().constData());
+}
+
+// ---- trampolines ----
+
+BOOL cbPreConnect(freerdp *i) { return self(i)->onPreConnect(i) ? TRUE : FALSE; }
+BOOL cbPostConnect(freerdp *i) { return self(i)->onPostConnect(i) ? TRUE : FALSE; }
+void cbPostDisconnect(freerdp *i) { if (auto *s = self(i)) s->onPostDisconnect(i); }
+BOOL cbAuthenticate(freerdp *i, char **u, char **p, char **d, rdp_auth_reason r)
+{
+    return self(i)->onAuthenticate(u, p, d, int(r)) ? TRUE : FALSE;
+}
+DWORD cbVerifyCert(freerdp *i, const char *host, UINT16 port, const char *cn, const char *subject,
+                   const char *issuer, const char *fp, DWORD flags)
+{
+    return self(i)->onVerifyCertificate(host, port, cn, subject, issuer, fp, flags, nullptr);
+}
+DWORD cbVerifyChangedCert(freerdp *i, const char *host, UINT16 port, const char *cn, const char *subject,
+                          const char *issuer, const char *fp, const char *, const char *,
+                          const char *oldFp, DWORD flags)
+{
+    return self(i)->onVerifyCertificate(host, port, cn, subject, issuer, fp, flags | VERIFY_CERT_FLAG_CHANGED, oldFp);
+}
+int cbLogonErrorInfo(freerdp *, UINT32, UINT32) { return 1; }
+BOOL cbBeginPaint(rdpContext *c) { return self(c)->onBeginPaint() ? TRUE : FALSE; }
+BOOL cbEndPaint(rdpContext *c) { return self(c)->onEndPaint() ? TRUE : FALSE; }
+BOOL cbDesktopResize(rdpContext *c) { return self(c)->onDesktopResize() ? TRUE : FALSE; }
+
+void cbChannelConnected(void *ctx, const ChannelConnectedEventArgs *e)
+{
+    self(static_cast<rdpContext *>(ctx))->onChannelConnected(e->name, e->pInterface);
+    // Let client-common wire up the graphics pipeline, video, RAIL, …
+    freerdp_client_OnChannelConnectedEventHandler(ctx, e);
+}
+void cbChannelDisconnected(void *ctx, const ChannelDisconnectedEventArgs *e)
+{
+    self(static_cast<rdpContext *>(ctx))->onChannelDisconnected(e->name, e->pInterface);
+    freerdp_client_OnChannelDisconnectedEventHandler(ctx, e);
+}
+
+BOOL cbClientNew(freerdp *instance, rdpContext *context)
+{
+    reinterpret_cast<PhContext *>(context)->session = t_creating;
+    instance->PreConnect = cbPreConnect;
+    instance->PostConnect = cbPostConnect;
+    instance->PostDisconnect = cbPostDisconnect;
+    instance->AuthenticateEx = cbAuthenticate;
+    instance->VerifyCertificateEx = cbVerifyCert;
+    instance->VerifyChangedCertificateEx = cbVerifyChangedCert;
+    instance->LogonErrorInfo = cbLogonErrorInfo;
+    return TRUE;
+}
+
+// ---- remote mouse pointer ----
+
+struct PhPointer {
+    rdpPointer pointer;
+    QImage *image;
+};
+
+BOOL ptrNew(rdpContext *context, rdpPointer *p)
+{
+    auto *pp = reinterpret_cast<PhPointer *>(p);
+    pp->image = nullptr;
+    if (p->width == 0 || p->height == 0) return TRUE;
+    auto *img = new QImage(int(p->width), int(p->height), QImage::Format_ARGB32);
+    if (!freerdp_image_copy_from_pointer_data(img->bits(), PIXEL_FORMAT_BGRA32, UINT32(img->bytesPerLine()), 0, 0,
+                                              p->width, p->height, p->xorMaskData, p->lengthXorMask,
+                                              p->andMaskData, p->lengthAndMask, p->xorBpp,
+                                              context->gdi ? &context->gdi->palette : nullptr)) {
+        delete img;
+        return FALSE;
+    }
+    pp->image = img;
+    return TRUE;
+}
+void ptrFree(rdpContext *, rdpPointer *p)
+{
+    auto *pp = reinterpret_cast<PhPointer *>(p);
+    delete pp->image;
+    pp->image = nullptr;
+}
+BOOL ptrSet(rdpContext *context, rdpPointer *p)
+{
+    auto *pp = reinterpret_cast<PhPointer *>(p);
+    if (pp->image) self(context)->onPointer(*pp->image, int(p->xPos), int(p->yPos));
+    return TRUE;
+}
+BOOL ptrSetNull(rdpContext *context)
+{
+    QImage blank(1, 1, QImage::Format_ARGB32);
+    blank.fill(Qt::transparent);
+    self(context)->onPointer(blank, 0, 0);
+    return TRUE;
+}
+BOOL ptrSetDefault(rdpContext *context)
+{
+    self(context)->onPointer(QImage(), 0, 0);
+    return TRUE;
+}
+BOOL ptrSetPosition(rdpContext *, UINT32, UINT32) { return TRUE; }
+
+bool isAuthError(quint32 e)
+{
+    return e == FREERDP_ERROR_AUTHENTICATION_FAILED || e == FREERDP_ERROR_CONNECT_LOGON_FAILURE
+        || e == FREERDP_ERROR_CONNECT_WRONG_PASSWORD || e == FREERDP_ERROR_CONNECT_NO_OR_MISSING_CREDENTIALS;
+}
+
+} // namespace
+
+// ============================================================================
+
+RdpSession::RdpSession(const QVariantMap &connection, const QString &password, QObject *parent)
+    : Session(connection, parent)
+    , m_password(password)
+{
+    m_username = connection.value("username").toString();
+    m_domain = connection.value("domain").toString();
+    m_scaleToFit = true; // the remote desktop follows the window, so this is 1:1
+}
+
+RdpSession::~RdpSession()
+{
+    stop();
+    if (m_thread.joinable()) m_thread.join();
+}
+
+void RdpSession::start()
+{
+    if (m_thread.joinable()) m_thread.join();
+    m_stop = false;
+    m_wasConnected = false;
+    m_passwordRejected = false;
+    {
+        QMutexLocker lock(&m_promptMutex);
+        m_promptCancelled = false;
+        m_promptReady = false;
+    }
+    setStatus(Status::Connecting, tr("Connecting to %1…").arg(host()));
+    m_thread = std::thread([this] { run(); });
+}
+
+void RdpSession::stop()
+{
+    m_stop = true;
+    {
+        QMutexLocker lock(&m_promptMutex);
+        m_promptCancelled = true;
+        m_promptCond.wakeAll();
+    }
+    if (rdpContext *c = m_context.load()) freerdp_abort_connect_context(c);
+    if (m_status == Status::Connecting || m_status == Status::Authenticating || m_status == Status::Connected)
+        setStatus(Status::Closed, {}, m_wasConnected ? QStringLiteral("completed") : QStringLiteral("failed"));
+}
+
+void RdpSession::reconnect()
+{
+    stop();
+    if (m_thread.joinable()) m_thread.join();
+    start();
+}
+
+// ---- protocol thread ----
+
+void RdpSession::run()
+{
+    m_wake = CreateEvent(nullptr, TRUE, FALSE, nullptr);
+    quint32 error = 0;
+    bool ok = false;
+    for (int attempt = 0; attempt < 5 && !m_stop; ++attempt) {
+        ok = connectOnce(attempt, &error);
+        if (ok || m_stop || !isAuthError(error)) break;
+        // Wrong or missing password: ask again and retry with a fresh connection.
+        m_passwordRejected = true;
+        m_password.clear();
+    }
+    if (!ok && !m_stop) {
+        QString outcome;
+        const QString msg = describeError(error, &outcome);
+        QMetaObject::invokeMethod(this, [this, msg, outcome] {
+            if (m_status != Status::Closed) setStatus(Status::Failed, msg, outcome);
+        }, Qt::QueuedConnection);
+    }
+    CloseHandle(m_wake);
+    m_wake = nullptr;
+}
+
+bool RdpSession::connectOnce(int attempt, quint32 *error)
+{
+    Q_UNUSED(attempt)
+    RDP_CLIENT_ENTRY_POINTS eps{};
+    eps.Size = sizeof(RDP_CLIENT_ENTRY_POINTS_V1);
+    eps.Version = RDP_CLIENT_INTERFACE_VERSION;
+    eps.ContextSize = sizeof(PhContext);
+    eps.ClientNew = cbClientNew;
+
+    t_creating = this;
+    rdpContext *context = freerdp_client_context_new(&eps);
+    t_creating = nullptr;
+    if (!context) { *error = FREERDP_ERROR_CONNECT_FAILED; return false; }
+    freerdp *instance = context->instance;
+
+    configure(context);
+    if (freerdp_client_start(context) != 0) {
+        *error = FREERDP_ERROR_CONNECT_FAILED;
+        freerdp_client_context_free(context);
+        return false;
+    }
+    m_context = context;
+
+    if (!freerdp_connect(instance)) {
+        *error = freerdp_get_last_error(context);
+        if (*error == 0) *error = FREERDP_ERROR_CONNECT_FAILED;
+        m_context = nullptr;
+        freerdp_client_stop(context);
+        freerdp_client_context_free(context);
+        return false;
+    }
+
+    m_wasConnected = true;
+    QMetaObject::invokeMethod(this, [this] {
+        m_prompt = QStringLiteral("credentials");
+        setStatus(Status::Connected);
+    }, Qt::QueuedConnection);
+
+    bool lost = false;
+    while (!m_stop && !freerdp_shall_disconnect_context(context)) {
+        HANDLE handles[MAXIMUM_WAIT_OBJECTS] = {};
+        DWORD n = freerdp_get_event_handles(context, handles, MAXIMUM_WAIT_OBJECTS - 1);
+        if (n == 0) { lost = true; break; }
+        handles[n++] = m_wake;
+        const DWORD status = WaitForMultipleObjects(n, handles, FALSE, 100);
+        if (status == WAIT_FAILED) { lost = true; break; }
+        ResetEvent(m_wake);
+        drainInput(context);
+        maybeResize();
+        if (!freerdp_check_event_handles(context)) {
+            if (!m_stop && !freerdp_shall_disconnect_context(context)) lost = true;
+            break;
+        }
+    }
+
+    const quint32 last = freerdp_get_last_error(context);
+    m_context = nullptr;
+    freerdp_disconnect(instance);
+    freerdp_client_stop(context);
+    freerdp_client_context_free(context);
+
+    if (!m_stop) {
+        // The server ended the session (log off, disconnect from the remote
+        // side, or the network went away).
+        const bool clean = !lost && (last == 0 || last == FREERDP_ERROR_SUCCESS);
+        const QString detail = last ? QString::fromUtf8(freerdp_get_last_error_string(last)) : QString();
+        QMetaObject::invokeMethod(this, [this, clean, detail] {
+            if (m_status == Status::Closed) return;
+            if (clean)
+                setStatus(Status::Closed, tr("The remote session ended."), QStringLiteral("completed"));
+            else
+                setStatus(Status::Failed, tr("The connection to %1 was lost.").arg(host())
+                          + (detail.isEmpty() ? QString() : QStringLiteral("\n(%1)").arg(detail)),
+                          QStringLiteral("lost"));
+        }, Qt::QueuedConnection);
+    }
+    *error = 0;
+    return true;
+}
+
+QSize RdpSession::desiredSize(int *scale) const
+{
+    const QVariantMap rdp = m_connection.value("rdp").toMap();
+    const QString res = rdp.value("resolution").toString();
+    const bool retina = rdp.value("retina", true).toBool();
+    QSize size;
+    qreal dpr = 1.0;
+    {
+        QMutexLocker lock(&m_viewMutex);
+        dpr = m_dpr;
+        size = m_viewport;
+    }
+    const QRegularExpression fixed(QStringLiteral("^(\\d+)x(\\d+)$"));
+    const auto m = fixed.match(res);
+    if (m.hasMatch()) {
+        size = QSize(m.captured(1).toInt(), m.captured(2).toInt());
+        *scale = 100;
+    } else {
+        if (size.isEmpty()) size = QSize(qRound(1600 * dpr), qRound(1000 * dpr));
+        if (!retina) size = QSize(qRound(size.width() / dpr), qRound(size.height() / dpr));
+        *scale = retina ? qBound(100, qRound(dpr * 100), 500) : 100;
+    }
+    // The protocol wants an even width, and 200…8192 pixels each way.
+    int w = qBound(200, size.width(), 8192) & ~1;
+    int h = qBound(200, size.height(), 8192);
+    return QSize(w, h);
+}
+
+void RdpSession::configure(rdpContext *context)
+{
+    rdpSettings *s = context->settings;
+    const QVariantMap rdp = m_connection.value("rdp").toMap();
+
+    // Our own folder for FreeRDP's state, e.g. the trusted-certificate store.
+    const QString configDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/rdp");
+    QDir().mkpath(configDir);
+    freerdp_settings_set_string(s, FreeRDP_ConfigPath, configDir.toUtf8().constData());
+    freerdp_settings_set_bool(s, FreeRDP_UseCommonStdioCallbacks, FALSE);
+
+    freerdp_settings_set_string(s, FreeRDP_ServerHostname, host().toUtf8().constData());
+    const int port = m_connection.value("port").toInt();
+    freerdp_settings_set_uint32(s, FreeRDP_ServerPort, port > 0 ? UINT32(port) : 3389);
+    const QString client = QSysInfo::machineHostName().section(QLatin1Char('.'), 0, 0).left(15);
+    if (!client.isEmpty()) freerdp_settings_set_string(s, FreeRDP_ClientHostname, client.toUtf8().constData());
+
+    if (!m_username.isEmpty()) freerdp_settings_set_string(s, FreeRDP_Username, m_username.toUtf8().constData());
+    if (!m_domain.isEmpty()) freerdp_settings_set_string(s, FreeRDP_Domain, m_domain.toUtf8().constData());
+    if (!m_password.isEmpty() && !m_passwordRejected)
+        freerdp_settings_set_string(s, FreeRDP_Password, m_password.toUtf8().constData());
+
+    // Size and scale
+    int scale = 100;
+    const QSize size = desiredSize(&scale);
+    m_requested = size;
+    freerdp_settings_set_uint32(s, FreeRDP_DesktopWidth, UINT32(size.width()));
+    freerdp_settings_set_uint32(s, FreeRDP_DesktopHeight, UINT32(size.height()));
+    freerdp_settings_set_uint32(s, FreeRDP_DesktopScaleFactor, UINT32(scale));
+    freerdp_settings_set_uint32(s, FreeRDP_DeviceScaleFactor, 100);
+    freerdp_settings_set_uint32(s, FreeRDP_ColorDepth, 32);
+    freerdp_settings_set_uint32(s, FreeRDP_OsMajorType, OSMAJORTYPE_MACINTOSH);
+    freerdp_settings_set_uint32(s, FreeRDP_OsMinorType, OSMINORTYPE_UNSPECIFIED);
+
+    // Security: "negotiate" lets the server pick; GNOME remote login needs
+    // NLA first and RDSTLS for the hand-over to your own session.
+    const QString sec = rdp.value("security").toString();
+    const bool any = sec.isEmpty() || sec == QLatin1String("negotiate");
+    freerdp_settings_set_bool(s, FreeRDP_NegotiateSecurityLayer, any ? TRUE : FALSE);
+    freerdp_settings_set_bool(s, FreeRDP_NlaSecurity, (any || sec == QLatin1String("nla")) ? TRUE : FALSE);
+    freerdp_settings_set_bool(s, FreeRDP_TlsSecurity, (any || sec == QLatin1String("tls")) ? TRUE : FALSE);
+    freerdp_settings_set_bool(s, FreeRDP_RdpSecurity, (any || sec == QLatin1String("rdp")) ? TRUE : FALSE);
+    freerdp_settings_set_bool(s, FreeRDP_RdstlsSecurity, (any || sec == QLatin1String("nla")) ? TRUE : FALSE);
+    freerdp_settings_set_bool(s, FreeRDP_ExtSecurity, FALSE);
+    freerdp_settings_set_bool(s, FreeRDP_IgnoreCertificate, FALSE);
+    freerdp_settings_set_bool(s, FreeRDP_AutoAcceptCertificate, FALSE);
+
+    // Graphics: GFX pipeline with H.264/AVC444, RemoteFX as fallback
+    const bool gfx = rdp.value("gfx", true).toBool();
+    freerdp_settings_set_bool(s, FreeRDP_SupportGraphicsPipeline, gfx ? TRUE : FALSE);
+    freerdp_settings_set_bool(s, FreeRDP_GfxH264, gfx ? TRUE : FALSE);
+    freerdp_settings_set_bool(s, FreeRDP_GfxAVC444, gfx ? TRUE : FALSE);
+    freerdp_settings_set_bool(s, FreeRDP_GfxAVC444v2, gfx ? TRUE : FALSE);
+    freerdp_settings_set_bool(s, FreeRDP_RemoteFxCodec, TRUE);
+    freerdp_settings_set_bool(s, FreeRDP_FastPathOutput, TRUE);
+    freerdp_set_connection_type(s, CONNECTION_TYPE_LAN);
+
+    // Channels
+    const bool followWindow = !QRegularExpression(QStringLiteral("^\\d+x\\d+$")).match(rdp.value("resolution").toString()).hasMatch();
+    freerdp_settings_set_bool(s, FreeRDP_SupportDynamicChannels, TRUE);
+    freerdp_settings_set_bool(s, FreeRDP_SupportDisplayControl, followWindow ? TRUE : FALSE);
+    freerdp_settings_set_bool(s, FreeRDP_DynamicResolutionUpdate, followWindow ? TRUE : FALSE);
+    freerdp_settings_set_bool(s, FreeRDP_RedirectClipboard, FALSE); // TODO: clipboard channel
+    freerdp_settings_set_bool(s, FreeRDP_AudioPlayback, rdp.value("audio", true).toBool() ? TRUE : FALSE);
+    freerdp_settings_set_bool(s, FreeRDP_AudioCapture, rdp.value("microphone").toBool() ? TRUE : FALSE);
+
+    const QString folder = rdp.value("sharedFolder").toString();
+    if (!folder.isEmpty() && QFileInfo(folder).isDir()) {
+        const QByteArray name = QFileInfo(folder).fileName().toUtf8();
+        const QByteArray path = folder.toUtf8();
+        const char *params[] = {"drive", name.constData(), path.constData()};
+        freerdp_client_add_device_channel(s, 3, params);
+    }
+
+    // Remote Desktop Gateway
+    const QString gateway = rdp.value("gateway").toString().trimmed();
+    if (!gateway.isEmpty()) {
+        const QString gwHost = gateway.section(QLatin1Char(':'), 0, 0);
+        const int gwPort = gateway.section(QLatin1Char(':'), 1, 1).toInt();
+        freerdp_settings_set_bool(s, FreeRDP_GatewayEnabled, TRUE);
+        freerdp_settings_set_string(s, FreeRDP_GatewayHostname, gwHost.toUtf8().constData());
+        freerdp_settings_set_uint32(s, FreeRDP_GatewayPort, gwPort > 0 ? UINT32(gwPort) : 443);
+        freerdp_settings_set_uint32(s, FreeRDP_GatewayUsageMethod, TSC_PROXY_MODE_DIRECT);
+        const QString gwUser = rdp.value("gatewayUser").toString();
+        freerdp_settings_set_bool(s, FreeRDP_GatewayUseSameCredentials, gwUser.isEmpty() ? TRUE : FALSE);
+        if (!gwUser.isEmpty()) freerdp_settings_set_string(s, FreeRDP_GatewayUsername, gwUser.toUtf8().constData());
+    }
+}
+
+bool RdpSession::onPreConnect(freerdp *instance)
+{
+    PubSub_SubscribeChannelConnected(instance->context->pubSub, cbChannelConnected);
+    PubSub_SubscribeChannelDisconnected(instance->context->pubSub, cbChannelDisconnected);
+    return true;
+}
+
+bool RdpSession::onPostConnect(freerdp *instance)
+{
+    if (!gdi_init(instance, PIXEL_FORMAT_BGRX32)) return false;
+
+    rdpPointer pointer{};
+    pointer.size = sizeof(PhPointer);
+    pointer.New = ptrNew;
+    pointer.Free = ptrFree;
+    pointer.Set = ptrSet;
+    pointer.SetNull = ptrSetNull;
+    pointer.SetDefault = ptrSetDefault;
+    pointer.SetPosition = ptrSetPosition;
+    graphics_register_pointer(instance->context->graphics, &pointer);
+
+    rdpUpdate *update = instance->context->update;
+    update->BeginPaint = cbBeginPaint;
+    update->EndPaint = cbEndPaint;
+    update->DesktopResize = cbDesktopResize;
+
+    rdpGdi *gdi = instance->context->gdi;
+    copyFrame(QRect(0, 0, int(gdi->width), int(gdi->height)));
+    return true;
+}
+
+void RdpSession::onPostDisconnect(freerdp *instance)
+{
+    PubSub_UnsubscribeChannelConnected(instance->context->pubSub, cbChannelConnected);
+    PubSub_UnsubscribeChannelDisconnected(instance->context->pubSub, cbChannelDisconnected);
+    m_disp = nullptr;
+    m_dispReady = false;
+    gdi_free(instance);
+}
+
+void RdpSession::onChannelConnected(const char *name, void *iface)
+{
+    if (name && strcmp(name, DISP_DVC_CHANNEL_NAME) == 0) {
+        m_disp = static_cast<DispClientContext *>(iface);
+        m_disp->custom = this;
+        m_disp->DisplayControlCaps = [](DispClientContext *disp, UINT32, UINT32, UINT32) -> UINT {
+            auto *s = static_cast<RdpSession *>(disp->custom);
+            s->m_dispReady = true;
+            s->m_requested = QSize(); // force sending the current window size
+            return CHANNEL_RC_OK;
+        };
+    }
+}
+
+void RdpSession::onChannelDisconnected(const char *name, void *)
+{
+    if (name && strcmp(name, DISP_DVC_CHANNEL_NAME) == 0) {
+        m_disp = nullptr;
+        m_dispReady = false;
+    }
+}
+
+bool RdpSession::onBeginPaint()
+{
+    rdpContext *c = m_context.load();
+    if (!c || !c->gdi) return true;
+    HGDI_WND hwnd = c->gdi->primary->hdc->hwnd;
+    hwnd->invalid->null = TRUE;
+    hwnd->ninvalid = 0;
+    return true;
+}
+
+bool RdpSession::onEndPaint()
+{
+    rdpContext *c = m_context.load();
+    if (!c || !c->gdi) return true;
+    HGDI_WND hwnd = c->gdi->primary->hdc->hwnd;
+    if (hwnd->invalid->null) return true;
+    copyFrame(QRect(hwnd->invalid->x, hwnd->invalid->y, hwnd->invalid->w, hwnd->invalid->h));
+    return true;
+}
+
+bool RdpSession::onDesktopResize()
+{
+    rdpContext *c = m_context.load();
+    if (!c || !c->gdi) return true;
+    if (!gdi_resize(c->gdi, freerdp_settings_get_uint32(c->settings, FreeRDP_DesktopWidth),
+                    freerdp_settings_get_uint32(c->settings, FreeRDP_DesktopHeight)))
+        return false;
+    copyFrame(QRect(0, 0, int(c->gdi->width), int(c->gdi->height)));
+    return true;
+}
+
+void RdpSession::copyFrame(const QRect &dirtyIn)
+{
+    rdpContext *c = m_context.load();
+    rdpGdi *gdi = c ? c->gdi : nullptr;
+    if (!gdi || !gdi->primary_buffer) return;
+    const int w = int(gdi->width), h = int(gdi->height);
+    bool resized = false;
+    QRect dirty = dirtyIn.intersected(QRect(0, 0, w, h));
+    {
+        QMutexLocker lock(&m_frameMutex);
+        if (m_frame.width() != w || m_frame.height() != h) {
+            m_frame = QImage(w, h, QImage::Format_RGB32);
+            dirty = QRect(0, 0, w, h);
+            resized = true;
+        }
+        if (dirty.isEmpty()) return;
+        // FreeRDP draws BGRX, which is QImage::Format_RGB32 in memory.
+        const int bytes = dirty.width() * 4;
+        for (int y = dirty.top(); y <= dirty.bottom(); ++y) {
+            const uchar *src = gdi->primary_buffer + size_t(y) * gdi->stride + size_t(dirty.left()) * 4;
+            memcpy(m_frame.scanLine(y) + dirty.left() * 4, src, size_t(bytes));
+        }
+    }
+    if (resized) {
+        QMetaObject::invokeMethod(this, [this, w, h] {
+            m_frameSize = QSize(w, h);
+            emit frameSizeChanged();
+        }, Qt::QueuedConnection);
+    }
+    emit frameUpdated(dirty); // queued to the GUI thread by the receiver
+}
+
+void RdpSession::onPointer(const QImage &image, int hotX, int hotY)
+{
+    QImage img = image;
+    qreal dpr = 1.0;
+    {
+        QMutexLocker lock(&m_viewMutex);
+        dpr = m_dpr;
+    }
+    // The remote pointer comes in remote pixels; show it at the same size
+    // as the remote screen is drawn.
+    const bool retina = m_connection.value("rdp").toMap().value("retina", true).toBool();
+    if (!img.isNull() && retina && dpr > 1.0) {
+        img.setDevicePixelRatio(dpr);
+        hotX = qRound(hotX / dpr);
+        hotY = qRound(hotY / dpr);
+    }
+    emit cursorChanged(img, hotX, hotY);
+}
+
+// ---- sign-in and certificates ----
+
+bool RdpSession::waitForCredentials()
+{
+    {
+        QMutexLocker lock(&m_promptMutex);
+        m_promptReady = false;
+        m_promptCancelled = false;
+    }
+    QMetaObject::invokeMethod(this, [this] {
+        m_prompt = QStringLiteral("credentials");
+        setStatus(Status::Authenticating, m_passwordRejected ? tr("The user name or password was not accepted.")
+                                                             : tr("Sign in to %1").arg(host()));
+        emit credentialsRequested();
+    }, Qt::QueuedConnection);
+
+    QMutexLocker lock(&m_promptMutex);
+    while (!m_promptReady && !m_promptCancelled && !m_stop)
+        m_promptCond.wait(&m_promptMutex, 200);
+    return m_promptReady && !m_promptCancelled;
+}
+
+bool RdpSession::onAuthenticate(char **username, char **password, char **domain, int reason)
+{
+    if (reason == AUTH_SMARTCARD_PIN || reason == AUTH_FIDO_PIN) return false;
+    const bool gateway = reason == GW_AUTH_HTTP || reason == GW_AUTH_RDG || reason == GW_AUTH_RPC;
+
+    if (m_password.isEmpty() || m_passwordRejected) {
+        if (!waitForCredentials()) return false;
+        m_passwordRejected = false;
+    }
+    if (gateway) {
+        const QString gwUser = m_connection.value("rdp").toMap().value("gatewayUser").toString();
+        replace(username, gwUser.isEmpty() ? m_username : gwUser);
+    } else {
+        replace(username, m_username);
+    }
+    replace(domain, m_domain);
+    replace(password, m_password);
+    QMetaObject::invokeMethod(this, [this] { setStatus(Status::Connecting, tr("Signing in…")); }, Qt::QueuedConnection);
+    return true;
+}
+
+void RdpSession::provideCredentials(const QString &username, const QString &password, bool remember)
+{
+    {
+        QMutexLocker lock(&m_promptMutex);
+        QString user = username.trimmed();
+        if (!user.isEmpty()) {
+            // DOMAIN\user is split; user@domain (UPN) is sent as typed.
+            const int slash = user.indexOf(QLatin1Char('\\'));
+            if (slash > 0) { m_domain = user.left(slash); m_username = user.mid(slash + 1); }
+            else m_username = user;
+        }
+        m_password = password;
+        m_promptReady = true;
+        m_promptCond.wakeAll();
+    }
+    setStatus(Status::Connecting, tr("Signing in…"));
+    if (remember)
+        emit passwordToRemember(connectionId(), username.trimmed(), password);
+}
+
+void RdpSession::cancelCredentials()
+{
+    {
+        QMutexLocker lock(&m_promptMutex);
+        m_promptCancelled = true;
+        m_promptCond.wakeAll();
+    }
+    stop();
+}
+
+quint32 RdpSession::onVerifyCertificate(const char *certHost, quint16 port, const char *commonName,
+                                        const char *subject, const char *issuer, const char *fingerprint,
+                                        quint32 flags, const char *oldFingerprint)
+{
+    if (m_connection.value("rdp").toMap().value("ignoreCert").toBool())
+        return 2; // the user chose to skip the check for this connection
+
+    QVariantMap info{
+        {"host", QString::fromUtf8(certHost ? certHost : "")},
+        {"port", port},
+        {"commonName", QString::fromUtf8(commonName ? commonName : "")},
+        {"subject", QString::fromUtf8(subject ? subject : "")},
+        {"issuer", QString::fromUtf8(issuer ? issuer : "")},
+        {"fingerprint", QString::fromUtf8(fingerprint ? fingerprint : "")},
+        {"oldFingerprint", QString::fromUtf8(oldFingerprint ? oldFingerprint : "")},
+        // FreeRDP also takes the "changed" path for a first connection whose
+        // name doesn't match; it's only a real change if we trusted one before.
+        {"changed", bool(flags & VERIFY_CERT_FLAG_CHANGED) && oldFingerprint && *oldFingerprint},
+        {"redirect", bool(flags & VERIFY_CERT_FLAG_REDIRECT)},
+        {"gateway", bool(flags & VERIFY_CERT_FLAG_GATEWAY)},
+        {"mismatch", bool(flags & VERIFY_CERT_FLAG_MISMATCH)},
+    };
+    {
+        QMutexLocker lock(&m_promptMutex);
+        m_promptReady = false;
+        m_promptCancelled = false;
+        m_certDecision = 0;
+    }
+    QMetaObject::invokeMethod(this, [this, info] {
+        m_certificate = info;
+        m_prompt = QStringLiteral("certificate");
+        setStatus(Status::Authenticating, tr("Check the identity of %1").arg(host()));
+        emit certificateRequested();
+    }, Qt::QueuedConnection);
+
+    QMutexLocker lock(&m_promptMutex);
+    while (!m_promptReady && !m_promptCancelled && !m_stop)
+        m_promptCond.wait(&m_promptMutex, 200);
+    return (m_promptReady && !m_promptCancelled) ? quint32(m_certDecision) : 0;
+}
+
+void RdpSession::answerCertificate(int decision)
+{
+    {
+        QMutexLocker lock(&m_promptMutex);
+        m_certDecision = qBound(0, decision, 2);
+        m_promptReady = true;
+        m_promptCond.wakeAll();
+    }
+    if (decision == 0) { stop(); return; }
+    m_prompt = QStringLiteral("credentials");
+    setStatus(Status::Connecting, tr("Connecting to %1…").arg(host()));
+}
+
+QString RdpSession::describeError(quint32 e, QString *outcome) const
+{
+    const QString detail = QString::fromUtf8(freerdp_get_last_error_string(e));
+    *outcome = QStringLiteral("failed");
+    if (isAuthError(e)) {
+        *outcome = QStringLiteral("auth");
+        return tr("The server did not accept the user name or password.");
+    }
+    if (e == FREERDP_ERROR_CONNECT_ACCOUNT_LOCKED_OUT)
+        return tr("This account is locked. Ask the administrator of %1 to unlock it.").arg(host());
+    if (e == FREERDP_ERROR_CONNECT_PASSWORD_EXPIRED || e == FREERDP_ERROR_CONNECT_PASSWORD_CERTAINLY_EXPIRED)
+        return tr("The password has expired. Change it on the computer itself first.");
+    if (e == FREERDP_ERROR_CONNECT_ACCOUNT_RESTRICTION)
+        return tr("This account isn't allowed to sign in remotely right now.");
+    if (e == FREERDP_ERROR_CONNECT_CANCELLED)
+        return tr("Cancelled.");
+    if (e == FREERDP_ERROR_DNS_NAME_NOT_FOUND) {
+        *outcome = QStringLiteral("unreachable");
+        return tr("Couldn't find %1. Check the name or use its IP address.").arg(host());
+    }
+    if (e == FREERDP_ERROR_CONNECT_FAILED || e == FREERDP_ERROR_CONNECT_TRANSPORT_FAILED) {
+        *outcome = QStringLiteral("unreachable");
+        return tr("Couldn't reach %1. Check that the computer is on and that Remote Desktop is enabled.").arg(host())
+            + QStringLiteral("\n(%1)").arg(detail);
+    }
+    if (e == FREERDP_ERROR_SECURITY_NEGO_CONNECT_FAILED || e == FREERDP_ERROR_TLS_CONNECT_FAILED)
+        return tr("Couldn't agree on a secure connection with %1. Try another “Security” setting for this connection.").arg(host())
+            + QStringLiteral("\n(%1)").arg(detail);
+    if (e == FREERDP_ERROR_SERVER_DENIED_CONNECTION)
+        return tr("%1 refused the connection.").arg(host());
+    return detail.isEmpty() ? tr("Couldn't connect to %1.").arg(host()) : detail;
+}
+
+// ---- input (UI thread → queue → protocol thread) ----
+
+void RdpSession::pointerEvent(int x, int y, int mask)
+{
+    if (m_viewOnly || m_status != Status::Connected) return;
+    const quint16 px = quint16(qMax(0, x)), py = quint16(qMax(0, y));
+    QMutexLocker lock(&m_inputMutex);
+    auto push = [&](quint16 flags) {
+        InputEvent e{InputEvent::Mouse};
+        e.flags = flags; e.x = px; e.y = py;
+        m_input.enqueue(e);
+    };
+    // Wheel: the view sends "click" bits like VNC (8/16 vertical, 32/64 horizontal).
+    if (mask & 8) push(PTR_FLAGS_WHEEL | 0x0078);
+    if (mask & 16) push(PTR_FLAGS_WHEEL | PTR_FLAGS_WHEEL_NEGATIVE | 0x0088);
+    if (mask & 32) push(PTR_FLAGS_HWHEEL | PTR_FLAGS_WHEEL_NEGATIVE | 0x0088);
+    if (mask & 64) push(PTR_FLAGS_HWHEEL | 0x0078);
+    if (mask & (8 | 16 | 32 | 64)) { if (m_wake) SetEvent(m_wake); return; }
+
+    const int buttons = mask & 7;
+    const int changed = buttons ^ m_lastButtons;
+    if (changed == 0) {
+        // Coalesce moves so a fast mouse doesn't flood the queue.
+        if (!m_input.isEmpty() && m_input.last().kind == InputEvent::Mouse && m_input.last().flags == PTR_FLAGS_MOVE) {
+            m_input.last().x = px;
+            m_input.last().y = py;
+        } else {
+            push(PTR_FLAGS_MOVE);
+        }
+    } else {
+        if (changed & 1) push(PTR_FLAGS_BUTTON1 | ((buttons & 1) ? PTR_FLAGS_DOWN : 0));
+        if (changed & 4) push(PTR_FLAGS_BUTTON2 | ((buttons & 4) ? PTR_FLAGS_DOWN : 0));
+        if (changed & 2) push(PTR_FLAGS_BUTTON3 | ((buttons & 2) ? PTR_FLAGS_DOWN : 0));
+    }
+    m_lastButtons = buttons;
+    if (m_wake) SetEvent(m_wake);
+}
+
+void RdpSession::keyEventEx(quint32 keysym, quint32 nativeScanCode, quint32 nativeVirtualKey,
+                            const QString &text, bool down)
+{
+    Q_UNUSED(keysym)
+    if (m_viewOnly || m_status != Status::Connected) return;
+    // RDP sends physical keys (scancodes); the remote keyboard layout decides
+    // which character they make.
+    DWORD scancode = 0;
+#if defined(Q_OS_MACOS)
+    const DWORD vk = GetVirtualKeyCodeFromKeycode(nativeVirtualKey, WINPR_KEYCODE_TYPE_APPLE);
+    scancode = GetVirtualScanCodeFromVirtualKeyCode(vk, WINPR_KBD_TYPE_IBM_ENHANCED);
+    Q_UNUSED(nativeScanCode)
+#elif defined(Q_OS_WIN)
+    scancode = nativeScanCode; // already a scancode, with 0x100 for extended keys
+    Q_UNUSED(nativeVirtualKey)
+#else
+    const DWORD vk = GetVirtualKeyCodeFromKeycode(nativeScanCode, WINPR_KEYCODE_TYPE_XKB);
+    scancode = GetVirtualScanCodeFromVirtualKeyCode(vk, WINPR_KBD_TYPE_IBM_ENHANCED);
+    Q_UNUSED(nativeVirtualKey)
+#endif
+    QMutexLocker lock(&m_inputMutex);
+    if (scancode != 0) {
+        InputEvent e{InputEvent::Key};
+        e.scancode = scancode;
+        e.down = down;
+        m_input.enqueue(e);
+    } else if (!text.isEmpty()) {
+        // No physical key we know: send the character itself.
+        InputEvent e{InputEvent::Unicode};
+        e.scancode = text.at(0).unicode();
+        e.down = down;
+        m_input.enqueue(e);
+    }
+    if (m_wake) SetEvent(m_wake);
+}
+
+void RdpSession::sendCtrlAltDel()
+{
+    if (m_viewOnly || m_status != Status::Connected) return;
+    QMutexLocker lock(&m_inputMutex);
+    for (const quint32 sc : {0x1Du, 0x38u, 0x153u}) {
+        InputEvent e{InputEvent::Key};
+        e.scancode = sc; e.down = true;
+        m_input.enqueue(e);
+    }
+    for (const quint32 sc : {0x153u, 0x38u, 0x1Du}) {
+        InputEvent e{InputEvent::Key};
+        e.scancode = sc; e.down = false;
+        m_input.enqueue(e);
+    }
+    if (m_wake) SetEvent(m_wake);
+}
+
+void RdpSession::setViewportSize(const QSize &devicePixels, qreal devicePixelRatio)
+{
+    {
+        QMutexLocker lock(&m_viewMutex);
+        m_viewport = devicePixels;
+        m_dpr = devicePixelRatio > 0 ? devicePixelRatio : 1.0;
+        m_viewportChangedAt = QDateTime::currentMSecsSinceEpoch();
+    }
+    if (m_wake) SetEvent(m_wake);
+}
+
+void RdpSession::drainInput(rdpContext *context)
+{
+    QQueue<InputEvent> events;
+    {
+        QMutexLocker lock(&m_inputMutex);
+        events.swap(m_input);
+    }
+    rdpInput *input = context->input;
+    for (const InputEvent &e : events) {
+        switch (e.kind) {
+        case InputEvent::Mouse:
+            freerdp_input_send_mouse_event(input, e.flags, e.x, e.y);
+            break;
+        case InputEvent::Key:
+            freerdp_input_send_keyboard_event_ex(input, e.down ? TRUE : FALSE, FALSE, e.scancode);
+            break;
+        case InputEvent::Unicode:
+            freerdp_input_send_unicode_keyboard_event(input, e.down ? 0 : KBD_FLAGS_RELEASE, quint16(e.scancode));
+            break;
+        }
+    }
+}
+
+void RdpSession::maybeResize()
+{
+    if (!m_disp || !m_dispReady) return;
+    qint64 changedAt = 0;
+    {
+        QMutexLocker lock(&m_viewMutex);
+        changedAt = m_viewportChangedAt;
+    }
+    // Wait until the window has stopped moving for a moment.
+    if (QDateTime::currentMSecsSinceEpoch() - changedAt < 350) return;
+    int scale = 100;
+    const QSize want = desiredSize(&scale);
+    if (want == m_requested) return;
+    m_requested = want;
+
+    DISPLAY_CONTROL_MONITOR_LAYOUT layout{};
+    layout.Flags = DISPLAY_CONTROL_MONITOR_PRIMARY;
+    layout.Width = UINT32(want.width());
+    layout.Height = UINT32(want.height());
+    layout.DesktopScaleFactor = UINT32(scale);
+    layout.DeviceScaleFactor = 100;
+    m_disp->SendMonitorLayout(m_disp, 1, &layout);
+}

@@ -54,6 +54,9 @@ private:
     bool m_frameDirty = true;
     int m_buttons = 0;
     QPointF m_lastPos;
-    QHash<int, quint32> m_pressed; // native scan code → keysym, so key-up matches key-down
+    struct PressedKey { quint32 keysym; quint32 scan; quint32 vk; QString text; };
+    QHash<int, PressedKey> m_pressed; // native code → what we sent, so key-up matches key-down
+    QSize m_lastViewport;
+    void reportViewport();
     QPointF m_wheelAccum;
 };

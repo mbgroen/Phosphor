@@ -21,7 +21,9 @@ Windows and Linux (macOS first).
 | **VNC**: picture quality presets, encodings, compression, scaling, view-only, clipboard, shared sessions, remote cursor | ✅ |
 | VNC sign-in: VNC password, VeNCrypt (TLS + user/password), Apple Remote Desktop, UltraVNC MS-Logon | ✅ |
 | VNC sign-in: RealVNC RA2 / wayvnc RSA-AES (Raspberry Pi OS defaults) | 🔜 |
-| **RDP** via FreeRDP 3: NLA, TLS, graphics pipeline (H.264), RD Gateway, **GNOME remote login** (server redirection), clipboard, sound, shared folders | 🔜 milestone 2 |
+| **RDP** via FreeRDP 3: NLA / TLS / RDSTLS, graphics pipeline (H.264, AVC444, RemoteFX), remote desktop follows the window size, Retina scaling, remote pointer, certificate check (trust on first use) | ✅ |
+| RDP: server redirection for **GNOME remote login**, RD Gateway, sound, microphone, shared folder | ✅ wired up, needs testing against real servers |
+| RDP: clipboard | 🔜 |
 | **SSH** terminal (libssh), ssh-agent, `~/.ssh/config` | 🔜 milestone 3 |
 | SFTP, session recording | later |
 | Windows installer, Linux AppImage | later |

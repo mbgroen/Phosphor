@@ -5,6 +5,7 @@
 #include "core/HistoryStore.h"
 #include "core/Preferences.h"
 #include "core/PreviewCache.h"
+#include "sessions/RdpSession.h"
 #include "sessions/VncSession.h"
 
 SessionManager::SessionManager(ConnectionStore *connections, Credentials *credentials, HistoryStore *history,
@@ -95,6 +96,8 @@ QString SessionManager::open(const QString &connectionId)
     const QString proto = c.value("proto").toString();
     if (proto == QLatin1String("vnc"))
         s = new VncSession(c, m_credentials->password(connectionId), this);
+    else if (proto == QLatin1String("rdp"))
+        s = new RdpSession(c, m_credentials->password(connectionId), this);
     else
         s = new UnsupportedSession(c, this);
 
@@ -130,7 +133,8 @@ QString SessionManager::open(const QString &connectionId)
 
 QString SessionManager::openQuick(const QVariantMap &connection)
 {
-    const QString id = m_connections->save(connection);
+    QString id = m_connections->findMatching(connection);
+    if (id.isEmpty()) id = m_connections->save(connection);
     return open(id);
 }
 
