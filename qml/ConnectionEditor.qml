@@ -167,7 +167,7 @@ Popup {
                         PTextField {
                             width: parent.width
                             text: editor.conn.name || ""
-                            placeholderText: qsTr("e.g. Living room Pi")
+                            placeholderText: qsTr("e.g. Office desktop")
                             onTextEdited: editor.set("name", text)
                         }
                     }
@@ -183,7 +183,7 @@ Popup {
                                 width: parent.width - 98
                                 mono: true
                                 text: editor.conn.host || ""
-                                placeholderText: editor.conn.proto === "vnc" ? "raspberrypi.local" : "server.example.lan"
+                                placeholderText: "workstation.example.lan"
                                 onTextEdited: editor.set("host", text.trim())
                             }
                             PTextField {

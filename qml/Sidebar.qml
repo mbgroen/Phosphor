@@ -40,7 +40,7 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
         }
         Text {
-            text: "phosphor"
+            text: "Phosphor"
             font.pixelSize: PTheme.fontTitle
             font.weight: Font.Bold
             font.letterSpacing: 0.3

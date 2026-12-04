@@ -14,6 +14,7 @@ pkg_check_modules(VNCCLIENT REQUIRED IMPORTED_TARGET libvncclient)
 pkg_check_modules(FREERDP REQUIRED IMPORTED_TARGET freerdp3 freerdp-client3 winpr3)
 pkg_check_modules(LIBSSH REQUIRED IMPORTED_TARGET libssh)
 pkg_check_modules(VTERM REQUIRED IMPORTED_TARGET vterm)
+pkg_check_modules(LIBCRYPTO REQUIRED IMPORTED_TARGET libcrypto)
 find_package(Qt6Keychain REQUIRED)
 
 set(PHOSPHOR_ICNS ${CMAKE_SOURCE_DIR}/packaging/macos/Phosphor.icns)
@@ -35,6 +36,7 @@ qt_add_executable(Phosphor
     src/core/Reachability.h src/core/Reachability.cpp
     src/sessions/Session.h src/sessions/Session.cpp
     src/sessions/VncSession.h src/sessions/VncSession.cpp
+    src/sessions/VncRsaAes.h src/sessions/VncRsaAes.cpp
     src/sessions/RdpSession.h src/sessions/RdpSession.cpp
     src/sessions/SshSession.h src/sessions/SshSession.cpp
     src/terminal/Terminal.h src/terminal/Terminal.cpp
@@ -140,6 +142,7 @@ target_link_libraries(Phosphor PRIVATE
     Qt6::Svg
     Qt6::Network
     PkgConfig::VNCCLIENT
+    PkgConfig::LIBCRYPTO
     PkgConfig::FREERDP
     PkgConfig::LIBSSH
     PkgConfig::VTERM
@@ -181,3 +184,22 @@ add_executable(phosphor-rdp-clipboard-test EXCLUDE_FROM_ALL
 )
 target_include_directories(phosphor-rdp-clipboard-test PRIVATE src)
 target_link_libraries(phosphor-rdp-clipboard-test PRIVATE Qt6::Gui PkgConfig::FREERDP)
+
+# VNC sign-in against a real server: cmake --build build --target phosphor-vnc-auth-test
+# (tests/vnc_auth_test.sh runs it against TigerVNC and wayvnc in Docker)
+add_executable(phosphor-vnc-auth-test EXCLUDE_FROM_ALL
+    tests/vnc_auth_test.cpp
+    src/sessions/Session.h src/sessions/Session.cpp
+    src/sessions/VncSession.h src/sessions/VncSession.cpp
+    src/sessions/VncRsaAes.h src/sessions/VncRsaAes.cpp
+)
+target_include_directories(phosphor-vnc-auth-test PRIVATE src)
+target_link_libraries(phosphor-vnc-auth-test PRIVATE Qt6::Gui PkgConfig::VNCCLIENT PkgConfig::LIBCRYPTO)
+
+# AES-EAX against the published test vectors: cmake --build build --target phosphor-eax-test
+add_executable(phosphor-eax-test EXCLUDE_FROM_ALL
+    tests/eax_test.cpp
+    src/sessions/VncRsaAes.h src/sessions/VncRsaAes.cpp
+)
+target_include_directories(phosphor-eax-test PRIVATE src)
+target_link_libraries(phosphor-eax-test PRIVATE Qt6::Core PkgConfig::VNCCLIENT PkgConfig::LIBCRYPTO)

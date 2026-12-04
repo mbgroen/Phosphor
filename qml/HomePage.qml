@@ -166,7 +166,7 @@ Rectangle {
                 selectionColor: Qt.alpha(PTheme.accent, 0.35)
                 selectedTextColor: PTheme.text
                 placeholderTextColor: PTheme.textTertiary
-                placeholderText: qsTr("Find a connection, or type an address to connect  —  pi.local · nas:5901 · rdp desktop · ssh me@server")
+                placeholderText: qsTr("Find a connection, or type an address to connect  —  workstation.local · nas:5901 · rdp desktop · ssh me@server")
                 onAccepted: page.commit()
                 Keys.onEscapePressed: { text = ""; focus = false }
             }
@@ -339,7 +339,7 @@ Rectangle {
             Row {
                 anchors.horizontalCenter: parent.horizontalCenter
                 spacing: 12
-                Preset { proto: "vnc"; title: qsTr("Raspberry Pi"); detail: qsTr("VNC · screen sharing"); prefill: ({ os: "raspberryPi" }) }
+                Preset { proto: "vnc"; title: qsTr("Any VNC server"); detail: qsTr("VNC · screen sharing"); prefill: ({}) }
                 Preset { proto: "rdp"; title: qsTr("Windows or GNOME"); detail: qsTr("RDP · your own desktop"); prefill: ({ os: "windows" }) }
                 Preset { proto: "ssh"; title: qsTr("Server"); detail: qsTr("SSH · terminal"); prefill: ({ os: "linux" }) }
             }

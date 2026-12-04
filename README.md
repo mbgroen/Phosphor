@@ -20,7 +20,7 @@
 </p>
 
 Phosphor keeps all your remote machines in one place: the Windows PC at the
-office, the Linux desktop in the lab, the Raspberry Pi in the cupboard and the
+office, the Linux desktop in the lab, the media server in the cupboard and the
 servers you reach over SSH. Pick one and you're on it, in a window that
 follows its size, with the clipboard shared and files a drag away.
 
@@ -30,8 +30,9 @@ follows its size, with the clipboard shared and files a drag away.
   Secret Service on Linux).
 - **Nothing to install first.** Every download carries all the libraries it
   needs, so it runs on a clean machine.
-- **Safe by default.** Server certificates and SSH host keys are checked on
-  every connection, and you're asked before a new or changed one is trusted.
+- **Safe by default.** Server certificates, VNC server keys and SSH host keys
+  are checked on every connection, and you're asked before a new or changed
+  one is trusted.
 
 ## Download
 
@@ -74,10 +75,16 @@ your system asks once whether you trust them:
 
 ### Remote desktops: VNC
 
-- For VNC servers that sign in with a VNC password, VeNCrypt (TLS with user
-  name and password), Apple Remote Desktop (macOS Screen Sharing) or UltraVNC
-  MS-Logon, such as TigerVNC, TightVNC, x11vnc and UltraVNC. RealVNC's and
-  wayvnc's RSA-AES sign-in is on the roadmap.
+<img src="docs/screenshots/vnc-session.png" width="820" alt="A VNC session to a Linux desktop">
+
+- Works with any VNC server: RealVNC Server, TigerVNC, TightVNC, x11vnc,
+  UltraVNC, wayvnc, macOS Screen Sharing and the VNC servers built into
+  NAS boxes and virtual machine hosts.
+- Sign-in with RSA-AES (RealVNC Server's default and wayvnc's, the whole
+  session encrypted), VeNCrypt (TLS with user name and password), a VNC
+  password, Apple Remote Desktop or UltraVNC MS-Logon. The server's key is
+  shown with the same signature RealVNC Server displays, and remembered once
+  you trust it.
 - Picture quality presets, encodings and compression, scaling, view-only mode,
   shared sessions, the remote cursor drawn locally, and a shared clipboard.
 
@@ -101,13 +108,13 @@ your system asks once whether you trust them:
 
 - Connections in groups, with favourites, search and live previews of your
   last session.
-- A quick-connect bar: type `pi.local`, `nas:5901`, `rdp desktop` or
+- A quick-connect bar: type `workstation.local`, `nas:5901`, `rdp desktop` or
   `ssh me@server` and press Return.
 - Several sessions open at once in the sidebar, and a session log with
   duration and outcome.
 - Light and dark appearance, following your system.
 
-<img src="docs/screenshots/certificate.png" width="820" alt="Asked before trusting a new server certificate">
+<img src="docs/screenshots/certificate.png" width="820" alt="Asked before trusting a VNC server's key on the first connection">
 
 ## Status and roadmap
 
@@ -117,7 +124,7 @@ your system asks once whether you trust them:
 | RDP: security, graphics pipeline, window-sized desktop, certificates, clipboard (text and pictures) | ✅ |
 | RDP: GNOME remote login, RD Gateway, sound, microphone, shared folder | ✅ built, needs testing against more servers |
 | VNC: quality, encodings, scaling, view-only, clipboard, sign-in methods above | ✅ |
-| VNC: RealVNC RA2 and wayvnc RSA-AES sign-in (Raspberry Pi OS defaults) | 🔜 |
+| VNC: RSA-AES sign-in (RealVNC Server, wayvnc, TigerVNC) and server-key trust | ✅ |
 | SSH terminal, sign-in, `~/.ssh/config`, host keys | ✅ |
 | SFTP file browser | ✅ |
 | Session recording | 🔜 |
@@ -194,6 +201,15 @@ docker build -t phosphor-xrdp-test tests/xrdp
 docker run -d --rm --name phosphor-xrdp -p 127.0.0.1:3391:3389 phosphor-xrdp-test
 cmake --build build --target phosphor-rdp-clipboard-test
 tests/rdp_clipboard_test.sh
+
+# VNC sign-in: every RSA-AES type against TigerVNC and wayvnc in Docker,
+# plus the AES-EAX test vectors and the encrypted relay
+docker build -t phosphor-vnc-test tests/vnc
+docker build -t phosphor-wayvnc-test tests/wayvnc
+docker run -d --rm --name phosphor-vnc -p 127.0.0.1:5901-5905:5901-5905 phosphor-vnc-test
+docker run -d --rm --name phosphor-wayvnc -p 127.0.0.1:5910:5900 phosphor-wayvnc-test
+cmake --build build --target phosphor-vnc-auth-test phosphor-eax-test
+tests/vnc_auth_test.sh
 ```
 
 ## Project layout
@@ -215,8 +231,8 @@ docs/           screenshots
 ## Contributing
 
 Bug reports and pull requests are welcome. For a bug, say which system and
-which kind of server you connect to (for example "Windows 11 RDP", "Raspberry
-Pi OS wayvnc", "OpenSSH 9.6"), and what you expected to happen. For larger
+which kind of server you connect to (for example "Windows 11 RDP", "RealVNC
+Server 7", "OpenSSH 9.6"), and what you expected to happen. For larger
 changes, open an issue first so we can agree on the approach.
 
 ## License

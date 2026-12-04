@@ -441,6 +441,7 @@ Rectangle {
         readonly property var cert: page.session ? page.session.certificate : ({})
         readonly property bool changed: cert && cert.changed === true
         readonly property bool hostKey: cert && cert.kind === "hostkey"
+        readonly property bool vncKey: cert && cert.kind === "vnckey"
         anchors.centerIn: parent
         width: 460
         height: certColumn.implicitHeight + 40
@@ -458,7 +459,7 @@ Rectangle {
                 spacing: 10
                 PIcon { name: "shield"; size: 22; color: certCard.changed ? PTheme.danger : PTheme.accent; anchors.verticalCenter: parent.verticalCenter }
                 Text {
-                    text: certCard.hostKey && certCard.changed ? qsTr("This server's host key has changed")
+                    text: (certCard.hostKey || certCard.vncKey) && certCard.changed ? qsTr("This server's key has changed")
                         : certCard.changed ? qsTr("This computer's identity has changed")
                         : certCard.cert.redirect ? qsTr("Continue to your session?")
                         : qsTr("First connection to %1").arg(certCard.cert.host || "")
@@ -471,9 +472,13 @@ Rectangle {
             Text {
                 width: parent.width
                 wrapMode: Text.WordWrap
-                text: certCard.hostKey
+                text: certCard.vncKey
                       ? (certCard.changed
-                         ? qsTr("The server identifies itself with a different key than last time. That happens after a reinstall (a re-flashed Raspberry Pi, for example), but it can also mean someone is intercepting the connection. Only continue if you know why it changed.")
+                         ? qsTr("The VNC server identifies itself with a different key than last time. That happens after a reinstall, but it can also mean someone is intercepting the connection. Only continue if you know why it changed.")
+                         : qsTr("Phosphor hasn't seen this VNC server before. Check that the signature below matches the one the server shows (RealVNC Server shows it in its status window). If you trust it, Phosphor remembers it and warns you if it ever changes."))
+                      : certCard.hostKey
+                      ? (certCard.changed
+                         ? qsTr("The server identifies itself with a different key than last time. That happens after a reinstall, but it can also mean someone is intercepting the connection. Only continue if you know why it changed.")
                          : qsTr("Phosphor hasn't seen this server before. If you trust it, its host key is saved in ~/.ssh/known_hosts (shared with the ssh command) and you'll be warned if it ever changes."))
                       : certCard.changed
                       ? qsTr("The certificate is different from the one you trusted before. That happens after a reinstall or a new certificate, but it can also mean someone is intercepting the connection. Only continue if you know why it changed.")
@@ -507,7 +512,7 @@ Rectangle {
                             { k: qsTr("Key type"), v: certCard.cert.keyType || "" },
                             { k: qsTr("Issued to"), v: certCard.cert.commonName || certCard.cert.subject || "" },
                             { k: qsTr("Issued by"), v: certCard.cert.issuer || "" },
-                            { k: qsTr("Fingerprint"), v: certCard.cert.fingerprint || "" },
+                            { k: certCard.vncKey ? qsTr("Signature") : qsTr("Fingerprint"), v: certCard.cert.fingerprint || "" },
                             { k: qsTr("Previously"), v: certCard.changed ? (certCard.cert.oldFingerprint || "") : "" },
                         ]
                         Row {

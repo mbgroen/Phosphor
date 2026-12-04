@@ -1,9 +1,18 @@
 #include "VncSession.h"
+#include "VncRsaAes.h"
 
+#include <QDir>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QFileInfo>
 #include <QMetaObject>
+#include <QSaveFile>
+#include <QStandardPaths>
 #include <QPointer>
 #include <cstdarg>
 #include <cstring>
+#include <mutex>
 #include <rfb/rfbclient.h>
 
 namespace {
@@ -45,6 +54,46 @@ void cbFinished(rfbClient *c) { self(c)->onFinishedUpdate(); }
 void cbCursor(rfbClient *c, int xh, int yh, int w, int h, int bpp) { self(c)->onCursorShape(xh, yh, w, h, bpp); }
 void cbCutText(rfbClient *c, const char *text, int len) { self(c)->onCutText(QByteArray(text, len), false); }
 void cbCutTextUtf8(rfbClient *c, const char *text, int len) { self(c)->onCutText(QByteArray(text, len), true); }
+rfbBool cbRsaAes(rfbClient *c, uint32_t type) { return self(c)->onRsaAes(c, type) ? TRUE : FALSE; }
+
+// libvncclient's extensions are global: register the RSA-AES sign-in once.
+void registerRsaAes()
+{
+    static std::once_flag once;
+    std::call_once(once, [] {
+        static rfbClientProtocolExtension ext{};
+        ext.securityTypes = VncRsaAes::kSecurityTypes;
+        ext.handleAuthentication = cbRsaAes;
+        rfbClientRegisterExtension(&ext);
+    });
+}
+
+// Server keys the user trusted, per host:port (like ~/.ssh/known_hosts).
+QString knownKeysFile()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/vnc-known-keys.json");
+}
+
+QJsonObject loadKnownKeys()
+{
+    QFile f(knownKeysFile());
+    if (!f.open(QIODevice::ReadOnly)) return {};
+    return QJsonDocument::fromJson(f.readAll()).object();
+}
+
+void saveKnownKey(const QString &id, const QString &keyHash, const QString &fingerprint)
+{
+    static QMutex mutex;
+    QMutexLocker lock(&mutex);
+    QJsonObject all = loadKnownKeys();
+    all.insert(id, QJsonObject{{"sha256", keyHash}, {"fingerprint", fingerprint}});
+    QDir().mkpath(QFileInfo(knownKeysFile()).absolutePath());
+    QSaveFile f(knownKeysFile());
+    if (f.open(QIODevice::WriteOnly)) {
+        f.write(QJsonDocument(all).toJson());
+        f.commit();
+    }
+}
 
 // Encoding presets, roughly matching the picture-quality choices of common viewers.
 struct QualityPreset { const char *encodings; int compress; int quality; bool jpeg; };
@@ -82,6 +131,7 @@ void VncSession::start()
     m_wasConnected = false;
     m_authFailed = false;
     m_askedForPassword = false;
+    m_sentRsaCredentials = false;
     m_lastError.clear();
     setStatus(Status::Connecting, tr("Connecting to %1…").arg(host()));
     m_thread = std::thread([this] { run(); });
@@ -144,6 +194,7 @@ void VncSession::run()
     rfbClientLog = logInfo;
     rfbClientErr = logError;
 
+    registerRsaAes();
     rfbClient *client = rfbGetClient(8, 3, 4); // 32-bit RGBX
     rfbClientSetClientData(client, kTag, this);
     client->GetPassword = cbGetPassword;
@@ -166,6 +217,7 @@ void VncSession::run()
     if (!rfbInitClient(client, &argc, nullptr)) {
         // rfbInitClient frees the client on failure
         m_client = nullptr;
+        m_relay.reset();
         QString outcome;
         const QString msg = classifyFailure(&outcome);
         QMetaObject::invokeMethod(this, [this, msg, outcome] {
@@ -186,13 +238,16 @@ void VncSession::run()
     bool lost = false;
     while (!m_stop) {
         drainInput(client);
-        const int n = WaitForMessage(client, 20000); // 20 ms
+        // libvncclient reads ahead: a whole message may already be in its
+        // buffer, and WaitForMessage only looks at the socket.
+        const int n = client->buffered > 0 ? 1 : WaitForMessage(client, 20000); // 20 ms
         if (n < 0) { lost = true; break; }
         if (n > 0 && !HandleRFBServerMessage(client)) { lost = true; break; }
     }
 
     m_client = nullptr;
     rfbClientCleanup(client);
+    m_relay.reset(); // after libvncclient closed its end, so the relay stops
 
     if (lost && !m_stop) {
         const QString err = m_lastError;
@@ -209,7 +264,13 @@ QString VncSession::classifyFailure(QString *outcome) const
 {
     const QString e = m_lastError;
     if (m_stop) { *outcome = QStringLiteral("failed"); return tr("Cancelled."); }
-    if (m_authFailed || e.contains(QLatin1String("auth"), Qt::CaseInsensitive)
+    if (e.startsWith(QLatin1String("RSA-AES: "))) {
+        *outcome = QStringLiteral("failed");
+        QString why = e.mid(9);
+        why[0] = why[0].toUpper();
+        return why + QLatin1Char('.');
+    }
+    if (m_authFailed || m_sentRsaCredentials || e.contains(QLatin1String("auth"), Qt::CaseInsensitive)
         || e.contains(QLatin1String("password"), Qt::CaseInsensitive)) {
         *outcome = QStringLiteral("auth");
         return tr("The server did not accept the user name or password.");
@@ -217,8 +278,7 @@ QString VncSession::classifyFailure(QString *outcome) const
     if (e.contains(QLatin1String("Unknown authentication scheme"), Qt::CaseInsensitive)
         || e.contains(QLatin1String("security type"), Qt::CaseInsensitive)) {
         *outcome = QStringLiteral("failed");
-        return tr("The server asked for a sign-in method Phosphor doesn't support yet.\n"
-                  "On RealVNC Server, set Authentication to “VNC password”.\n(%1)").arg(e);
+        return tr("The server asked for a sign-in method Phosphor doesn't support.\n(%1)").arg(e);
     }
     if (e.contains(QLatin1String("connect"), Qt::CaseInsensitive) || e.contains(QLatin1String("resolve"), Qt::CaseInsensitive)
         || e.contains(QLatin1String("timed out"), Qt::CaseInsensitive) || e.isEmpty()) {
@@ -442,4 +502,85 @@ void VncSession::drainInput(rfbClient *client)
         }
         }
     }
+}
+
+// ---------------------------------------------------------------- RSA-AES
+
+bool VncSession::onRsaAes(rfbClient *client, quint32 type)
+{
+    VncRsaAes::Callbacks cb;
+    cb.verifyServerKey = [this](const QString &fp, const QString &hash, int bits) {
+        return verifyServerKey(fp, hash, bits);
+    };
+    cb.credentials = [this](bool needUser, QByteArray *user, QByteArray *password) {
+        if (needUser) {
+            if (m_username.isEmpty() || m_password.isEmpty() || m_askedForPassword)
+                if (!waitForCredentials(true)) return false;
+        } else if (m_password.isEmpty() || m_askedForPassword) {
+            if (!waitForCredentials(false)) return false;
+        }
+        m_askedForPassword = true;
+        *user = m_username.toUtf8();
+        *password = m_password.toUtf8();
+        return true;
+    };
+    cb.error = [](const QString &why) { rfbClientErr("%s\n", why.toUtf8().constData()); };
+    m_relay.reset();
+    m_sentRsaCredentials = false;
+    const bool ok = VncRsaAes::authenticate(client, type, cb, &m_relay);
+    m_sentRsaCredentials = ok;
+    return ok;
+}
+
+bool VncSession::verifyServerKey(const QString &fingerprint, const QString &keyHash, int keyBits)
+{
+    const int port = m_connection.value("port").toInt() > 0 ? m_connection.value("port").toInt() : 5900;
+    const QString id = QStringLiteral("%1:%2").arg(host().toLower()).arg(port);
+    const QJsonObject known = loadKnownKeys().value(id).toObject();
+    if (known.value("sha256").toString() == keyHash) return true; // trusted before
+
+    const QVariantMap info{
+        {"kind", QStringLiteral("vnckey")},
+        {"host", host()},
+        {"port", port},
+        {"keyType", tr("RSA, %1 bits").arg(keyBits)},
+        {"fingerprint", fingerprint},
+        {"oldFingerprint", known.value("fingerprint").toString()},
+        {"changed", !known.isEmpty()},
+    };
+    {
+        QMutexLocker lock(&m_credMutex);
+        m_keyAnswered = false;
+        m_keyDecision = 0;
+        m_credCancelled = false;
+    }
+    QMetaObject::invokeMethod(this, [this, info] {
+        m_certificate = info;
+        m_prompt = QStringLiteral("certificate");
+        setStatus(Status::Authenticating, tr("Check the identity of %1").arg(host()));
+        emit certificateRequested();
+    }, Qt::QueuedConnection);
+
+    int decision = 0;
+    {
+        QMutexLocker lock(&m_credMutex);
+        while (!m_keyAnswered && !m_credCancelled && !m_stop)
+            m_credCond.wait(&m_credMutex, 200);
+        decision = m_keyAnswered ? m_keyDecision : 0;
+    }
+    if (decision == 1) saveKnownKey(id, keyHash, fingerprint);
+    return decision != 0;
+}
+
+void VncSession::answerCertificate(int decision)
+{
+    {
+        QMutexLocker lock(&m_credMutex);
+        m_keyDecision = qBound(0, decision, 2);
+        m_keyAnswered = true;
+        m_credCond.wakeAll();
+    }
+    if (decision == 0) { stop(); return; }
+    m_prompt = QStringLiteral("credentials");
+    setStatus(Status::Connecting, tr("Connecting to %1…").arg(host()));
 }

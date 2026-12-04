@@ -6,9 +6,11 @@
 #include <QQueue>
 #include <QWaitCondition>
 #include <atomic>
+#include <memory>
 #include <thread>
 
 struct _rfbClient;
+namespace VncRsaAes { class Relay; }
 
 // VNC session on top of libvncclient. The protocol runs on its own thread;
 // input from the UI is queued and sent from that thread, so the socket is
@@ -32,6 +34,7 @@ public:
     void keyEvent(quint32 keysym, bool down) override;
     void sendCtrlAltDel() override;
     void sendClipboardText(const QString &text) override;
+    void answerCertificate(int decision) override;
 
     // libvncclient callbacks (static trampolines in the .cpp)
     char *onGetPassword();
@@ -42,6 +45,7 @@ public:
     void onCursorShape(int xhot, int yhot, int w, int h, int bpp);
     void onCutText(const QByteArray &text, bool utf8);
     void onLog(const QString &line, bool error);
+    bool onRsaAes(_rfbClient *client, quint32 type);
 
 private:
     struct InputEvent {
@@ -55,6 +59,7 @@ private:
     void run();
     void applySettings(_rfbClient *client);
     bool waitForCredentials(bool needUser);
+    bool verifyServerKey(const QString &fingerprint, const QString &keyHash, int keyBits);
     void drainInput(_rfbClient *client);
     QString classifyFailure(QString *outcome) const;
 
@@ -74,6 +79,12 @@ private:
     QString m_username;
     QString m_password;
     bool m_askedForPassword = false;
+
+    // RSA-AES: the server key prompt, and the relay that encrypts the session
+    int m_keyDecision = 0;
+    bool m_keyAnswered = false;
+    bool m_sentRsaCredentials = false; // the server may just hang up on a wrong password
+    std::unique_ptr<VncRsaAes::Relay> m_relay;
 
     QRect m_dirty;
     QString m_lastError;

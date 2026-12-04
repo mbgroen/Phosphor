@@ -8,9 +8,9 @@
 //   user@server:3389          → RDP with user name
 //   DOMAIN\user@server        → RDP with domain
 //   ssh user@server[:port]    → SSH
-//   vnc pi.local[:5901]       → VNC        (also vnc://pi.local:5901)
-//   pi.local:5900…5999        → VNC (port in the VNC range)
-//   pi.local:1                → VNC display :1 (= port 5901)
+//   vnc host.local[:5901]     → VNC        (also vnc://host.local:5901)
+//   host.local:5900…5999      → VNC (port in the VNC range)
+//   host.local:1              → VNC display :1 (= port 5901)
 class QuickConnect : public QObject
 {
     Q_OBJECT

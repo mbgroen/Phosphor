@@ -51,6 +51,8 @@ jobs:
           brew install --quiet qt cmake ninja pkg-config libvncserver qtkeychain freerdp libssh libvterm
       - name: Build and package
         run: scripts/package-macos.sh
+      - name: Test the RSA-AES encryption and relay
+        run: cmake --build build-release --target phosphor-eax-test && build-release/phosphor-eax-test
       - name: Check the app runs without Homebrew
         run: |
           app=dist/Phosphor.app/Contents/MacOS/Phosphor
@@ -88,6 +90,11 @@ jobs:
         run: scripts/build-linux-deps.sh --system-packages-only
       - name: Build and package
         run: scripts/package-linux.sh /opt/phosphor-deps
+      - name: Test the RSA-AES encryption and relay
+        run: |
+          export PATH="/opt/phosphor-deps/tools/bin:$PATH"
+          cmake --build build-linux --target phosphor-eax-test
+          LD_LIBRARY_PATH=/opt/phosphor-deps/lib build-linux/phosphor-eax-test
       - name: Check the AppImage starts
         run: |
           chmod +x dist/*.AppImage
@@ -124,6 +131,8 @@ jobs:
             freerdp:p libvncserver:p libssh:p libvterm:p qtkeychain:p nsis:p
       - name: Build and package
         run: scripts/package-windows.sh
+      - name: Test the RSA-AES encryption and relay
+        run: cmake --build build-windows --target phosphor-eax-test && build-windows/phosphor-eax-test.exe
       - name: Check the program starts
         run: |
           cd build-windows/stage
