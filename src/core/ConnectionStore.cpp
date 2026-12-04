@@ -26,7 +26,7 @@ QVariantMap defaultVnc()
         {"clipboard", true},
         {"localCursor", true},
         {"passShortcuts", true},
-        {"auth", "automatic"},         // automatic | vnc | ard | vencrypt | none
+        {"auth", "automatic"},         // automatic | rsaaes | vencrypt | vncpassword | ard | mslogon | none
         {"encodings", ""},             // empty = by quality preset
         {"compressLevel", -1},         // -1 = by quality preset
     };
@@ -333,11 +333,16 @@ void ConnectionStore::toggleFavorite(const QString &id)
     emit countsChanged();
 }
 
-void ConnectionStore::markConnected(const QString &id)
+void ConnectionStore::markConnected(const QString &id, const QString &detectedSystem)
 {
     const int i = indexOf(id);
     if (i < 0) return;
     m_items[i]["lastConnected"] = QDateTime::currentDateTime().toString(Qt::ISODate);
+    // Fill in the kind of computer when the user left it open; their own
+    // choice always wins.
+    const QString os = m_items[i].value("os").toString();
+    if (!detectedSystem.isEmpty() && (os.isEmpty() || os == QLatin1String("unknown")))
+        m_items[i]["os"] = detectedSystem;
     emit dataChanged(index(i), index(i));
     persist();
 }

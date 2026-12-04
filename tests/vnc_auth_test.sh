@@ -52,6 +52,19 @@ first=$("$BIN" 127.0.0.1 5903 tester phosphor 2>/dev/null | head -1)
 if [ "$first" != "${first#key }" ]; then echo "FAIL asked again for a trusted key"; failures=$((failures + 1)); else echo "PASS trusted key remembered"; fi
 rm -rf "$KEYS"
 
+echo "== Awkward servers"
+python3 tests/fake_vnc_server.py idrac 5991 & idrac_pid=$!
+python3 tests/fake_vnc_server.py silent 5992 & silent_pid=$!
+sleep 1
+# Lists "None" first but hangs up when it's chosen: automatic sign-in must
+# pick the VNC password instead and ask for it.
+check "iDRAC-like server reaches the password" ok \
+    env VNC_STOP_AT_CREDENTIALS=1 "$BIN" 127.0.0.1 5991 "" ""
+# Cancel while the server says nothing must close the session at once.
+check "Cancel while waiting is instant" "cancelled in 0 ms" \
+    env VNC_CANCEL_AFTER_MS=1500 "$BIN" 127.0.0.1 5992 x y
+kill $idrac_pid $silent_pid 2>/dev/null; wait $idrac_pid $silent_pid 2>/dev/null
+
 echo "== wayvnc"
 check "RSA-AES, user and password"      ok "$BIN" 127.0.0.1 5910 tester phosphor-test
 check "wrong password refused"          "failed The server did not accept the user name or password." \

@@ -17,7 +17,9 @@
 
 #include <QGuiApplication>
 #include <QImage>
+#include <QElapsedTimer>
 #include <QTimer>
+#include <unistd.h>
 #include <cstdio>
 #include <memory>
 
@@ -54,6 +56,8 @@ int main(int argc, char **argv)
         // A second request means the first password was refused.
         if (++credentialAsks > 1) { session.cancelCredentials(); return; }
         printf("credentials needUser=%d\n", session.needsUsername() ? 1 : 0);
+        // VNC_STOP_AT_CREDENTIALS: only check that sign-in gets this far.
+        if (qEnvironmentVariableIsSet("VNC_STOP_AT_CREDENTIALS")) { printf("ok\n"); fflush(stdout); _exit(0); }
         session.provideCredentials(user, password, false);
     });
     auto finish = [&](int code) { exitCode = code; session.stop(); QTimer::singleShot(200, &app, &QCoreApplication::quit); };
@@ -89,6 +93,19 @@ int main(int argc, char **argv)
         tick->start(50);
     });
     QTimer::singleShot(60000, &app, [&] { printf("failed timeout\n"); finish(1); });
+    // VNC_CANCEL_AFTER_MS: press Cancel after this long and report how long
+    // closing the session took (it must not wait for the server).
+    if (const int cancelMs = qEnvironmentVariableIntValue("VNC_CANCEL_AFTER_MS")) {
+        QTimer::singleShot(cancelMs, &app, [&] {
+            QElapsedTimer t;
+            t.start();
+            session.stop();
+            session.~VncSession(); // what closing the session does: waits for the protocol thread
+            printf("cancelled in %lld ms\n", t.elapsed());
+            fflush(stdout);
+            _exit(t.elapsed() < 1000 ? 0 : 1);
+        });
+    }
 
     session.start();
     app.exec();

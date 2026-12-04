@@ -9,6 +9,7 @@
 #include "core/ConnectionStore.h"
 #include "core/Credentials.h"
 #include "core/HistoryStore.h"
+#include "core/NetworkBrowser.h"
 #include "core/PreviewCache.h"
 #include "core/QuickConnect.h"
 #include "core/Reachability.h"
@@ -42,6 +43,7 @@ int main(int argc, char *argv[])
     SessionManager sessions(&connections, &credentials, &history, previews, &prefs);
     Reachability reachability(&connections);
     ConnectionFilter filter;
+    NetworkBrowser nearby;
     filter.setSourceModel(&connections);
 
     qmlRegisterUncreatableType<Session>("Phosphor.Core", 1, 0, "Session", QStringLiteral("Created by SessionManager"));
@@ -59,6 +61,7 @@ int main(int argc, char *argv[])
     ctx->setContextProperty(QStringLiteral("Sessions"), &sessions);
     ctx->setContextProperty(QStringLiteral("Prefs"), &prefs);
     ctx->setContextProperty(QStringLiteral("Reachability"), &reachability);
+    ctx->setContextProperty(QStringLiteral("Nearby"), &nearby);
     ctx->setContextProperty(QStringLiteral("AppVersion"), QStringLiteral(PHOSPHOR_VERSION));
 
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &sessions, &SessionManager::closeAll);

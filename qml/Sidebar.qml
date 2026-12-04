@@ -127,6 +127,12 @@ Rectangle {
                 onClicked: sidebar.selected("recent")
             }
             SidebarItem {
+                iconName: "nearby"; label: qsTr("Nearby")
+                count: Nearby.count > 0 ? Nearby.count : -1
+                selected: sidebar.selection === "nearby"
+                onClicked: sidebar.selected("nearby")
+            }
+            SidebarItem {
                 iconName: "history"; label: qsTr("Session log")
                 selected: sidebar.selection === "history"
                 onClicked: sidebar.selected("history")

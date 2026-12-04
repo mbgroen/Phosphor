@@ -20,9 +20,16 @@
 </p>
 
 Phosphor keeps all your remote machines in one place: the Windows PC at the
-office, the Linux desktop in the lab, the media server in the cupboard and the
-servers you reach over SSH. Pick one and you're on it, in a window that
-follows its size, with the clipboard shared and files a drag away.
+office, the Mac in the study, the Raspberry Pi on the shelf, the server's
+remote console and everything you reach over SSH. Pick one and you're on it,
+in a window that follows its size, with the clipboard shared and files a drag
+away.
+
+> **Work in progress.** Phosphor is young and improves with every release.
+> It's developed and used daily on macOS; the Windows and Linux versions
+> build and start in CI on every release but haven't been tested as
+> thoroughly yet, and not every feature has been tried against every kind of
+> server. Bug reports are very welcome: see [Contributing](#contributing).
 
 - **No account, no cloud, no tracking.** Phosphor connects straight from your
   computer to your machines. Settings stay on your computer, and passwords go
@@ -30,6 +37,9 @@ follows its size, with the clipboard shared and files a drag away.
   Secret Service on Linux).
 - **Nothing to install first.** Every download carries all the libraries it
   needs, so it runs on a clean machine.
+- **It works out the details.** Phosphor finds the computers on your network
+  that you can connect to, recognises what kind of computer each one is and
+  picks the settings that suit it. Every choice can still be changed by hand.
 - **Safe by default.** Server certificates, VNC server keys and SSH host keys
   are checked on every connection, and you're asked before a new or changed
   one is trusted.
@@ -77,14 +87,16 @@ your system asks once whether you trust them:
 
 <img src="docs/screenshots/vnc-session.png" width="820" alt="A VNC session to a Linux desktop">
 
-- Works with any VNC server: RealVNC Server, TigerVNC, TightVNC, x11vnc,
-  UltraVNC, wayvnc, macOS Screen Sharing and the VNC servers built into
-  NAS boxes and virtual machine hosts.
+- Works with any VNC server: macOS Screen Sharing, Raspberry Pi OS (wayvnc
+  and RealVNC Server), RealVNC Server, TigerVNC, TightVNC, x11vnc, UltraVNC,
+  the VNC server of a Dell iDRAC, and the VNC servers built into NAS boxes and
+  virtual machine hosts.
 - Sign-in with RSA-AES (RealVNC Server's default and wayvnc's, the whole
   session encrypted), VeNCrypt (TLS with user name and password), a VNC
-  password, Apple Remote Desktop or UltraVNC MS-Logon. The server's key is
-  shown with the same signature RealVNC Server displays, and remembered once
-  you trust it.
+  password, Apple Remote Desktop or UltraVNC MS-Logon. Phosphor picks the
+  safest method the server offers; the Advanced tab lets you choose one.
+  The server's key is shown with the same signature RealVNC Server displays,
+  and remembered once you trust it.
 - Picture quality presets, encodings and compression, scaling, view-only mode,
   shared sessions, the remote cursor drawn locally, and a shared clipboard.
 
@@ -106,6 +118,14 @@ your system asks once whether you trust them:
 
 <img src="docs/screenshots/editor.png" width="820" alt="The connection editor">
 
+- **Nearby**: the Macs, Raspberry Pis, PCs and servers on your network that
+  announce screen sharing, Remote Desktop or SSH (over Bonjour/mDNS) are
+  listed, ready to connect with one click. Built in, so it works the same on
+  macOS, Windows and Linux.
+- **Knows the system.** Choose (or let Phosphor recognise) macOS, Windows,
+  Linux, Raspberry Pi OS or a Dell iDRAC, and the settings and tips that suit
+  it are filled in, such as the iDRAC's VNC port and sign-in. Anything else
+  works too: leave it on "Not specified" and set what you need.
 - Connections in groups, with favourites, search and live previews of your
   last session.
 - A quick-connect bar: type `workstation.local`, `nas:5901`, `rdp desktop` or
@@ -125,6 +145,10 @@ your system asks once whether you trust them:
 | RDP: GNOME remote login, RD Gateway, sound, microphone, shared folder | ✅ built, needs testing against more servers |
 | VNC: quality, encodings, scaling, view-only, clipboard, sign-in methods above | ✅ |
 | VNC: RSA-AES sign-in (RealVNC Server, wayvnc, TigerVNC) and server-key trust | ✅ |
+| VNC: choice of sign-in method, Dell iDRAC | ✅ new, needs testing against more servers |
+| Nearby computers (Bonjour/mDNS), system presets and detection | ✅ new |
+| VNC over TLS ("SSL Encryption" on a Dell iDRAC, x11vnc `-ssl`) | 🔜 |
+| Windows and Linux versions: tested as thoroughly as macOS | 🔜 in progress |
 | SSH terminal, sign-in, `~/.ssh/config`, host keys | ✅ |
 | SFTP file browser | ✅ |
 | Session recording | 🔜 |
@@ -210,6 +234,10 @@ docker run -d --rm --name phosphor-vnc -p 127.0.0.1:5901-5905:5901-5905 phosphor
 docker run -d --rm --name phosphor-wayvnc -p 127.0.0.1:5910:5900 phosphor-wayvnc-test
 cmake --build build --target phosphor-vnc-auth-test phosphor-eax-test
 tests/vnc_auth_test.sh
+
+# Nearby: the mDNS message code, then a 5-second look at your network
+cmake --build build --target phosphor-nearby-test
+build/phosphor-nearby-test
 ```
 
 ## Project layout

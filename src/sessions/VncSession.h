@@ -62,10 +62,17 @@ private:
     bool verifyServerKey(const QString &fingerprint, const QString &keyHash, int keyBits);
     void drainInput(_rfbClient *client);
     QString classifyFailure(QString *outcome) const;
+    // Our own cancellable connect (see run()); the socket is shut down by
+    // abortSocket() when the user cancels or closes the session.
+    qintptr connectSocket(const QByteArray &hostName, int port);
+    void abortSocket();
+    void releaseSocket();
 
     std::thread m_thread;
     std::atomic_bool m_stop{false};
     _rfbClient *m_client = nullptr;
+    QMutex m_sockMutex;
+    qintptr m_socket = -1; // the server connection, while it's open
 
     QMutex m_inputMutex;
     QQueue<InputEvent> m_input;
@@ -90,4 +97,6 @@ private:
     QString m_lastError;
     bool m_wasConnected = false;
     bool m_authFailed = false;
+    QList<int> m_offeredTypes;  // the sign-in methods the server listed
+    bool m_noCommonType = false; // ... and none of them was one we allow
 };

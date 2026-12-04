@@ -10,10 +10,26 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QPointer>
+#include <QRegularExpression>
 #include <cstdarg>
 #include <cstring>
 #include <mutex>
+#include <vector>
 #include <rfb/rfbclient.h>
+
+#ifdef _WIN32
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#else
+#include <cerrno>
+#include <fcntl.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <sys/select.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
 
 namespace {
 
@@ -106,6 +122,57 @@ QualityPreset presetFor(const QString &q)
     return {"tight zrle ultra copyrect hextile zlib corre rre raw", 3, 8, true}; // automatic
 }
 
+#ifdef _WIN32
+void closeSocket(rfbSocket s) { closesocket(s); }
+bool setNonBlocking(rfbSocket s) { u_long on = 1; return ioctlsocket(s, FIONBIO, &on) == 0; }
+bool inProgress() { const int e = WSAGetLastError(); return e == WSAEWOULDBLOCK || e == WSAEINPROGRESS; }
+void shutdownSocket(rfbSocket s) { shutdown(s, SD_BOTH); }
+#else
+void closeSocket(rfbSocket s) { ::close(s); }
+bool setNonBlocking(rfbSocket s) { const int f = fcntl(s, F_GETFL); return f >= 0 && fcntl(s, F_SETFL, f | O_NONBLOCK) == 0; }
+bool inProgress() { return errno == EINPROGRESS || errno == EWOULDBLOCK; }
+void shutdownSocket(rfbSocket s) { shutdown(s, SHUT_RDWR); }
+#endif
+
+constexpr int kConnectTimeoutMs = 15000;
+
+// The security types to allow for a sign-in method (Advanced tab), in the
+// order of preference. libvncclient still picks by the server's order.
+std::vector<uint32_t> authSchemesFor(const QString &method, bool allowNone)
+{
+    const std::vector<uint32_t> rsaAes{VncRsaAes::kRA2_256, VncRsaAes::kRA2, VncRsaAes::kRA2ne_256, VncRsaAes::kRA2ne};
+    std::vector<uint32_t> list;
+    if (method == QLatin1String("rsaaes")) list = rsaAes;
+    else if (method == QLatin1String("vencrypt")) list = {rfbVeNCrypt, rfbTLS};
+    else if (method == QLatin1String("vncpassword") || method == QLatin1String("vnc")) list = {rfbVncAuth};
+    else if (method == QLatin1String("ard")) list = {rfbARD};
+    else if (method == QLatin1String("mslogon")) list = {rfbUltraMSLogonII};
+    else if (method == QLatin1String("none")) list = {rfbNoAuth};
+    else {
+        list = rsaAes;
+        list.insert(list.end(), {rfbVeNCrypt, rfbTLS, rfbVncAuth, rfbARD, rfbUltraMSLogonII});
+        if (allowNone) list.push_back(rfbNoAuth);
+    }
+    return list;
+}
+
+QString securityTypeName(int type)
+{
+    switch (type) {
+    case rfbNoAuth: return QStringLiteral("None");
+    case rfbVncAuth: return QStringLiteral("VNC password");
+    case VncRsaAes::kRA2: case VncRsaAes::kRA2ne: case VncRsaAes::kRA2_256: case VncRsaAes::kRA2ne_256:
+        return QStringLiteral("RSA-AES");
+    case rfbTight: return QStringLiteral("Tight");
+    case rfbUltra: return QStringLiteral("UltraVNC");
+    case rfbTLS: return QStringLiteral("TLS");
+    case rfbVeNCrypt: return QStringLiteral("VeNCrypt");
+    case rfbARD: return QStringLiteral("Apple Remote Desktop");
+    case rfbUltraMSLogonII: return QStringLiteral("MS-Logon");
+    default: return QStringLiteral("type %1").arg(type);
+    }
+}
+
 } // namespace
 
 VncSession::VncSession(const QVariantMap &connection, const QString &password, QObject *parent)
@@ -140,6 +207,7 @@ void VncSession::start()
 void VncSession::stop()
 {
     m_stop = true;
+    abortSocket();
     {
         QMutexLocker lock(&m_credMutex);
         m_credCancelled = true;
@@ -152,6 +220,7 @@ void VncSession::stop()
 void VncSession::reconnect()
 {
     m_stop = true;
+    abortSocket();
     {
         QMutexLocker lock(&m_credMutex);
         m_credCancelled = true;
@@ -183,8 +252,8 @@ void VncSession::applySettings(rfbClient *client)
     client->appData.shareDesktop = vnc.value("shareSession", true).toBool() ? TRUE : FALSE;
     client->appData.viewOnly = FALSE; // we filter input ourselves so it can be toggled live
     client->appData.useRemoteCursor = vnc.value("localCursor", true).toBool() ? TRUE : FALSE;
-    client->connectTimeout = 15;
-    client->readTimeout = 0;
+    client->connectTimeout = kConnectTimeoutMs / 1000;
+    client->readTimeout = 0; // some servers (iDRAC) take seconds per step; Cancel cuts the socket instead
     client->canHandleNewFBSize = TRUE;
 }
 
@@ -195,29 +264,66 @@ void VncSession::run()
     rfbClientErr = logError;
 
     registerRsaAes();
-    rfbClient *client = rfbGetClient(8, 3, 4); // 32-bit RGBX
-    rfbClientSetClientData(client, kTag, this);
-    client->GetPassword = cbGetPassword;
-    client->GetCredential = cbGetCredential;
-    client->MallocFrameBuffer = cbMalloc;
-    client->GotFrameBufferUpdate = cbUpdate;
-    client->FinishedFrameBufferUpdate = cbFinished;
-    client->GotCursorShape = cbCursor;
-    client->GotXCutText = cbCutText;
-    client->GotXCutTextUTF8 = cbCutTextUtf8;
-    applySettings(client);
-
     const QByteArray hostBytes = host().toUtf8();
-    client->serverHost = strdup(hostBytes.constData());
     const int port = m_connection.value("port").toInt();
-    client->serverPort = port > 0 ? port : 5900;
+    const QString method = m_connection.value("vnc").toMap().value("auth").toString();
+    const bool automatic = method.isEmpty() || method == QLatin1String("automatic");
+    // Automatic sign-in leaves out "None" at first: some servers (Dell iDRAC)
+    // list it first but hang up when it's chosen, and libvncclient takes the
+    // first type in the server's list that we allow. If the server offers
+    // nothing else, the second attempt allows it.
+    bool allowNone = !automatic;
 
-    m_client = client;
-    int argc = 0;
-    if (!rfbInitClient(client, &argc, nullptr)) {
-        // rfbInitClient frees the client on failure
+    rfbClient *client = nullptr;
+    for (int attempt = 0;; ++attempt) {
+        m_offeredTypes.clear();
+        m_noCommonType = false;
+        client = rfbGetClient(8, 3, 4); // 32-bit RGBX
+        rfbClientSetClientData(client, kTag, this);
+        client->GetPassword = cbGetPassword;
+        client->GetCredential = cbGetCredential;
+        client->MallocFrameBuffer = cbMalloc;
+        client->GotFrameBufferUpdate = cbUpdate;
+        client->FinishedFrameBufferUpdate = cbFinished;
+        client->GotCursorShape = cbCursor;
+        client->GotXCutText = cbCutText;
+        client->GotXCutTextUTF8 = cbCutTextUtf8;
+        applySettings(client);
+        const std::vector<uint32_t> schemes = authSchemesFor(automatic ? QStringLiteral("automatic") : method, allowNone);
+        SetClientAuthSchemes(client, schemes.data(), int(schemes.size()));
+        client->serverHost = strdup(hostBytes.constData());
+        client->serverPort = port > 0 ? port : 5900;
+
+        // Open the connection ourselves rather than in libvncclient, so Cancel
+        // can stop it at any point (libvncclient's own connect and reads don't
+        // look at anything we can signal). With a socket in place and
+        // listenSpecified set, rfbInitClient skips its own connect step.
+        const rfbSocket sock = rfbSocket(connectSocket(hostBytes, client->serverPort));
+        if (sock != RFB_INVALID_SOCKET) {
+            client->sock = sock;
+            client->listenSpecified = TRUE;
+            QMetaObject::invokeMethod(this, [this] {
+                if (m_status == Status::Connecting)
+                    setStatus(Status::Connecting, tr("Waiting for %1 to answer…").arg(host()));
+            }, Qt::QueuedConnection);
+        }
+
+        m_client = client;
+        int argc = 0;
+        if (sock != RFB_INVALID_SOCKET && rfbInitClient(client, &argc, nullptr))
+            break; // signed in
+
+        // rfbInitClient frees the client (and closes the socket) on failure
+        if (sock == RFB_INVALID_SOCKET) rfbClientCleanup(client);
+        releaseSocket();
         m_client = nullptr;
         m_relay.reset();
+        if (!m_stop && attempt == 0 && automatic && !allowNone && m_noCommonType
+            && m_offeredTypes.contains(rfbNoAuth)) {
+            allowNone = true; // the server only offers "None"
+            m_lastError.clear();
+            continue;
+        }
         QString outcome;
         const QString msg = classifyFailure(&outcome);
         QMetaObject::invokeMethod(this, [this, msg, outcome] {
@@ -229,8 +335,11 @@ void VncSession::run()
 
     m_wasConnected = true;
     const QString desktop = QString::fromUtf8(client->desktopName ? client->desktopName : "");
-    QMetaObject::invokeMethod(this, [this, desktop] {
+    // Only Macs (Screen Sharing) offer Apple's sign-in method.
+    const QString system = m_offeredTypes.contains(rfbARD) ? QStringLiteral("macOS") : QString();
+    QMetaObject::invokeMethod(this, [this, desktop, system] {
         m_serverName = desktop;
+        m_detectedSystem = system;
         emit frameSizeChanged();
         setStatus(Status::Connected);
     }, Qt::QueuedConnection);
@@ -246,6 +355,7 @@ void VncSession::run()
     }
 
     m_client = nullptr;
+    releaseSocket();
     rfbClientCleanup(client);
     m_relay.reset(); // after libvncclient closed its end, so the relay stops
 
@@ -258,6 +368,84 @@ void VncSession::run()
         }, Qt::QueuedConnection);
     }
     t_current = nullptr;
+}
+
+// Connects to host:port (every address it resolves to, in turn), checking
+// for Cancel while it waits. Returns a non-blocking socket with Nagle off,
+// like libvncclient's own connect, or RFB_INVALID_SOCKET.
+qintptr VncSession::connectSocket(const QByteArray &hostName, int port)
+{
+    addrinfo hints{};
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    addrinfo *res = nullptr;
+    const QByteArray portText = QByteArray::number(port);
+    if (const int err = getaddrinfo(hostName.isEmpty() ? "localhost" : hostName.constData(), portText.constData(), &hints, &res)) {
+        m_lastError = tr("Couldn't resolve %1 (%2)").arg(host(), QString::fromLocal8Bit(gai_strerror(err)));
+        return RFB_INVALID_SOCKET;
+    }
+    rfbSocket result = RFB_INVALID_SOCKET;
+    for (addrinfo *a = res; a && !m_stop && result == RFB_INVALID_SOCKET; a = a->ai_next) {
+        const rfbSocket s = socket(a->ai_family, a->ai_socktype, a->ai_protocol);
+        if (s == RFB_INVALID_SOCKET) continue;
+        {
+            QMutexLocker lock(&m_sockMutex);
+            m_socket = s;
+        }
+        bool ok = setNonBlocking(s);
+        if (ok && ::connect(s, a->ai_addr, int(a->ai_addrlen)) != 0) {
+            ok = false;
+            if (inProgress()) {
+                // Wait in short steps so a Cancel is noticed quickly.
+                for (int waited = 0; waited < kConnectTimeoutMs && !m_stop; waited += 200) {
+                    fd_set wr, ex;
+                    FD_ZERO(&wr); FD_ZERO(&ex);
+                    FD_SET(s, &wr); FD_SET(s, &ex);
+                    timeval tv{0, 200 * 1000};
+                    const int n = select(int(s) + 1, nullptr, &wr, &ex, &tv);
+                    if (n < 0) break;
+                    if (n == 0) continue;
+                    int soErr = 0;
+                    socklen_t len = sizeof soErr;
+                    getsockopt(s, SOL_SOCKET, SO_ERROR, reinterpret_cast<char *>(&soErr), &len);
+                    ok = soErr == 0 && FD_ISSET(s, &wr);
+                    if (!ok) m_lastError = tr("Unable to connect to VNC server (%1)").arg(QString::fromLocal8Bit(strerror(soErr)));
+                    break;
+                }
+                if (!ok && m_lastError.isEmpty() && !m_stop) m_lastError = tr("Unable to connect to VNC server: timed out");
+            }
+        } else if (!ok) {
+            m_lastError = tr("Unable to connect to VNC server");
+        }
+        if (ok) {
+            int one = 1;
+            setsockopt(s, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char *>(&one), sizeof one);
+            result = s;
+        } else {
+            releaseSocket();
+            closeSocket(s);
+        }
+    }
+    freeaddrinfo(res);
+    if (result == RFB_INVALID_SOCKET && m_lastError.isEmpty() && !m_stop)
+        m_lastError = tr("Unable to connect to VNC server");
+    return result;
+}
+
+// Called from the UI thread: shut the connection down so whatever the
+// protocol thread is waiting for (connect, a read) returns at once.
+void VncSession::abortSocket()
+{
+    QMutexLocker lock(&m_sockMutex);
+    if (m_socket != -1) shutdownSocket(rfbSocket(m_socket));
+}
+
+// Called from the protocol thread before the socket is closed, so
+// abortSocket() never touches a closed (and possibly reused) descriptor.
+void VncSession::releaseSocket()
+{
+    QMutexLocker lock(&m_sockMutex);
+    m_socket = -1;
 }
 
 QString VncSession::classifyFailure(QString *outcome) const
@@ -275,10 +463,18 @@ QString VncSession::classifyFailure(QString *outcome) const
         *outcome = QStringLiteral("auth");
         return tr("The server did not accept the user name or password.");
     }
-    if (e.contains(QLatin1String("Unknown authentication scheme"), Qt::CaseInsensitive)
-        || e.contains(QLatin1String("security type"), Qt::CaseInsensitive)) {
+    if (m_noCommonType || e.contains(QLatin1String("security type"), Qt::CaseInsensitive)) {
         *outcome = QStringLiteral("failed");
-        return tr("The server asked for a sign-in method Phosphor doesn't support.\n(%1)").arg(e);
+        QStringList names;
+        for (int t : m_offeredTypes) {
+            const QString n = securityTypeName(t);
+            if (!names.contains(n)) names << n;
+        }
+        const QString list = names.isEmpty() ? e : names.join(QStringLiteral(", "));
+        const QString method = m_connection.value("vnc").toMap().value("auth").toString();
+        if (!method.isEmpty() && method != QLatin1String("automatic"))
+            return tr("The server doesn't offer the sign-in method chosen under Advanced. It offers: %1.").arg(list);
+        return tr("The server asked for a sign-in method Phosphor doesn't support. It offers: %1.").arg(list);
     }
     if (e.contains(QLatin1String("connect"), Qt::CaseInsensitive) || e.contains(QLatin1String("resolve"), Qt::CaseInsensitive)
         || e.contains(QLatin1String("timed out"), Qt::CaseInsensitive) || e.isEmpty()) {
@@ -294,8 +490,17 @@ void VncSession::onLog(const QString &line, bool error)
 {
     if (line.isEmpty()) return;
     if (error) m_lastError = line;
+    // Which sign-in methods the server offered, and whether none of them was
+    // one we allow (libvncclient reports both only as information).
+    static const QRegularExpression offered(QStringLiteral("Received security type (\\d+)"));
+    if (const auto m = offered.match(line); m.hasMatch()) m_offeredTypes.append(m.captured(1).toInt());
+    if (line.startsWith(QLatin1String("Unknown authentication scheme"))) {
+        m_noCommonType = true;
+        m_lastError = line;
+    }
     if (line.contains(QLatin1String("authentication failed"), Qt::CaseInsensitive)
-        || line.contains(QLatin1String("Authentication failure"), Qt::CaseInsensitive))
+        || line.contains(QLatin1String("Authentication failure"), Qt::CaseInsensitive)
+        || line.contains(QLatin1String("password check failed"), Qt::CaseInsensitive))
         m_authFailed = true;
     qDebug("[vnc %s] %s", qPrintable(host()), qPrintable(line));
 }

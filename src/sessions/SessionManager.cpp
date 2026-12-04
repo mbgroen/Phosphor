@@ -104,7 +104,7 @@ QString SessionManager::open(const QString &connectionId)
         const int i = m_sessions.indexOf(s);
         if (i >= 0) emit dataChanged(index(i), index(i), {StatusRole});
         if (s->statusValue() == Session::Status::Connected)
-            m_connections->markConnected(s->connectionId());
+            m_connections->markConnected(s->connectionId(), s->detectedSystem());
     });
     connect(s, &Session::finished, this, [this, s] { onFinished(s); });
     connect(s, &Session::passwordToRemember, this, [this](const QString &id, const QString &user, const QString &pw) {

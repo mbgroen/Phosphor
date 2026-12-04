@@ -36,15 +36,20 @@ ApplicationWindow {
         link: PTheme.accent
     }
 
-    // "all" | "favorites" | "recent" | "history" | "group:<name>" | "session:<id>"
+    // "all" | "favorites" | "recent" | "nearby" | "history" | "group:<name>" | "session:<id>"
     property string selection: "all"
     property bool sidebarHiddenInSession: false
     readonly property bool showingSession: selection.startsWith("session:")
     readonly property bool showingHistory: selection === "history"
+    readonly property bool showingNearby: selection === "nearby"
+    // Look around the network while the Nearby page is open, and once at
+    // start so its count in the sidebar is there when you look.
+    Binding { target: Nearby; property: "active"; value: window.showingNearby }
+    Component.onCompleted: Nearby.refresh()
 
     function select(key) {
         selection = key
-        if (!showingSession && !showingHistory)
+        if (!showingSession && !showingHistory && !showingNearby)
             ConnectionList.section = key
     }
 
@@ -86,7 +91,7 @@ ApplicationWindow {
         HomePage {
             id: home
             anchors.fill: parent
-            visible: !window.showingSession && !window.showingHistory
+            visible: !window.showingSession && !window.showingHistory && !window.showingNearby
             section: window.selection
             onOpenSession: (sid) => window.showSession(sid)
             onEditConnection: (id) => editor.edit(id)
@@ -100,6 +105,12 @@ ApplicationWindow {
         HistoryPage {
             anchors.fill: parent
             visible: window.showingHistory
+            onOpenSession: (sid) => window.showSession(sid)
+        }
+
+        NearbyPage {
+            anchors.fill: parent
+            visible: window.showingNearby
             onOpenSession: (sid) => window.showSession(sid)
         }
 

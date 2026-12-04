@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import "Systems.js" as Systems
 
 // Add / edit a connection. General settings plus per-protocol options
 // (VNC picture and sign-in options, RDP display/GNOME remote login/devices).
@@ -57,6 +58,15 @@ Popup {
         conn = c
     }
 
+    // A system's preset depends on the protocol: take the old protocol's
+    // preset back out and put the new one's in.
+    function setProto(proto) {
+        const os = conn.os || "unknown"
+        const c = Systems.apply(conn, "unknown")
+        c.proto = proto
+        conn = Systems.apply(c, os)
+    }
+
     function save(connectNow) {
         if (!conn.host || conn.host.trim() === "") { hostField.forceActiveFocus(); return }
         const id = Store.save(conn)
@@ -104,7 +114,7 @@ Popup {
                         }
                         MouseArea {
                             anchors.fill: parent
-                            onClicked: editor.set("proto", modelData.k)
+                            onClicked: editor.setProto(modelData.k)
                         }
                     }
                 }
@@ -244,14 +254,15 @@ Popup {
                     FormRow {
                         width: parent.width - 44
                         label: qsTr("System")
+                        hint: Systems.tip(editor.conn.os || "unknown", editor.conn.proto || "vnc")
+                              || qsTr("Phosphor fills this in when it recognises the computer. Choosing one applies settings that suit it; you can still change them.")
                         ComboBox {
                             width: parent.width
                             textRole: "t"
                             valueRole: "k"
-                            model: [{ k: "unknown", t: qsTr("Not specified") }, { k: "raspberryPi", t: "Raspberry Pi" },
-                                    { k: "linux", t: "Linux" }, { k: "windows", t: "Windows" }, { k: "macOS", t: "macOS" }]
+                            model: Systems.list
                             currentIndex: Math.max(0, indexOfValue(editor.conn.os || "unknown"))
-                            onActivated: editor.set("os", currentValue)
+                            onActivated: editor.conn = Systems.apply(editor.conn, currentValue)
                         }
                     }
                     FormRow {
@@ -375,6 +386,26 @@ Popup {
                         visible: editor.conn.proto === "vnc"
                         width: parent.width - 44
                         spacing: 12
+                        FormRow {
+                            label: qsTr("Sign-in method")
+                            hint: editor.opt("vnc", "auth") === "automatic" || !editor.opt("vnc", "auth")
+                                  ? qsTr("Phosphor uses the safest method the server offers. Choose one only if a server needs it.")
+                                  : editor.opt("vnc", "auth") === "vncpassword"
+                                  ? qsTr("Classic VNC password: only the first 8 characters count, and the session isn't encrypted.")
+                                  : editor.opt("vnc", "auth") === "none"
+                                  ? qsTr("No sign-in. Only for servers on a network you trust.")
+                                  : ""
+                            Choice {
+                                group: "vnc"; key: "auth"
+                                options: [{ k: "automatic", t: qsTr("Automatic") },
+                                          { k: "rsaaes", t: qsTr("RSA-AES (RealVNC Server, wayvnc)") },
+                                          { k: "vencrypt", t: qsTr("VeNCrypt (TLS)") },
+                                          { k: "vncpassword", t: qsTr("VNC password") },
+                                          { k: "ard", t: qsTr("Apple (macOS Screen Sharing)") },
+                                          { k: "mslogon", t: qsTr("UltraVNC MS-Logon") },
+                                          { k: "none", t: qsTr("None") }]
+                            }
+                        }
                         FormRow {
                             label: qsTr("Encodings")
                             hint: qsTr("Advanced: space-separated preference list, e.g. “tight zrle hextile raw”. Empty uses the picture-quality preset.")

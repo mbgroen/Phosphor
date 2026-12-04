@@ -1,4 +1,5 @@
 #include "SshSession.h"
+#include <QRegularExpression>
 
 #include "sftp/FileBrowser.h"
 #include "sftp/SftpWorker.h"
@@ -317,6 +318,18 @@ SshSession::Result SshSession::connectOnce(QString *error, QString *outcome)
         return Result::Failed;
     }
     if (!verifyHostKey(s, error)) return Result::Failed;
+    {
+        // The server's greeting often names the system, e.g.
+        // "SSH-2.0-OpenSSH_9.2p1 Raspbian-2+deb12u3" or "..._for_Windows_9.5".
+        const QString banner = QString::fromUtf8(ssh_get_serverbanner(s) ? ssh_get_serverbanner(s) : "");
+        QString system;
+        if (banner.contains(QLatin1String("Raspbian"), Qt::CaseInsensitive)) system = QStringLiteral("raspberryPi");
+        else if (banner.contains(QLatin1String("Windows"), Qt::CaseInsensitive)) system = QStringLiteral("windows");
+        else if (banner.contains(QRegularExpression(QStringLiteral("Ubuntu|Debian|Fedora|Red ?Hat|CentOS|Alpine|SUSE|Arch"),
+                                                    QRegularExpression::CaseInsensitiveOption)))
+            system = QStringLiteral("linux");
+        QMetaObject::invokeMethod(this, [this, system] { m_detectedSystem = system; }, Qt::QueuedConnection);
+    }
 
     bool retry = false;
     if (!authenticate(s, error, outcome, &retry)) return retry ? Result::Retry : Result::Failed;

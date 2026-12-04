@@ -73,7 +73,7 @@ public:
     Q_INVOKABLE QString findMatching(const QVariantMap &connection) const;
     Q_INVOKABLE void remove(const QString &id);
     Q_INVOKABLE void toggleFavorite(const QString &id);
-    Q_INVOKABLE void markConnected(const QString &id);
+    Q_INVOKABLE void markConnected(const QString &id, const QString &detectedSystem = {});
     Q_INVOKABLE int defaultPort(const QString &proto) const;
 
     Q_INVOKABLE int importRdpFile(const QUrl &file);

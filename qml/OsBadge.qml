@@ -1,9 +1,10 @@
 import QtQuick
+import "Systems.js" as Systems
 
 // Small outlined label for the remote operating system ("Linux", "Pi", …).
 Rectangle {
     property string os: "unknown"
-    readonly property string label: ({ windows: "Win", linux: "Linux", macOS: "Mac", raspberryPi: "Pi" })[os] || ""
+    readonly property string label: Systems.badge(os)
     visible: label !== ""
     implicitWidth: t.implicitWidth + 10
     implicitHeight: 17

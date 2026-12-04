@@ -55,6 +55,9 @@ public:
     QString outcome() const { return m_outcome; }
 
     QString serverName() const { return m_serverName; }
+    // What kind of computer the server turned out to be ("macOS", "linux",
+    // "raspberryPi", "windows"), when it gives that away; empty if unknown.
+    QString detectedSystem() const { return m_detectedSystem; }
     int frameWidth() const { return m_frameSize.width(); }
     int frameHeight() const { return m_frameSize.height(); }
 
@@ -138,6 +141,7 @@ protected:
     QString m_message;
     QString m_outcome;
     QString m_serverName;
+    QString m_detectedSystem;
     QSize m_frameSize;
     QImage m_frame;               // guarded by m_frameMutex
     QMutex m_frameMutex;

@@ -27,6 +27,7 @@ qt_add_executable(Phosphor
     src/main.cpp
     src/core/ConnectionStore.h src/core/ConnectionStore.cpp
     src/core/ConnectionFilter.h src/core/ConnectionFilter.cpp
+    src/core/NetworkBrowser.h src/core/NetworkBrowser.cpp
     src/core/HistoryStore.h src/core/HistoryStore.cpp
     src/core/Credentials.h src/core/Credentials.cpp
     src/core/QuickConnect.h src/core/QuickConnect.cpp
@@ -49,7 +50,7 @@ qt_add_executable(Phosphor
     src/sessions/KeyMap.h src/sessions/KeyMap.cpp
 )
 
-file(GLOB PHOSPHOR_QML RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} qml/*.qml)
+file(GLOB PHOSPHOR_QML RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} qml/*.qml qml/*.js)
 foreach(f IN LISTS PHOSPHOR_QML)
     get_filename_component(name ${f} NAME)
     # Serve QML from the module root so the singleton isn't shadowed by the
@@ -79,10 +80,13 @@ qt_add_qml_module(Phosphor
         qml/PTextField.qml
         qml/PIcon.qml
         qml/OsBadge.qml
+        qml/Systems.js
+        qml/NearbyPage.qml
         qml/FormRow.qml
         qml/FilesPanel.qml
     RESOURCES
         icons/app.svg
+        icons/nearby.svg
         icons/grid.svg
         icons/star.svg
         icons/star-fill.svg
@@ -195,6 +199,14 @@ add_executable(phosphor-vnc-auth-test EXCLUDE_FROM_ALL
 )
 target_include_directories(phosphor-vnc-auth-test PRIVATE src)
 target_link_libraries(phosphor-vnc-auth-test PRIVATE Qt6::Gui PkgConfig::VNCCLIENT PkgConfig::LIBCRYPTO)
+
+# Nearby computers over mDNS: cmake --build build --target phosphor-nearby-test
+add_executable(phosphor-nearby-test EXCLUDE_FROM_ALL
+    tests/nearby_test.cpp
+    src/core/NetworkBrowser.h src/core/NetworkBrowser.cpp
+)
+target_include_directories(phosphor-nearby-test PRIVATE src)
+target_link_libraries(phosphor-nearby-test PRIVATE Qt6::Core Qt6::Network)
 
 # AES-EAX against the published test vectors: cmake --build build --target phosphor-eax-test
 add_executable(phosphor-eax-test EXCLUDE_FROM_ALL
