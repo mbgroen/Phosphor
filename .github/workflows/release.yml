@@ -129,9 +129,10 @@ jobs:
           cd build-windows/stage
           # Only Windows' own folders on the PATH: everything else must come from the program folder.
           # QT_FORCE_STDERR_LOGGING: a GUI program's Qt messages otherwise go to the debugger only.
-          QT_FORCE_STDERR_LOGGING=1 PATH=/c/Windows/System32:/c/Windows /usr/bin/timeout 10 ./Phosphor.exe > run.txt 2>&1 || status=$?
-          cat run.txt
+          QT_FORCE_STDERR_LOGGING=1 QML_IMPORT_TRACE=1 PATH=/c/Windows/System32:/c/Windows /usr/bin/timeout 10 ./Phosphor.exe > run.txt 2>&1 || status=$?
+          grep -v "^QQmlImportDatabase\|^QQmlImports" run.txt || true
           if [ "${status:-0}" != 124 ]; then
+            echo "QML import trace:"; grep -i "fail\|error\|not" run.txt | tail -40
             echo "Deployed QML modules:"; find qml -name qmldir | sort
             echo "::error::Phosphor.exe exited early (${status:-0})."; exit 1
           fi

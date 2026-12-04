@@ -65,6 +65,11 @@ int main(int argc, char *argv[])
 
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
+#ifdef Q_OS_WIN
+    // windeployqt puts Qt's QML modules in a qml folder next to Phosphor.exe,
+    // but MSYS2's Qt only looks for them in its own install (share/qt6/qml).
+    engine.addImportPath(QCoreApplication::applicationDirPath() + QStringLiteral("/qml"));
+#endif
     engine.loadFromModule("Phosphor", "Main");
 
     return app.exec();
