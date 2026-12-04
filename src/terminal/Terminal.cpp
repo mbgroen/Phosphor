@@ -1,5 +1,7 @@
 #include "Terminal.h"
 
+#include "core/Preferences.h"
+
 #include <QFontMetricsF>
 #include <QPainter>
 #include <QPainterPath>
@@ -11,6 +13,7 @@ namespace {
 constexpr QRgb kDefaultFg = 0xFFD5DEDA;
 constexpr QRgb kDefaultBg = 0xFF0B0F10;
 constexpr QRgb kCursor = 0xFF2BD3A2;
+constexpr QRgb kCursorAmber = 0xFFFFB000;
 constexpr QRgb kPalette[16] = {
     0xFF1B2224, 0xFFF0605A, 0xFF3FD08A, 0xFFE5C15A, 0xFF5AA8F0, 0xFFC98BE8, 0xFF3FC9C9, 0xFFC8D2CE,
     0xFF56625F, 0xFFFF8A80, 0xFF6BEBA8, 0xFFF5D97E, 0xFF86C3FF, 0xFFE0AEF7, 0xFF74E6E6, 0xFFF2F6F4,
@@ -560,7 +563,7 @@ void Terminal::paint(QPainter *p, const Style &style) const
     // Cursor
     if (m_cursorVisible && m_scroll == 0 && style.cursorOn) {
         const QRectF r(m_cursor.x() * cw, m_cursor.y() * ch, cw, ch);
-        const QColor cursor = QColor::fromRgb(kCursor);
+        const QColor cursor = QColor::fromRgb(Preferences::amber() ? kCursorAmber : kCursor);
         if (!style.focused) {
             p->setPen(QPen(cursor, 1));
             p->setBrush(Qt::NoBrush);

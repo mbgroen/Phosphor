@@ -48,7 +48,12 @@ jobs:
       - name: Install dependencies
         run: |
           brew update --quiet
-          brew install --quiet qt cmake ninja pkg-config libvncserver qtkeychain freerdp libssh libvterm
+          brew install --quiet qt cmake ninja pkg-config libvncserver qtkeychain freerdp libssh libvterm \
+            glib json-glib gstreamer pixman jpeg-turbo opus lz4 spice-protocol openssl@4
+      - name: Build spice-client-glib
+        run: |
+          PKG_CONFIG_PATH="$(brew --prefix openssl@4)/lib/pkgconfig" scripts/build-spice.sh "$RUNNER_TEMP/spice"
+          echo "PHOSPHOR_SPICE_PREFIX=$RUNNER_TEMP/spice" >> "$GITHUB_ENV"
       - name: Load the signing certificate
         # The same certificate for every release, so the Keychain keeps
         # trusting Phosphor after an update (packaging/macos/SIGNING.md).
@@ -108,7 +113,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: /opt/phosphor-deps
-          key: linux-deps-${{ runner.arch }}-${{ hashFiles('scripts/build-linux-deps.sh') }}
+          key: linux-deps-${{ runner.arch }}-${{ hashFiles('scripts/build-linux-deps.sh', 'scripts/build-spice.sh') }}
       - name: Build dependencies
         if: steps.deps.outputs.cache-hit != 'true'
         run: |
@@ -165,7 +170,7 @@ jobs:
           pacboy: >-
             toolchain:p cmake:p ninja:p pkgconf:p
             qt6-base:p qt6-declarative:p qt6-svg:p qt6-tools:p
-            freerdp:p libvncserver:p libssh:p libvterm:p qtkeychain:p nsis:p
+            freerdp:p libvncserver:p libssh:p libvterm:p qtkeychain:p nsis:p spice-gtk:p
       - name: Build and package
         run: scripts/package-windows.sh
       - name: Test the RSA-AES encryption and relay

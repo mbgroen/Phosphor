@@ -8,13 +8,17 @@ import QtQuick
 // phosphor screen; the accent is the glow.
 QtObject {
     readonly property bool dark: Application.styleHints.colorScheme === Qt.ColorScheme.Dark
+    readonly property bool amber: Prefs.accent === "amber"
 
-    // Brand: phosphor green
-    readonly property color accent: dark ? "#2BD3A2" : "#0E9873"
-    readonly property color accentHover: dark ? "#4FE3B7" : "#0B8264"
-    readonly property color accentSoft: dark ? "#123A30" : "#DDF3EA"
+    // Brand: phosphor green, or amber (Settings > Appearance). The light
+    // amber is darkened until text in it passes WCAG AA (5.1:1 on white).
+    readonly property color accent: amber ? (dark ? "#FFB000" : "#A35C00") : (dark ? "#2BD3A2" : "#0E9873")
+    readonly property color accentHover: amber ? (dark ? "#FFC23D" : "#8A4E00") : (dark ? "#4FE3B7" : "#0B8264")
+    readonly property color accentSoft: amber ? (dark ? "#3A2A0A" : "#FBEBD2") : (dark ? "#123A30" : "#DDF3EA")
     readonly property color accentGlow: Qt.alpha(accent, dark ? 0.28 : 0.18)
-    readonly property color onAccent: dark ? "#04231A" : "#FFFFFF"
+    readonly property color onAccent: amber ? (dark ? "#261800" : "#FFFFFF") : (dark ? "#04231A" : "#FFFFFF")
+    // The glow on surfaces that are always dark (session toolbar, files panel)
+    readonly property color glow: amber ? "#FFB000" : "#2BD3A2"
 
     readonly property color window: dark ? "#121618" : "#F4F7F6"
     readonly property color sidebar: dark ? "#0D1012" : "#E8EEEC"
@@ -34,18 +38,22 @@ QtObject {
 
     readonly property color success: dark ? "#3FCF73" : "#24985A"
     readonly property color successSoft: dark ? "#16351F" : "#E2F3E8"
-    readonly property color warning: dark ? "#F0A14A" : "#C9761F"
+    // In amber, warnings lean further to orange so they stay apart from the accent.
+    readonly property color warning: amber ? (dark ? "#FF7F50" : "#C2410C") : (dark ? "#F0A14A" : "#C9761F")
     readonly property color warningSoft: dark ? "#3A2A16" : "#FAEEDD"
     readonly property color danger: dark ? "#FF6B61" : "#D13B30"
     readonly property color dangerSoft: dark ? "#3A1C1A" : "#FBE6E4"
 
     // Per-protocol tint, used for small labels and placeholder glyphs
-    function protoColor(p) {
-        if (p === "rdp") return dark ? "#6FB6FF" : "#2C74C9"
-        if (p === "ssh") return dark ? "#E6C35C" : "#A87C12"
-        return accent
+    // onGlass: drawn on the always-dark screen placeholder, so use the bright tints.
+    function protoColor(p, onGlass) {
+        const d = dark || onGlass === true
+        if (p === "rdp") return d ? "#6FB6FF" : "#2C74C9"
+        if (p === "spice") return d ? "#C29BFF" : "#7547C6"
+        if (p === "ssh") return amber ? (d ? "#2BD3A2" : "#0E9873") : (d ? "#E6C35C" : "#A87C12")
+        return onGlass === true ? glow : accent
     }
-    function protoIcon(p) { return p === "rdp" ? "monitor" : (p === "ssh" ? "terminal" : "vnc") }
+    function protoIcon(p) { return p === "rdp" ? "monitor" : p === "ssh" ? "terminal" : p === "spice" ? "servers" : "vnc" }
 
     readonly property string fontFamily: Qt.application.font.family
     readonly property string monoFamily: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "DejaVu Sans Mono")

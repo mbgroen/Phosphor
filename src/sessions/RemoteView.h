@@ -9,13 +9,18 @@
 class QSGTexture;
 
 // Draws a Session's framebuffer and forwards mouse, wheel and keyboard input.
-// Scales to fit (keeping aspect ratio) or shows 1:1 at actual size.
+// Scales to fit (keeping aspect ratio) or shows it at the session's zoom.
 class RemoteView : public QQuickItem
 {
     Q_OBJECT
     Q_PROPERTY(Session *session READ session WRITE setSession NOTIFY sessionChanged)
     Q_PROPERTY(qreal contentWidth READ contentWidth NOTIFY layoutChanged)
     Q_PROPERTY(qreal contentHeight READ contentHeight NOTIFY layoutChanged)
+    // The remote screen's size in points at the session's zoom (not fit).
+    Q_PROPERTY(qreal zoomedWidth READ zoomedWidth NOTIFY layoutChanged)
+    Q_PROPERTY(qreal zoomedHeight READ zoomedHeight NOTIFY layoutChanged)
+    // The scale the picture is shown at right now (also when fitting).
+    Q_PROPERTY(qreal shownScale READ shownScale NOTIFY layoutChanged)
 
 public:
     explicit RemoteView(QQuickItem *parent = nullptr);
@@ -25,10 +30,17 @@ public:
 
     qreal contentWidth() const;
     qreal contentHeight() const;
+    qreal zoomedWidth() const;
+    qreal zoomedHeight() const;
+    qreal shownScale() const;
 
 signals:
     void sessionChanged();
     void layoutChanged();
+    // A pinch on the trackpad: zoom by `factor` around `pos` (our coordinates).
+    void pinched(qreal factor, QPointF pos);
+    // The pointer moved over the view (our coordinates), for edge scrolling.
+    void pointerMoved(QPointF pos);
 
 protected:
     QSGNode *updatePaintNode(QSGNode *old, UpdatePaintNodeData *) override;
@@ -42,6 +54,7 @@ protected:
     void focusInEvent(QFocusEvent *e) override;
     void focusOutEvent(QFocusEvent *e) override;
     void geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry) override;
+    bool event(QEvent *e) override;
 
 private:
     QRectF targetRect() const;

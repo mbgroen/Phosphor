@@ -4,6 +4,12 @@
 #include <QSettings>
 #include <QStyleHints>
 
+#include <atomic>
+
+namespace {
+std::atomic_bool s_amber{false};
+}
+
 Preferences::Preferences(QObject *parent)
     : QObject(parent)
 {
@@ -14,6 +20,9 @@ Preferences::Preferences(QObject *parent)
     m_savePreviews = s.value(QStringLiteral("savePreviews"), true).toBool();
     m_view = s.value(QStringLiteral("view"), QStringLiteral("cards")).toString() == QLatin1String("list")
                  ? QStringLiteral("list") : QStringLiteral("cards");
+    if (s.value(QStringLiteral("accent")).toString() == QLatin1String("amber"))
+        m_accent = QStringLiteral("amber");
+    s_amber = m_accent == QLatin1String("amber");
     apply();
 }
 
@@ -42,6 +51,21 @@ void Preferences::setView(const QString &view)
     m_view = v;
     QSettings().setValue(QStringLiteral("view"), v);
     emit viewChanged();
+}
+
+void Preferences::setAccent(const QString &accent)
+{
+    const QString a = accent == QLatin1String("amber") ? accent : QStringLiteral("green");
+    if (a == m_accent) return;
+    m_accent = a;
+    s_amber = a == QLatin1String("amber");
+    QSettings().setValue(QStringLiteral("accent"), a);
+    emit accentChanged();
+}
+
+bool Preferences::amber()
+{
+    return s_amber;
 }
 
 void Preferences::apply()

@@ -7,8 +7,8 @@
 #                                             e.g. when <prefix> came from a cache)
 #
 # Qt comes from qt.io (through aqtinstall); FreeRDP, libssh, libvterm,
-# LibVNCServer and QtKeychain are built from pinned source releases, because
-# Ubuntu 22.04's versions are too old. Everything lands in <prefix>.
+# LibVNCServer, QtKeychain and spice-client-glib are built from pinned source
+# releases, because Ubuntu 22.04's versions are too old or missing. Everything lands in <prefix>.
 set -euo pipefail
 
 ONLY_SYSTEM=0
@@ -35,7 +35,9 @@ $SUDO apt-get install -y --no-install-recommends \
     libgl-dev libegl-dev libxkbcommon-dev libxkbcommon-x11-dev libfontconfig1-dev libfreetype-dev \
     libx11-xcb1 libxcb1 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
     libxcb-render-util0 libxcb-shape0 libxcb-xfixes0 libxcb-xinerama0 libxcb-xkb1 libxcb-glx0 \
-    libwayland-dev libdbus-1-3 libfuse2
+    libwayland-dev libdbus-1-3 libfuse2 \
+    libjson-glib-dev libpixman-1-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+    libopus-dev liblz4-dev linux-libc-dev
 [ $ONLY_SYSTEM = 1 ] && exit 0
 
 mkdir -p "$PREFIX"
@@ -96,5 +98,8 @@ cmake_build freerdp -DWITH_SERVER=OFF -DWITH_SAMPLE=OFF -DWITH_CLIENT=ON -DWITH_
 # QtKeychain
 fetch "https://github.com/frankosterfeld/qtkeychain/archive/refs/tags/$QTKEYCHAIN_VERSION.tar.gz" qtkeychain
 cmake_build qtkeychain -DBUILD_WITH_QT6=ON -DBUILD_TRANSLATIONS=OFF -DBUILD_TEST_APPLICATION=OFF -DLIBSECRET_SUPPORT=ON
+
+# spice-client-glib, for SPICE (spice-protocol too: 22.04's is too old)
+"$(dirname "$0")/build-spice.sh" "$PREFIX"
 
 echo "Dependencies installed in $PREFIX"

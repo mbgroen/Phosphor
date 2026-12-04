@@ -98,6 +98,18 @@ Section "${APP}" SecApp
   WriteRegStr HKLM "${UNINSTALL_KEY}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
   WriteRegDWORD HKLM "${UNINSTALL_KEY}" "NoModify" 1
   WriteRegDWORD HKLM "${UNINSTALL_KEY}" "NoRepair" 1
+
+  ; Virtual machine console files (.vv, from Proxmox, oVirt and libvirt):
+  ; offer Phosphor under "Open with", and open them by default only when no
+  ; other program (virt-viewer) has claimed them.
+  WriteRegStr HKLM "Software\Classes\Phosphor.vv" "" "Virtual machine console"
+  WriteRegStr HKLM "Software\Classes\Phosphor.vv\DefaultIcon" "" "$INSTDIR\Phosphor.exe,0"
+  WriteRegStr HKLM "Software\Classes\Phosphor.vv\shell\open\command" "" '"$INSTDIR\Phosphor.exe" "%1"'
+  WriteRegStr HKLM "Software\Classes\.vv\OpenWithProgids" "Phosphor.vv" ""
+  ReadRegStr $0 HKCR ".vv" ""
+  StrCmp $0 "" 0 +2
+    WriteRegStr HKLM "Software\Classes\.vv" "" "Phosphor.vv"
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 SectionEnd
 
 Section /o "Desktop shortcut" SecDesktop
@@ -117,4 +129,9 @@ Section "Uninstall"
   RMDir /r "$INSTDIR"
   DeleteRegKey HKLM "${UNINSTALL_KEY}"
   DeleteRegKey HKLM "Software\${APP}"
+  DeleteRegKey HKLM "Software\Classes\Phosphor.vv"
+  DeleteRegValue HKLM "Software\Classes\.vv\OpenWithProgids" "Phosphor.vv"
+  ReadRegStr $0 HKLM "Software\Classes\.vv" ""
+  StrCmp $0 "Phosphor.vv" 0 +2
+    DeleteRegValue HKLM "Software\Classes\.vv" ""
 SectionEnd

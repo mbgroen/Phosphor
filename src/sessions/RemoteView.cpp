@@ -1,4 +1,6 @@
 #include "RemoteView.h"
+
+#include <QNativeGestureEvent>
 #include "KeyMap.h"
 
 #include <QClipboard>
@@ -59,18 +61,31 @@ qreal RemoteView::contentHeight() const
     return m_session ? m_session->frameHeight() : 0;
 }
 
+qreal RemoteView::zoomedWidth() const
+{
+    return m_session ? m_session->frameWidth() * qMax<qreal>(m_session->zoom(), 0) : 0;
+}
+
+qreal RemoteView::zoomedHeight() const
+{
+    return m_session ? m_session->frameHeight() * qMax<qreal>(m_session->zoom(), 0) : 0;
+}
+
+qreal RemoteView::shownScale() const
+{
+    if (!m_session || m_session->frameWidth() <= 0) return 1;
+    if (!m_session->scaleToFit()) return m_session->zoom();
+    return qMin(width() / m_session->frameWidth(), height() / m_session->frameHeight());
+}
+
 QRectF RemoteView::targetRect() const
 {
     if (!m_session || m_session->frameWidth() <= 0) return {};
     const qreal fw = m_session->frameWidth(), fh = m_session->frameHeight();
-    if (!m_session->scaleToFit()) {
-        // 1:1 in device pixels so text stays crisp; the QML Flickable scrolls us.
-        const qreal dpr = window() ? window()->effectiveDevicePixelRatio() : 1.0;
-        return QRectF(0, 0, fw / dpr, fh / dpr);
-    }
-    const qreal s = qMin(width() / fw, height() / fh);
+    const qreal s = shownScale();
     const qreal w = fw * s, h = fh * s;
-    return QRectF((width() - w) / 2, (height() - h) / 2, w, h);
+    // Centred while smaller than the view; the QML Flickable scrolls us when larger.
+    return QRectF(qMax<qreal>(0, (width() - w) / 2), qMax<qreal>(0, (height() - h) / 2), w, h);
 }
 
 QSGNode *RemoteView::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
@@ -99,6 +114,12 @@ QSGNode *RemoteView::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
         delete node;
         return nullptr;
     }
+    // Sharp pixels when each remote pixel covers a whole number of screen
+    // pixels (100% and 200% on a Retina screen, say), smooth otherwise.
+    const qreal dpr = window() ? window()->effectiveDevicePixelRatio() : 1.0;
+    const qreal perPixel = shownScale() * dpr;
+    const bool whole = perPixel >= 1 && qAbs(perPixel - qRound(perPixel)) < 0.01;
+    node->setFiltering(whole ? QSGTexture::Nearest : QSGTexture::Linear);
     node->setRect(targetRect());
     return node;
 }
@@ -126,6 +147,7 @@ void RemoteView::sendPointer(const QPointF &pos)
 {
     if (!m_session) return;
     m_lastPos = pos;
+    emit pointerMoved(pos);
     const QPoint rp = toRemote(pos);
     m_session->pointerEvent(rp.x(), rp.y(), m_buttons);
 }
@@ -236,6 +258,19 @@ void RemoteView::geometryChange(const QRectF &newGeometry, const QRectF &oldGeom
     QQuickItem::geometryChange(newGeometry, oldGeometry);
     reportViewport();
     update();
+}
+
+bool RemoteView::event(QEvent *e)
+{
+    // Pinch on a trackpad (macOS sends it as a native gesture).
+    if (e->type() == QEvent::NativeGesture) {
+        auto *g = static_cast<QNativeGestureEvent *>(e);
+        if (g->gestureType() == Qt::ZoomNativeGesture) {
+            emit pinched(1 + g->value(), g->position());
+            return true;
+        }
+    }
+    return QQuickItem::event(e);
 }
 
 void RemoteView::reportViewport()

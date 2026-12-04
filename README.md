@@ -5,7 +5,7 @@
 <h1 align="center">Phosphor</h1>
 
 <p align="center">
-  A free, open-source remote desktop client for <b>VNC</b>, <b>RDP</b> and <b>SSH</b>,<br>
+  A free, open-source remote desktop client for <b>VNC</b>, <b>RDP</b>, <b>SSH</b> and <b>SPICE</b>,<br>
   with one connection list for all of them, on macOS, Windows and Linux.
 </p>
 
@@ -21,7 +21,7 @@
 
 Phosphor keeps all your remote machines in one place: the Windows PC at the
 office, the Mac in the study, the Raspberry Pi on the shelf, the server's
-remote console and everything you reach over SSH. Pick one and you're on it,
+remote console, your virtual machines and everything you reach over SSH. Pick one and you're on it,
 in a window that follows its size, with the clipboard shared and files a drag
 away.
 
@@ -102,6 +102,18 @@ your system asks once whether you trust them:
 - Picture quality presets, encodings and compression, scaling, view-only mode,
   shared sessions, the remote cursor drawn locally, and a shared clipboard.
 
+### Virtual machines: SPICE
+
+- The consoles of **Proxmox VE**, **libvirt / virt-manager** (QEMU/KVM) and
+  **oVirt** virtual machines.
+- Open the `.vv` file Proxmox gives you under Console › SPICE (double-click
+  it, or use Import): Phosphor connects through Proxmox's proxy with TLS and
+  checks the node's certificate, just as virt-viewer does.
+- Or save a connection to a machine's SPICE port, with its password in the
+  keychain.
+- With the SPICE guest agent in the machine, its screen follows the window
+  and the clipboard is shared.
+
 ### Terminals and files: SSH and SFTP
 
 <img src="docs/screenshots/ssh-sftp.png" width="820" alt="An SSH terminal running htop next to the SFTP file browser">
@@ -131,11 +143,13 @@ your system asks once whether you trust them:
   works too: leave it on "Not specified" and set what you need.
 - Connections in groups, with favourites, search and live previews of your
   last session.
-- A quick-connect bar: type `workstation.local`, `nas:5901`, `rdp desktop` or
-  `ssh me@server` and press Return.
+- A quick-connect bar: type `workstation.local`, `nas:5901`, `rdp desktop`,
+  `ssh me@server` or `spice://vmhost:5900` and press Return.
 - Several sessions open at once in the sidebar, and a session log with
   duration and outcome.
-- Light and dark appearance, following your system.
+- **Zoom** any graphical session (fit, or 50% to 300%), remembered for each
+  connection.
+- Light and dark appearance, following your system, in phosphor green or amber.
 
 <img src="docs/screenshots/certificate.png" width="820" alt="Asked before trusting a VNC server's key on the first connection">
 
@@ -150,6 +164,9 @@ your system asks once whether you trust them:
 | VNC: RSA-AES sign-in (RealVNC Server, wayvnc, TigerVNC) and server-key trust | ✅ |
 | VNC: choice of sign-in method, Dell iDRAC | ✅ new, needs testing against more servers |
 | Nearby computers (Bonjour/mDNS), system presets and detection | ✅ new |
+| SPICE: display, keyboard and mouse, password, TLS, `.vv` files (Proxmox) | ✅ new |
+| SPICE: screen follows the window, clipboard (with the guest agent) | ✅ new, needs testing against more machines |
+| Zoom for every graphical session, amber or green accent | ✅ new |
 | VNC over TLS ("SSL Encryption" on a Dell iDRAC, x11vnc `-ssl`) | 🔜 |
 | Windows and Linux versions: tested as thoroughly as macOS | 🔜 in progress |
 | SSH terminal, sign-in, `~/.ssh/config`, host keys | ✅ |
@@ -158,16 +175,22 @@ your system asks once whether you trust them:
 | Builds for macOS, Windows (installer) and Linux (AppImage) | ✅ |
 | Signed and notarized downloads | 🔜 |
 
+What comes next, and in which version, is in the [roadmap](ROADMAP.md).
+
 ## Building from source
 
 Phosphor is C++17 and Qt 6 (Qt Quick), built with CMake. It needs Qt 6.5 or
 later, FreeRDP 3, LibVNCServer (its client library), libssh 0.11 or later,
-libvterm 0.3 and QtKeychain.
+libvterm 0.3, QtKeychain and spice-client-glib (the GTK-free half of
+spice-gtk, which `scripts/build-spice.sh` builds).
 
 ### macOS
 
 ```bash
-brew install qt cmake ninja pkg-config libvncserver qtkeychain freerdp libssh libvterm
+brew install qt cmake ninja pkg-config libvncserver qtkeychain freerdp libssh libvterm \
+    glib json-glib gstreamer pixman jpeg-turbo opus lz4 spice-protocol openssl@4
+PKG_CONFIG_PATH="$(brew --prefix openssl@4)/lib/pkgconfig" scripts/build-spice.sh "$PWD/build-deps/spice"
+export PKG_CONFIG_PATH="$PWD/build-deps/spice/lib/pkgconfig:$(brew --prefix openssl@4)/lib/pkgconfig"
 cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH="$(brew --prefix qt);$(brew --prefix qtkeychain)"
 cmake --build build
 open build/Phosphor.app
@@ -183,7 +206,7 @@ libraries (Homebrew builds them for the macOS they're installed on).
 Most distributions don't ship all dependencies in new enough versions yet, so
 `scripts/build-linux-deps.sh` builds them (on Ubuntu 22.04, or a container of
 it). It takes Qt from qt.io and compiles FreeRDP, libssh, libvterm,
-LibVNCServer and QtKeychain from pinned releases:
+LibVNCServer, QtKeychain and spice-client-glib from pinned releases:
 
 ```bash
 scripts/build-linux-deps.sh /opt/phosphor-deps    # once; uses sudo for apt
@@ -199,7 +222,7 @@ commands from the macOS section.
 Use the **UCRT64** shell of [MSYS2](https://www.msys2.org):
 
 ```bash
-pacman -S --needed zip mingw-w64-ucrt-x86_64-{toolchain,cmake,ninja,pkgconf,qt6-base,qt6-declarative,qt6-svg,qt6-tools,freerdp,libvncserver,libssh,libvterm,qtkeychain,nsis}
+pacman -S --needed zip mingw-w64-ucrt-x86_64-{toolchain,cmake,ninja,pkgconf,qt6-base,qt6-declarative,qt6-svg,qt6-tools,freerdp,libvncserver,libssh,libvterm,qtkeychain,spice-gtk,nsis}
 scripts/package-windows.sh    # -> dist/Phosphor-<version>-windows-x64-setup.exe and -portable.zip
 ```
 
@@ -237,6 +260,10 @@ docker run -d --rm --name phosphor-vnc -p 127.0.0.1:5901-5905:5901-5905 phosphor
 docker run -d --rm --name phosphor-wayvnc -p 127.0.0.1:5910:5900 phosphor-wayvnc-test
 cmake --build build --target phosphor-vnc-auth-test phosphor-eax-test
 tests/vnc_auth_test.sh
+
+# SPICE: QEMU machines in Docker, with a password, and the way Proxmox does
+# it (a .vv file, TLS with its own certificate authority, through a proxy)
+tests/spice_test.sh
 
 # Nearby: the mDNS message code, then a 5-second look at your network
 cmake --build build --target phosphor-nearby-test

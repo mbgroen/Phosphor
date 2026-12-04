@@ -1,0 +1,65 @@
+# Roadmap
+
+What's planned for Phosphor, roughly in order. Plans change; the
+[issues](https://github.com/mbgroen/Phosphor/issues) are the place to ask for
+something or to say what matters most to you.
+
+## 0.1.4 (next)
+
+- **SPICE.** Open the consoles of Proxmox, libvirt/virt-manager and oVirt
+  virtual machines, including the `.vv` files Proxmox hands out (TLS, its
+  certificate and proxy). Screen follows the window and the clipboard is
+  shared when the guest agent runs.
+- **Zoom, for every graphical session (VNC, RDP and SPICE).** Fit, 50% to
+  300%, ⌃⌥+ and ⌃⌥− (Ctrl+Alt on Windows and Linux), pinch on a trackpad,
+  remembered for each connection. Makes a large remote monitor readable on a
+  laptop. RDP that follows the window asks the remote computer to scale
+  itself instead, so text stays sharp.
+- **Amber.** Settings › Appearance offers amber as well as phosphor green,
+  in light and dark. The light-mode amber is dark enough to read as text.
+- **Clear message when a VNC server locks you out.** After too many failed
+  sign-ins a server refuses new attempts for a while. Phosphor now says
+  "couldn't reach", which sends you looking in the wrong place.
+- **Cancel an SSH connection at once.** Cancelling can take up to 15 seconds
+  while the server doesn't answer.
+- **VNC servers with only VeNCrypt and a self-signed certificate.** Ask
+  before trusting the certificate, like Phosphor already does for server keys.
+
+## Later
+
+### Getting there
+
+- **SSH jump hosts and tunnels.** Reach a machine through a bastion host, and
+  carry VNC or RDP over SSH with one setting.
+- **Wake-on-LAN.** A Wake button on the card of a computer that's offline.
+- **Import from other clients.** Connections from Remmina, RealVNC Viewer,
+  Microsoft's Windows App (`.rdp` files) and `~/.ssh/config`.
+
+### More protocols
+
+- **Serial console.** Routers, switches, a Raspberry Pi on a USB serial cable,
+  a server's serial port.
+- **Telnet.** For older network equipment, with a clear "not encrypted" note.
+- **Mosh.** SSH that survives a change of network and a sleeping laptop.
+- **VNC over TLS** ("SSL Encryption" on a Dell iDRAC, x11vnc `-ssl`).
+
+### Sessions
+
+- **Remote resolution that follows the window** for VNC servers that allow
+  it (TigerVNC, wayvnc, RealVNC Server), as RDP already does. macOS Screen
+  Sharing doesn't let a VNC client change it; use zoom there.
+- **SPICE:** sound, USB devices, shared folders, several monitors, and
+  trusting a self-signed TLS certificate (as for VNC's VeNCrypt).
+- **RDP:** several monitors, printer redirection, and more testing of sound,
+  microphone, shared folders and RD Gateway against different servers.
+- **Session recording:** VNC and RDP to video, SSH to asciinema.
+- **Side by side:** two or more sessions in tabs or split views.
+- **Sync your connections** between computers through a folder you choose
+  (iCloud Drive, Dropbox, a network share). Passwords stay in each computer's
+  own credential store.
+
+### Downloads
+
+- **Signed and notarized downloads**, so macOS and Windows open Phosphor
+  without the first-start workaround.
+- **Windows and Linux** tested as thoroughly as macOS.

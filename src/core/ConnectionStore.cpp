@@ -62,6 +62,17 @@ QVariantMap defaultSsh()
     };
 }
 
+QVariantMap defaultSpice()
+{
+    return {
+        {"resize", true},      // make the guest's screen match the window (needs the SPICE agent)
+        {"clipboard", true},
+        {"viewOnly", false},
+        {"tlsPort", 0},        // 0 = no TLS port
+        {"proxy", ""},         // http://host:3128, as Proxmox uses
+    };
+}
+
 QVariantMap mergeDefaults(const QVariantMap &defaults, const QVariant &value)
 {
     QVariantMap out = defaults;
@@ -177,7 +188,7 @@ QVariantList ConnectionStore::groups() const
 
 QVariantMap ConnectionStore::protoCounts() const
 {
-    QVariantMap out{{"all", int(m_items.size())}, {"vnc", 0}, {"rdp", 0}, {"ssh", 0}};
+    QVariantMap out{{"all", int(m_items.size())}, {"vnc", 0}, {"rdp", 0}, {"ssh", 0}, {"spice", 0}};
     for (const QVariantMap &c : m_items) {
         const QString p = c.value("proto").toString();
         out[p] = out.value(p).toInt() + 1;
@@ -249,7 +260,7 @@ QVariantMap ConnectionStore::normalized(QVariantMap c) const
     if (c.value("id").toString().isEmpty())
         c["id"] = QUuid::createUuid().toString(QUuid::WithoutBraces);
     const QString proto = c.value("proto").toString();
-    if (proto != "rdp" && proto != "vnc" && proto != "ssh")
+    if (proto != "rdp" && proto != "vnc" && proto != "ssh" && proto != "spice")
         c["proto"] = "vnc";
     for (const char *key : {"name", "host", "username", "domain", "group", "notes"})
         if (!c.contains(key)) c[key] = QString();
@@ -261,6 +272,7 @@ QVariantMap ConnectionStore::normalized(QVariantMap c) const
     c["vnc"] = mergeDefaults(defaultVnc(), c.value("vnc"));
     c["rdp"] = mergeDefaults(defaultRdp(), c.value("rdp"));
     c["ssh"] = mergeDefaults(defaultSsh(), c.value("ssh"));
+    c["spice"] = mergeDefaults(defaultSpice(), c.value("spice"));
     c.remove("password"); // passwords never go to disk, only the keychain
     return c;
 }

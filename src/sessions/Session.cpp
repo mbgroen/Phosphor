@@ -1,5 +1,6 @@
 #include "Session.h"
 
+#include <QSettings>
 #include <QUuid>
 
 Session::Session(const QVariantMap &connection, QObject *parent)
@@ -31,11 +32,27 @@ void Session::setViewOnly(bool v)
     emit optionsChanged();
 }
 
-void Session::setScaleToFit(bool v)
+namespace {
+QString zoomKey(const QVariantMap &connection)
 {
-    if (v == m_scaleToFit) return;
-    m_scaleToFit = v;
+    return QStringLiteral("zoom/") + connection.value("id").toString();
+}
+}
+
+void Session::setZoom(qreal z)
+{
+    z = z <= 0 ? 0 : qBound(0.25, z, 4.0);
+    if (qFuzzyCompare(z + 1, m_zoom + 1)) return;
+    m_zoom = z;
+    if (!m_connection.value("id").toString().isEmpty()) QSettings().setValue(zoomKey(m_connection), z);
+    zoomChanged();
     emit optionsChanged();
+}
+
+void Session::loadZoom(qreal fallback)
+{
+    const QVariant saved = m_connection.value("id").toString().isEmpty() ? QVariant() : QSettings().value(zoomKey(m_connection));
+    m_zoom = saved.isValid() ? qMax<qreal>(0, saved.toDouble()) : fallback;
 }
 
 void Session::provideCredentials(const QString &, const QString &, bool) {}

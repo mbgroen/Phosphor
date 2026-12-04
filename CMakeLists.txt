@@ -14,7 +14,10 @@ pkg_check_modules(VNCCLIENT REQUIRED IMPORTED_TARGET libvncclient)
 pkg_check_modules(FREERDP REQUIRED IMPORTED_TARGET freerdp3 freerdp-client3 winpr3)
 pkg_check_modules(LIBSSH REQUIRED IMPORTED_TARGET libssh)
 pkg_check_modules(VTERM REQUIRED IMPORTED_TARGET vterm)
-pkg_check_modules(LIBCRYPTO REQUIRED IMPORTED_TARGET libcrypto)
+pkg_check_modules(LIBCRYPTO REQUIRED IMPORTED_TARGET libcrypto libssl)
+# SPICE: spice-client-glib, built without GTK (scripts/build-spice.sh; MSYS2's
+# spice-gtk package on Windows).
+pkg_check_modules(SPICE REQUIRED IMPORTED_TARGET spice-client-glib-2.0)
 find_package(Qt6Keychain REQUIRED)
 
 set(PHOSPHOR_ICNS ${CMAKE_SOURCE_DIR}/packaging/macos/Phosphor.icns)
@@ -30,18 +33,23 @@ qt_add_executable(Phosphor
     src/core/NetworkBrowser.h src/core/NetworkBrowser.cpp
     src/core/OpenSsl.h src/core/OpenSsl.cpp
     src/core/SshKeys.h src/core/SshKeys.cpp
+    src/core/AbortableSocket.h src/core/AbortableSocket.cpp
     src/core/HistoryStore.h src/core/HistoryStore.cpp
     src/core/Credentials.h src/core/Credentials.cpp
     src/core/QuickConnect.h src/core/QuickConnect.cpp
     src/core/RdpFile.h src/core/RdpFile.cpp
+    src/core/VvFile.h src/core/VvFile.cpp
     src/core/Preferences.h src/core/Preferences.cpp
     src/core/PreviewCache.h src/core/PreviewCache.cpp
     src/core/Reachability.h src/core/Reachability.cpp
     src/sessions/Session.h src/sessions/Session.cpp
     src/sessions/VncSession.h src/sessions/VncSession.cpp
+    src/sessions/VncCertificate.h src/sessions/VncCertificate.cpp
     src/sessions/VncRsaAes.h src/sessions/VncRsaAes.cpp
     src/sessions/RdpSession.h src/sessions/RdpSession.cpp
     src/sessions/SshSession.h src/sessions/SshSession.cpp
+    src/sessions/SpiceLoop.h src/sessions/SpiceLoop.cpp
+    src/sessions/SpiceSession.h src/sessions/SpiceSession.cpp
     src/terminal/Terminal.h src/terminal/Terminal.cpp
     src/sftp/SftpWorker.h src/sftp/SftpWorker.cpp
     src/sftp/FileBrowser.h src/sftp/FileBrowser.cpp
@@ -177,6 +185,7 @@ target_link_libraries(Phosphor PRIVATE
     Qt6::Network
     PkgConfig::VNCCLIENT
     PkgConfig::LIBCRYPTO
+    PkgConfig::SPICE
     PkgConfig::FREERDP
     PkgConfig::LIBSSH
     PkgConfig::VTERM
@@ -198,13 +207,27 @@ add_executable(phosphor-sftp-test EXCLUDE_FROM_ALL
     tests/sftp_test.cpp
     src/sessions/Session.h src/sessions/Session.cpp
     src/sessions/SshSession.h src/sessions/SshSession.cpp
-    src/terminal/Terminal.h src/terminal/Terminal.cpp
+    src/terminal/Terminal.h src/terminal/Terminal.cpp src/core/Preferences.h src/core/Preferences.cpp
     src/sftp/SftpWorker.h src/sftp/SftpWorker.cpp
     src/sftp/FileBrowser.h src/sftp/FileBrowser.cpp
     src/sftp/TransferList.h src/sftp/TransferList.cpp
 )
 target_include_directories(phosphor-sftp-test PRIVATE src)
 target_link_libraries(phosphor-sftp-test PRIVATE Qt6::Gui PkgConfig::LIBSSH PkgConfig::VTERM)
+
+# Cancelling an SSH connection is instant: cmake --build build --target phosphor-ssh-cancel-test
+# (tests/vnc_auth_test.sh runs it against a silent server and an unreachable address)
+add_executable(phosphor-ssh-cancel-test EXCLUDE_FROM_ALL
+    tests/ssh_cancel_test.cpp
+    src/sessions/Session.h src/sessions/Session.cpp
+    src/sessions/SshSession.h src/sessions/SshSession.cpp
+    src/terminal/Terminal.h src/terminal/Terminal.cpp src/core/Preferences.h src/core/Preferences.cpp
+    src/sftp/SftpWorker.h src/sftp/SftpWorker.cpp
+    src/sftp/FileBrowser.h src/sftp/FileBrowser.cpp
+    src/sftp/TransferList.h src/sftp/TransferList.cpp
+)
+target_include_directories(phosphor-ssh-cancel-test PRIVATE src)
+target_link_libraries(phosphor-ssh-cancel-test PRIVATE Qt6::Gui PkgConfig::LIBSSH PkgConfig::VTERM)
 
 install(TARGETS Phosphor BUNDLE DESTINATION . RUNTIME DESTINATION bin)
 
@@ -225,10 +248,25 @@ add_executable(phosphor-vnc-auth-test EXCLUDE_FROM_ALL
     tests/vnc_auth_test.cpp
     src/sessions/Session.h src/sessions/Session.cpp
     src/sessions/VncSession.h src/sessions/VncSession.cpp
+    src/sessions/VncCertificate.h src/sessions/VncCertificate.cpp
     src/sessions/VncRsaAes.h src/sessions/VncRsaAes.cpp
+    src/core/AbortableSocket.h src/core/AbortableSocket.cpp
 )
 target_include_directories(phosphor-vnc-auth-test PRIVATE src)
 target_link_libraries(phosphor-vnc-auth-test PRIVATE Qt6::Gui PkgConfig::VNCCLIENT PkgConfig::LIBCRYPTO)
+
+# SPICE against QEMU: cmake --build build --target phosphor-spice-test
+# (tests/spice_test.sh runs it against a QEMU virtual machine in Docker)
+add_executable(phosphor-spice-test EXCLUDE_FROM_ALL
+    tests/spice_test.cpp
+    src/core/VvFile.h src/core/VvFile.cpp
+    src/sessions/Session.h src/sessions/Session.cpp
+    src/sessions/SpiceLoop.h src/sessions/SpiceLoop.cpp
+    src/sessions/SpiceSession.h src/sessions/SpiceSession.cpp
+    src/sessions/KeyMap.h src/sessions/KeyMap.cpp
+)
+target_include_directories(phosphor-spice-test PRIVATE src)
+target_link_libraries(phosphor-spice-test PRIVATE Qt6::Gui PkgConfig::SPICE PkgConfig::FREERDP)
 
 # Nearby computers over mDNS: cmake --build build --target phosphor-nearby-test
 add_executable(phosphor-nearby-test EXCLUDE_FROM_ALL

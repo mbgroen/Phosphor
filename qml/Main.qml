@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Window
+import QtQuick.Dialogs
 
 ApplicationWindow {
     id: window
@@ -85,6 +86,13 @@ ApplicationWindow {
 
     Connections {
         target: Sessions
+        // A console file (.vv) opened from Finder, Explorer or the command line.
+        function onExternalSessionOpened(sessionId, error) {
+            window.raise()
+            window.requestActivate()
+            if (sessionId) window.showSession(sessionId)
+            else { openError.text = error; openError.open() }
+        }
         function onOpenSessionsChanged() {
             // If the session we were looking at went away, go back home.
             if (window.showingSession && !Sessions.session(window.selection.substring(8))) {
@@ -223,5 +231,10 @@ ApplicationWindow {
     Shortcut {
         sequences: [StandardKey.Preferences, Qt.platform.os === "osx" ? "Meta+," : "Ctrl+,"]
         onActivated: settings.open()
+    }
+
+    MessageDialog {
+        id: openError
+        buttons: MessageDialog.Ok
     }
 }

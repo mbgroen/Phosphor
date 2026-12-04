@@ -5,8 +5,12 @@
 #include "core/HistoryStore.h"
 #include "core/Preferences.h"
 #include "core/PreviewCache.h"
+#include "core/VvFile.h"
+
+#include <QFile>
 #include "sessions/RdpSession.h"
 #include "sessions/SshSession.h"
+#include "sessions/SpiceSession.h"
 #include "sessions/VncSession.h"
 
 SessionManager::SessionManager(ConnectionStore *connections, Credentials *credentials, HistoryStore *history,
@@ -43,6 +47,7 @@ void SessionManager::snapshotAll()
 void SessionManager::keepPreview(Session *s)
 {
     snapshot(s);
+    if (s->connection().value("transient").toBool()) return; // a one-off console has no card to show it on
     if (m_prefs->savePreviews() && m_previews->has(s->connectionId()))
         m_previews->save(s->connectionId(), m_connections->previewPath(s->connectionId()));
 }
@@ -91,19 +96,34 @@ QString SessionManager::open(const QString &connectionId)
 
     Session *s = nullptr;
     const QString proto = c.value("proto").toString();
+    // Only open the credential store when a password was saved: reading it
+    // can make the macOS Keychain ask, which is pointless for a connection
+    // without one (a quick connect, say).
+    const QString saved = m_credentials->hasSavedPassword(connectionId) ? m_credentials->password(connectionId) : QString();
     if (proto == QLatin1String("vnc"))
-        s = new VncSession(c, m_credentials->password(connectionId), this);
+        s = new VncSession(c, saved, this);
     else if (proto == QLatin1String("rdp"))
-        s = new RdpSession(c, m_credentials->password(connectionId), this);
+        s = new RdpSession(c, saved, this);
     else if (proto == QLatin1String("ssh"))
-        s = new SshSession(c, m_credentials->password(connectionId), this);
+        s = new SshSession(c, saved, this);
+    else if (proto == QLatin1String("spice"))
+        s = new SpiceClientSession(c, saved, this);
     else
         s = new UnsupportedSession(c, this);
 
+    const int port = c.value("port").toInt();
+    const QString server = port > 0 ? QStringLiteral("%1:%2").arg(c.value("host").toString()).arg(port)
+                                    : c.value("host").toString();
+    return start(s, server);
+}
+
+QString SessionManager::start(Session *s, const QString &server)
+{
+    const bool transient = s->connection().value("transient").toBool();
     connect(s, &Session::statusChanged, this, [this, s] {
         const int i = m_sessions.indexOf(s);
         if (i >= 0) emit dataChanged(index(i), index(i), {StatusRole});
-        if (s->statusValue() == Session::Status::Connected)
+        if (s->statusValue() == Session::Status::Connected && !s->connection().value("transient").toBool())
             m_connections->markConnected(s->connectionId(), s->detectedSystem());
     });
     connect(s, &Session::finished, this, [this, s] { onFinished(s); });
@@ -122,10 +142,7 @@ QString SessionManager::open(const QString &connectionId)
     emit countChanged();
     emit openSessionsChanged();
 
-    const int port = c.value("port").toInt();
-    const QString server = port > 0 ? QStringLiteral("%1:%2").arg(c.value("host").toString()).arg(port)
-                                    : c.value("host").toString();
-    m_historyIds.insert(s, m_history->begin(connectionId, s->name(), server, proto));
+    m_historyIds.insert(s, m_history->begin(transient ? QString() : s->connectionId(), s->name(), server, s->proto()));
     s->start();
     return s->sessionId();
 }
@@ -135,6 +152,23 @@ QString SessionManager::openQuick(const QVariantMap &connection)
     QString id = m_connections->findMatching(connection);
     if (id.isEmpty()) id = m_connections->save(connection);
     return open(id);
+}
+
+QString SessionManager::openConsoleFile(const QUrl &file)
+{
+    const QString path = file.isLocalFile() ? file.toLocalFile() : file.toString();
+    const VvFile::Result vv = VvFile::read(path);
+    m_lastError = vv.error;
+    if (!vv.error.isEmpty()) return {};
+    auto *s = new SpiceClientSession(vv.connection, vv.password, this);
+    const int port = vv.connection.value("port").toInt();
+    return start(s, QStringLiteral("%1:%2").arg(vv.connection.value("host").toString()).arg(port));
+}
+
+void SessionManager::openExternalFile(const QString &path)
+{
+    const QString sid = openConsoleFile(QUrl::fromLocalFile(path));
+    emit externalSessionOpened(sid, m_lastError);
 }
 
 void SessionManager::onFinished(Session *s)

@@ -74,7 +74,7 @@ Popup {
                                 color: modeTile.modelData.k === "dark" ? "#121618" : "#F4F7F6"
                                 border.color: PTheme.border
                                 Rectangle { x: 5; y: 5; width: 14; height: parent.height - 10; radius: 2; color: modeTile.modelData.k === "dark" ? "#0D1012" : "#E0E7E4" }
-                                Rectangle { x: 24; y: 7; width: parent.width - 32; height: 5; radius: 2; color: "#2BD3A2"; opacity: 0.9 }
+                                Rectangle { x: 24; y: 7; width: parent.width - 32; height: 5; radius: 2; color: PTheme.glow; opacity: 0.9 }
                                 Rectangle { x: 24; y: 16; width: (parent.width - 32) * 0.6; height: 4; radius: 2; color: modeTile.modelData.k === "dark" ? "#364346" : "#C4D0CC" }
                             }
                             Text {
@@ -87,6 +87,54 @@ Popup {
                                 color: modeTile.on ? PTheme.accent : PTheme.text
                             }
                             MouseArea { anchors.fill: parent; onClicked: Prefs.mode = modeTile.modelData.k }
+                        }
+                    }
+                }
+                // Accent colour
+                Row {
+                    id: accents
+                    width: parent.width
+                    spacing: 8
+                    topPadding: 4
+                    Repeater {
+                        model: [{ k: "green", t: qsTr("Phosphor green"), d: "#2BD3A2", l: "#0E9873" },
+                                { k: "amber", t: qsTr("Amber"), d: "#FFB000", l: "#A35C00" }]
+                        Rectangle {
+                            id: accentTile
+                            required property var modelData
+                            readonly property bool on: Prefs.accent === modelData.k
+                            width: (accents.width - 8) / 2
+                            height: 36
+                            radius: PTheme.radius
+                            color: PTheme.surfaceRaised
+                            border.color: on ? PTheme.accent : PTheme.border
+                            border.width: on ? 2 : 1
+                            Row {
+                                anchors.centerIn: parent
+                                spacing: 8
+                                Rectangle {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 14; height: 14; radius: 7
+                                    color: PTheme.dark ? accentTile.modelData.d : accentTile.modelData.l
+                                }
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: accentTile.modelData.t
+                                    font.pixelSize: PTheme.fontBody
+                                    font.weight: accentTile.on ? Font.DemiBold : Font.Normal
+                                    color: accentTile.on ? PTheme.accent : PTheme.text
+                                }
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: Prefs.accent = accentTile.modelData.k
+                            }
+                            Accessible.role: Accessible.RadioButton
+                            Accessible.name: modelData.t
+                            Accessible.checked: on
+                            Accessible.onPressAction: Prefs.accent = modelData.k
+                            Accessible.onToggleAction: Prefs.accent = modelData.k
                         }
                     }
                 }

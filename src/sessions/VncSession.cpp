@@ -1,5 +1,6 @@
 #include "VncSession.h"
 #include "VncRsaAes.h"
+#include "VncCertificate.h"
 
 #include <QDir>
 #include <QFile>
@@ -99,12 +100,15 @@ QJsonObject loadKnownKeys()
     return QJsonDocument::fromJson(f.readAll()).object();
 }
 
-void saveKnownKey(const QString &id, const QString &keyHash, const QString &fingerprint)
+void saveKnownKey(const QString &id, const QString &keyHash, const QString &fingerprint,
+                  const QString &name = {})
 {
     static QMutex mutex;
     QMutexLocker lock(&mutex);
     QJsonObject all = loadKnownKeys();
-    all.insert(id, QJsonObject{{"sha256", keyHash}, {"fingerprint", fingerprint}});
+    QJsonObject entry{{"sha256", keyHash}, {"fingerprint", fingerprint}};
+    if (!name.isEmpty()) entry.insert("name", name);
+    all.insert(id, entry);
     QDir().mkpath(QFileInfo(knownKeysFile()).absolutePath());
     QSaveFile f(knownKeysFile());
     if (f.open(QIODevice::WriteOnly)) {
@@ -124,19 +128,6 @@ QualityPreset presetFor(const QString &q)
     return {"tight zrle ultra copyrect hextile zlib corre rre raw", 3, 8, true}; // automatic
 }
 
-#ifdef _WIN32
-void closeSocket(rfbSocket s) { closesocket(s); }
-bool setNonBlocking(rfbSocket s) { u_long on = 1; return ioctlsocket(s, FIONBIO, &on) == 0; }
-bool inProgress() { const int e = WSAGetLastError(); return e == WSAEWOULDBLOCK || e == WSAEINPROGRESS; }
-void shutdownSocket(rfbSocket s) { shutdown(s, SD_BOTH); }
-QString resolveError(int err) { return QString::fromWCharArray(gai_strerrorW(err)); }
-#else
-void closeSocket(rfbSocket s) { ::close(s); }
-bool setNonBlocking(rfbSocket s) { const int f = fcntl(s, F_GETFL); return f >= 0 && fcntl(s, F_SETFL, f | O_NONBLOCK) == 0; }
-bool inProgress() { return errno == EINPROGRESS || errno == EWOULDBLOCK; }
-void shutdownSocket(rfbSocket s) { shutdown(s, SHUT_RDWR); }
-QString resolveError(int err) { return QString::fromLocal8Bit(gai_strerror(err)); }
-#endif
 
 constexpr int kConnectTimeoutMs = 15000;
 
@@ -186,7 +177,7 @@ VncSession::VncSession(const QVariantMap &connection, const QString &password, Q
 {
     const QVariantMap vnc = connection.value("vnc").toMap();
     m_viewOnly = vnc.value("viewOnly").toBool();
-    m_scaleToFit = vnc.value("scaling").toString() != QLatin1String("actual");
+    loadZoom(vnc.value("scaling").toString() == QLatin1String("actual") ? 1.0 : 0.0);
 }
 
 VncSession::~VncSession()
@@ -284,6 +275,16 @@ void VncSession::run()
     // falls back to that.
     bool allowTls = true;
 
+    // A certificate the user trusted before (VeNCrypt, see trustCertificate()).
+    {
+        const QJsonObject known = loadKnownKeys().value(QStringLiteral("cert:") + hostPortId()).toObject();
+        const QString file = VncCertificate::fileFor(hostPortId());
+        if (!known.isEmpty() && QFile::exists(file)) {
+            m_pinnedCert = file;
+        }
+    }
+    bool certAsked = false;
+
     rfbClient *client = nullptr;
     for (int attempt = 0;; ++attempt) {
         m_offeredTypes.clear();
@@ -307,7 +308,13 @@ void VncSession::run()
                                          [](uint32_t t) { return t == rfbVeNCrypt || t == rfbTLS; }),
                           schemes.end());
         SetClientAuthSchemes(client, schemes.data(), int(schemes.size()));
-        client->serverHost = strdup(hostBytes.constData());
+        // libvncclient only uses the name to check a VeNCrypt certificate
+        // (we open the connection ourselves). With a certificate the user
+        // trusted, that exact certificate is the only one accepted, so the
+        // name doesn't matter, and self-made certificates are often made out
+        // to some other name (or, with OpenSSL 4, can't match any name at
+        // all). An empty name tells OpenSSL not to check it.
+        client->serverHost = strdup(m_pinnedCert.isEmpty() ? hostBytes.constData() : "");
         client->serverPort = port > 0 ? port : 5900;
 
         // Open the connection ourselves rather than in libvncclient, so Cancel
@@ -349,15 +356,24 @@ void VncSession::run()
             m_lastError.clear();
             continue;
         }
+        if (!m_stop && m_certRefused && !certAsked && !m_authFailed) {
+            certAsked = true; // VeNCrypt only: ask about the certificate
+            if (trustCertificate()) {
+                m_lastError.clear();
+                continue;
+            }
+        }
         QString outcome;
         const QString msg = classifyFailure(&outcome);
         QMetaObject::invokeMethod(this, [this, msg, outcome] {
             if (m_status != Status::Closed) setStatus(Status::Failed, msg, outcome);
         }, Qt::QueuedConnection);
+        if (!m_onceCertFile.isEmpty()) QFile::remove(m_onceCertFile);
         t_current = nullptr;
         return;
     }
 
+    if (!m_onceCertFile.isEmpty()) QFile::remove(m_onceCertFile); // libvncclient has read it
     m_wasConnected = true;
     const QString desktop = QString::fromUtf8(client->desktopName ? client->desktopName : "");
     // Only Macs (Screen Sharing) offer Apple's sign-in method.
@@ -392,6 +408,7 @@ void VncSession::run()
                       QStringLiteral("lost"));
         }, Qt::QueuedConnection);
     }
+    if (!m_onceCertFile.isEmpty()) QFile::remove(m_onceCertFile);
     t_current = nullptr;
 }
 
@@ -400,77 +417,23 @@ void VncSession::run()
 // like libvncclient's own connect, or RFB_INVALID_SOCKET.
 qintptr VncSession::connectSocket(const QByteArray &hostName, int port)
 {
-    addrinfo hints{};
-    hints.ai_family = AF_UNSPEC;
-    hints.ai_socktype = SOCK_STREAM;
-    addrinfo *res = nullptr;
-    const QByteArray portText = QByteArray::number(port);
-    if (const int err = getaddrinfo(hostName.isEmpty() ? "localhost" : hostName.constData(), portText.constData(), &hints, &res)) {
-        m_lastError = tr("Couldn't resolve %1 (%2)").arg(host(), resolveError(err));
-        return RFB_INVALID_SOCKET;
-    }
-    rfbSocket result = RFB_INVALID_SOCKET;
-    for (addrinfo *a = res; a && !m_stop && result == RFB_INVALID_SOCKET; a = a->ai_next) {
-        const rfbSocket s = socket(a->ai_family, a->ai_socktype, a->ai_protocol);
-        if (s == RFB_INVALID_SOCKET) continue;
-        {
-            QMutexLocker lock(&m_sockMutex);
-            m_socket = s;
-        }
-        bool ok = setNonBlocking(s);
-        if (ok && ::connect(s, a->ai_addr, int(a->ai_addrlen)) != 0) {
-            ok = false;
-            if (inProgress()) {
-                // Wait in short steps so a Cancel is noticed quickly.
-                for (int waited = 0; waited < kConnectTimeoutMs && !m_stop; waited += 200) {
-                    fd_set wr, ex;
-                    FD_ZERO(&wr); FD_ZERO(&ex);
-                    FD_SET(s, &wr); FD_SET(s, &ex);
-                    timeval tv{0, 200 * 1000};
-                    const int n = select(int(s) + 1, nullptr, &wr, &ex, &tv);
-                    if (n < 0) break;
-                    if (n == 0) continue;
-                    int soErr = 0;
-                    socklen_t len = sizeof soErr;
-                    getsockopt(s, SOL_SOCKET, SO_ERROR, reinterpret_cast<char *>(&soErr), &len);
-                    ok = soErr == 0 && FD_ISSET(s, &wr);
-                    if (!ok) m_lastError = tr("Unable to connect to VNC server (%1)").arg(qt_error_string(soErr));
-                    break;
-                }
-                if (!ok && m_lastError.isEmpty() && !m_stop) m_lastError = tr("Unable to connect to VNC server: timed out");
-            }
-        } else if (!ok) {
-            m_lastError = tr("Unable to connect to VNC server");
-        }
-        if (ok) {
-            int one = 1;
-            setsockopt(s, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char *>(&one), sizeof one);
-            result = s;
-        } else {
-            releaseSocket();
-            closeSocket(s);
-        }
-    }
-    freeaddrinfo(res);
-    if (result == RFB_INVALID_SOCKET && m_lastError.isEmpty() && !m_stop)
-        m_lastError = tr("Unable to connect to VNC server");
-    return result;
+    QString error;
+    const qintptr s = m_net.connect(hostName, port, m_stop, &error, kConnectTimeoutMs);
+    if (s == -1 && !error.isEmpty()) m_lastError = error;
+    return s;
 }
 
 // Called from the UI thread: shut the connection down so whatever the
 // protocol thread is waiting for (connect, a read) returns at once.
 void VncSession::abortSocket()
 {
-    QMutexLocker lock(&m_sockMutex);
-    if (m_socket != -1) shutdownSocket(rfbSocket(m_socket));
+    m_net.abort();
 }
 
-// Called from the protocol thread before the socket is closed, so
-// abortSocket() never touches a closed (and possibly reused) descriptor.
+// Called from the protocol thread before the socket is closed.
 void VncSession::releaseSocket()
 {
-    QMutexLocker lock(&m_sockMutex);
-    m_socket = -1;
+    m_net.release();
 }
 
 QString VncSession::classifyFailure(QString *outcome) const
@@ -483,6 +446,15 @@ QString VncSession::classifyFailure(QString *outcome) const
         why[0] = why[0].toUpper();
         return why + QLatin1Char('.');
     }
+    // After too many failed sign-ins, servers (TigerVNC, RealVNC, x11vnc)
+    // turn every new connection away for a while, with a reason such as
+    // "Too many security failures" or "Too many authentication failures".
+    if (e.contains(QLatin1String("too many"), Qt::CaseInsensitive)
+        || e.contains(QLatin1String("blacklist"), Qt::CaseInsensitive)) {
+        *outcome = QStringLiteral("failed");
+        return tr("%1 is refusing sign-ins for now, after too many failed attempts. "
+                  "Wait a few minutes and try again, or restart its VNC server.").arg(host());
+    }
     if (m_authFailed || m_sentRsaCredentials || e.contains(QLatin1String("auth"), Qt::CaseInsensitive)
         || e.contains(QLatin1String("password"), Qt::CaseInsensitive)) {
         *outcome = QStringLiteral("auth");
@@ -490,9 +462,9 @@ QString VncSession::classifyFailure(QString *outcome) const
     }
     if (m_certRefused) {
         *outcome = QStringLiteral("failed");
-        return tr("%1 uses a certificate Phosphor can't check (it's probably self-signed), "
-                  "so the encrypted VeNCrypt sign-in was refused. If the server offers another "
-                  "sign-in method, choose it under Advanced.").arg(host());
+        return tr("Phosphor couldn't check the certificate of %1, so the encrypted VeNCrypt "
+                  "sign-in was refused.").arg(host())
+            + (e.isEmpty() ? QString() : QStringLiteral("\n(%1)").arg(e));
     }
     if (m_noCommonType || e.contains(QLatin1String("security type"), Qt::CaseInsensitive)) {
         *outcome = QStringLiteral("failed");
@@ -528,6 +500,10 @@ void VncSession::onLog(const QString &line, bool error)
     static const QRegularExpression selected(QStringLiteral("Selected Security Scheme (\\d+)"));
     if (const auto m = selected.match(line); m.hasMatch()) m_selectedType = m.captured(1).toInt();
     if (line.startsWith(QLatin1String("Could not verify server certificate"))) m_certRefused = true;
+    // A server that turns the connection away says why, and libvncclient
+    // reports that only as information ("VNC connection failed: <reason>").
+    static const QLatin1String refused("VNC connection failed: ");
+    if (line.startsWith(refused)) m_lastError = line.mid(refused.size());
     if (line.startsWith(QLatin1String("Unknown authentication scheme"))) {
         m_noCommonType = true;
         m_lastError = line;
@@ -604,10 +580,10 @@ void *VncSession::onGetCredential(int type)
         return cred;
     }
     if (type == rfbCredentialTypeX509) {
-        // No client certificate; server certificate is accepted without a CA
-        // (most home servers use self-signed certificates). Certificate pinning
-        // is on the roadmap.
-        cred->x509Credential.x509CACertFile = nullptr;
+        // No client certificate. The server's certificate must come from a
+        // certificate authority this computer trusts, or be the one the user
+        // trusted (see trustCertificate()).
+        cred->x509Credential.x509CACertFile = m_pinnedCert.isEmpty() ? nullptr : strdup(QFile::encodeName(m_pinnedCert).constData());
         cred->x509Credential.x509CACrlFile = nullptr;
         cred->x509Credential.x509ClientCertFile = nullptr;
         cred->x509Credential.x509ClientKeyFile = nullptr;
@@ -771,14 +747,20 @@ bool VncSession::onRsaAes(rfbClient *client, quint32 type)
     return ok;
 }
 
+QString VncSession::hostPortId() const
+{
+    const int port = m_connection.value("port").toInt() > 0 ? m_connection.value("port").toInt() : 5900;
+    return QStringLiteral("%1:%2").arg(host().toLower()).arg(port);
+}
+
 bool VncSession::verifyServerKey(const QString &fingerprint, const QString &keyHash, int keyBits)
 {
     const int port = m_connection.value("port").toInt() > 0 ? m_connection.value("port").toInt() : 5900;
-    const QString id = QStringLiteral("%1:%2").arg(host().toLower()).arg(port);
+    const QString id = hostPortId();
     const QJsonObject known = loadKnownKeys().value(id).toObject();
     if (known.value("sha256").toString() == keyHash) return true; // trusted before
 
-    const QVariantMap info{
+    const int decision = askTrust({
         {"kind", QStringLiteral("vnckey")},
         {"host", host()},
         {"port", port},
@@ -786,7 +768,60 @@ bool VncSession::verifyServerKey(const QString &fingerprint, const QString &keyH
         {"fingerprint", fingerprint},
         {"oldFingerprint", known.value("fingerprint").toString()},
         {"changed", !known.isEmpty()},
-    };
+    });
+    if (decision == 1) saveKnownKey(id, keyHash, fingerprint);
+    return decision != 0;
+}
+
+bool VncSession::trustCertificate()
+{
+    const int port = m_connection.value("port").toInt() > 0 ? m_connection.value("port").toInt() : 5900;
+    QString error;
+    const qintptr sock = m_net.connect(host().toUtf8(), port, m_stop, &error);
+    if (sock == -1) return false;
+    VncCertificate::Info cert;
+    const bool ok = VncCertificate::fetch(sock, m_stop, &cert, &error);
+    m_net.close(sock);
+    if (!ok) {
+        if (!error.isEmpty()) m_lastError = error;
+        return false;
+    }
+
+    const QString id = QStringLiteral("cert:") + hostPortId();
+    const QJsonObject known = loadKnownKeys().value(id).toObject();
+    int decision = 1;
+    if (known.value("sha256").toString() != cert.fingerprint || m_pinnedCert.isEmpty()) {
+        decision = askTrust({
+            {"kind", QStringLiteral("vnccert")},
+            {"host", host()},
+            {"port", port},
+            {"keyType", cert.keyType},
+            {"commonName", cert.commonName},
+            {"issuer", cert.issuer},
+            {"fingerprint", cert.fingerprint},
+            {"oldFingerprint", known.value("fingerprint").toString()},
+            {"changed", !known.isEmpty() && known.value("sha256").toString() != cert.fingerprint},
+        });
+    }
+    if (decision == 0) return false;
+
+    // Keep the certificate where libvncclient can read it.
+    const QString file = decision == 1 ? VncCertificate::fileFor(hostPortId())
+                                       : VncCertificate::fileFor(hostPortId()) + QStringLiteral(".once");
+    QDir().mkpath(QFileInfo(file).absolutePath());
+    QSaveFile f(file);
+    if (!f.open(QIODevice::WriteOnly) || f.write(cert.pem) != cert.pem.size() || !f.commit()) return false;
+    if (decision == 1) {
+        saveKnownKey(id, cert.fingerprint, cert.fingerprint, cert.name);
+    } else {
+        m_onceCertFile = file;
+    }
+    m_pinnedCert = file;
+    return true;
+}
+
+int VncSession::askTrust(const QVariantMap &info)
+{
     {
         QMutexLocker lock(&m_credMutex);
         m_keyAnswered = false;
@@ -800,15 +835,10 @@ bool VncSession::verifyServerKey(const QString &fingerprint, const QString &keyH
         emit certificateRequested();
     }, Qt::QueuedConnection);
 
-    int decision = 0;
-    {
-        QMutexLocker lock(&m_credMutex);
-        while (!m_keyAnswered && !m_credCancelled && !m_stop)
-            m_credCond.wait(&m_credMutex, 200);
-        decision = m_keyAnswered ? m_keyDecision : 0;
-    }
-    if (decision == 1) saveKnownKey(id, keyHash, fingerprint);
-    return decision != 0;
+    QMutexLocker lock(&m_credMutex);
+    while (!m_keyAnswered && !m_credCancelled && !m_stop)
+        m_credCond.wait(&m_credMutex, 200);
+    return m_keyAnswered ? m_keyDecision : 0;
 }
 
 void VncSession::answerCertificate(int decision)

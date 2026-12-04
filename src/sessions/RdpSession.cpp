@@ -1,4 +1,5 @@
 #include "RdpSession.h"
+#include "KeyMap.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -285,7 +286,10 @@ RdpSession::RdpSession(const QVariantMap &connection, const QString &password, Q
 {
     m_username = connection.value("username").toString();
     m_domain = connection.value("domain").toString();
-    m_scaleToFit = true; // the remote desktop follows the window, so this is 1:1
+    // The remote desktop follows the window, so it always fits; zoom changes
+    // the display scale Windows draws at instead (see desiredSize()).
+    loadZoom(0);
+    m_zoomScale = m_zoom > 0 ? m_zoom : 1;
 }
 
 RdpSession::~RdpSession()
@@ -457,7 +461,13 @@ QSize RdpSession::desiredSize(int *scale) const
     } else {
         if (size.isEmpty()) size = QSize(qRound(1600 * dpr), qRound(1000 * dpr));
         if (!retina) size = QSize(qRound(size.width() / dpr), qRound(size.height() / dpr));
-        *scale = retina ? qBound(100, qRound(dpr * 100), 500) : 100;
+        // Zoom: Windows draws everything that much larger, still sharp.
+        qreal zoom = 1;
+        {
+            QMutexLocker lock(&m_viewMutex);
+            zoom = m_zoomScale;
+        }
+        *scale = qBound(100, qRound((retina ? dpr : 1.0) * zoom * 100), 500);
     }
     // The protocol wants an even width, and 200…8192 pixels each way.
     int w = qBound(200, size.width(), 8192) & ~1;
@@ -925,19 +935,7 @@ void RdpSession::keyEventEx(quint32 keysym, quint32 nativeScanCode, quint32 nati
     if (m_viewOnly || m_status != Status::Connected) return;
     // RDP sends physical keys (scancodes); the remote keyboard layout decides
     // which character they make.
-    DWORD scancode = 0;
-#if defined(Q_OS_MACOS)
-    const DWORD vk = GetVirtualKeyCodeFromKeycode(nativeVirtualKey, WINPR_KEYCODE_TYPE_APPLE);
-    scancode = GetVirtualScanCodeFromVirtualKeyCode(vk, WINPR_KBD_TYPE_IBM_ENHANCED);
-    Q_UNUSED(nativeScanCode)
-#elif defined(Q_OS_WIN)
-    scancode = nativeScanCode; // already a scancode, with 0x100 for extended keys
-    Q_UNUSED(nativeVirtualKey)
-#else
-    const DWORD vk = GetVirtualKeyCodeFromKeycode(nativeScanCode, WINPR_KEYCODE_TYPE_XKB);
-    scancode = GetVirtualScanCodeFromVirtualKeyCode(vk, WINPR_KBD_TYPE_IBM_ENHANCED);
-    Q_UNUSED(nativeVirtualKey)
-#endif
+    const DWORD scancode = KeyMap::pcScancode(nativeScanCode, nativeVirtualKey);
     QMutexLocker lock(&m_inputMutex);
     if (scancode != 0) {
         InputEvent e{InputEvent::Key};
@@ -967,6 +965,23 @@ void RdpSession::sendCtrlAltDel()
         InputEvent e{InputEvent::Key};
         e.scancode = sc; e.down = false;
         m_input.enqueue(e);
+    }
+    if (m_wake) SetEvent(m_wake);
+}
+
+bool RdpSession::zoomScalesRemote() const
+{
+    // Not with a fixed resolution: then the picture is zoomed, as for VNC.
+    static const QRegularExpression fixed(QStringLiteral("^\\d+x\\d+$"));
+    return !fixed.match(m_connection.value("rdp").toMap().value("resolution").toString()).hasMatch();
+}
+
+void RdpSession::zoomChanged()
+{
+    {
+        QMutexLocker lock(&m_viewMutex);
+        m_zoomScale = m_zoom > 0 ? m_zoom : 1;
+        m_viewportChangedAt = QDateTime::currentMSecsSinceEpoch();
     }
     if (m_wake) SetEvent(m_wake);
 }
@@ -1018,8 +1033,9 @@ void RdpSession::maybeResize()
     if (QDateTime::currentMSecsSinceEpoch() - changedAt < 350) return;
     int scale = 100;
     const QSize want = desiredSize(&scale);
-    if (want == m_requested) return;
+    if (want == m_requested && scale == m_requestedScale) return;
     m_requested = want;
+    m_requestedScale = scale;
 
     DISPLAY_CONTROL_MONITOR_LAYOUT layout{};
     layout.Flags = DISPLAY_CONTROL_MONITOR_PRIMARY;

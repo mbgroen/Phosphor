@@ -1,5 +1,8 @@
+#include <QFileOpenEvent>
 #include <QGuiApplication>
 #include <QIcon>
+#include <QTimer>
+#include <QUrl>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
@@ -19,11 +22,58 @@
 #include "terminal/TerminalView.h"
 #include "sessions/SessionManager.h"
 
+namespace {
+
+// Console files (.vv) opened from Finder: macOS hands them over as events,
+// also at launch. Windows and Linux pass them on the command line.
+class FileOpener : public QObject
+{
+public:
+    explicit FileOpener(SessionManager *sessions) : m_sessions(sessions) {}
+    // Until the window exists there's nothing to show a session in.
+    void setReady()
+    {
+        m_ready = true;
+        for (const QString &path : std::as_const(m_pending)) m_sessions->openExternalFile(path);
+        m_pending.clear();
+    }
+    void open(const QString &path)
+    {
+        if (!path.endsWith(QLatin1String(".vv"), Qt::CaseInsensitive)) return;
+        if (m_ready) m_sessions->openExternalFile(path);
+        else m_pending << path;
+    }
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (event->type() == QEvent::FileOpen) {
+            open(static_cast<QFileOpenEvent *>(event)->file());
+            return true;
+        }
+        return QObject::eventFilter(watched, event);
+    }
+
+private:
+    SessionManager *m_sessions;
+    QStringList m_pending;
+    bool m_ready = false;
+};
+
+} // namespace
+
 int main(int argc, char *argv[])
 {
     // On macOS, keep Ctrl as Ctrl and Cmd as Meta so they reach the remote
     // machine as the keys the user actually pressed.
     QCoreApplication::setAttribute(Qt::AA_MacDontSwapCtrlAndMeta);
+
+    // SPICE brings its own GStreamer libraries; never let them load another
+    // installation's plugins (Homebrew's, the Linux distribution's), which may
+    // be built for a different version. Phosphor doesn't use any yet.
+    if (!qEnvironmentVariableIsSet("GST_PLUGIN_SYSTEM_PATH_1_0")) qputenv("GST_PLUGIN_SYSTEM_PATH_1_0", "");
+    if (!qEnvironmentVariableIsSet("GST_PLUGIN_PATH_1_0")) qputenv("GST_PLUGIN_PATH_1_0", "");
+    qputenv("GST_REGISTRY_FORK", "no");
 
     QGuiApplication app(argc, argv);
     app.setOrganizationName(QStringLiteral("Phosphor"));
@@ -49,6 +99,10 @@ int main(int argc, char *argv[])
     NetworkBrowser nearby;
     SshKeys sshKeys;
     filter.setSourceModel(&connections);
+    FileOpener opener(&sessions);
+    app.installEventFilter(&opener);
+    for (const QString &arg : QCoreApplication::arguments().mid(1)) // Linux desktops may pass file:// URLs
+        opener.open(arg.startsWith(QLatin1String("file:")) ? QUrl(arg).toLocalFile() : arg);
 
     qmlRegisterUncreatableType<Session>("Phosphor.Core", 1, 0, "Session", QStringLiteral("Created by SessionManager"));
     qmlRegisterType<RemoteView>("Phosphor.Core", 1, 0, "RemoteView");
@@ -79,6 +133,7 @@ int main(int argc, char *argv[])
     engine.addImportPath(QCoreApplication::applicationDirPath() + QStringLiteral("/qml"));
 #endif
     engine.loadFromModule("Phosphor", "Main");
+    QTimer::singleShot(0, &app, [&opener] { opener.setReady(); });
 
     return app.exec();
 }

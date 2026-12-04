@@ -3,6 +3,7 @@
 #include <QAbstractListModel>
 #include <QHash>
 #include <QTimer>
+#include <QUrl>
 #include <QVector>
 
 class ConnectionStore;
@@ -34,6 +35,12 @@ public:
     Q_INVOKABLE QString open(const QString &connectionId);
     // Opens a one-off session from the quick-connect bar (saved as a connection).
     Q_INVOKABLE QString openQuick(const QVariantMap &connection);
+    // Opens a virtual machine console file (.vv) as a one-off SPICE session.
+    // Returns the session id, or "" with the reason in lastError.
+    Q_INVOKABLE QString openConsoleFile(const QUrl &file);
+    Q_INVOKABLE QString lastError() const { return m_lastError; }
+    // A file opened from outside the app (Finder, Explorer, the command line).
+    void openExternalFile(const QString &path);
     Q_INVOKABLE void close(const QString &sessionId);
     // Ends every session cleanly (on quit), so history records them as completed.
     void closeAll();
@@ -44,6 +51,8 @@ public:
 signals:
     void countChanged();
     void openSessionsChanged();
+    // Opened from outside the app: show it (or the error, if sessionId is "").
+    void externalSessionOpened(const QString &sessionId, const QString &error);
 
 private:
     int indexOf(const QString &sessionId) const;
@@ -51,6 +60,8 @@ private:
     void snapshot(Session *s);
     void snapshotAll();
     void keepPreview(Session *s);
+    QString start(Session *s, const QString &server);
+    QString m_lastError;
 
     ConnectionStore *m_connections;
     Credentials *m_credentials;

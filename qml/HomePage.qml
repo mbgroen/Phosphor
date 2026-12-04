@@ -19,7 +19,7 @@ Rectangle {
                                   : qsTr("All connections")
     readonly property string query: command.text.trim()
     readonly property var parsed: query.length > 0 ? QuickConnect.parse(query) : ({})
-    readonly property bool looksLikeAddress: parsed.host !== undefined && /[.:@\/\\]|^(vnc|rdp|ssh)\s/i.test(query)
+    readonly property bool looksLikeAddress: parsed.host !== undefined && /[.:@\/\\]|^(vnc|rdp|ssh|spice)\s/i.test(query)
     readonly property bool cards: Prefs.view === "cards"
 
     function focusSearch() { command.forceActiveFocus(); command.selectAll() }
@@ -79,7 +79,7 @@ Rectangle {
                 spacing: 8
                 IconButton {
                     iconName: "import"
-                    tip: qsTr("Import a .rdp file")
+                    tip: qsTr("Import a .rdp file, or open a virtual machine console (.vv)")
                     onClicked: importDialog.open()
                 }
                 // Cards / list
@@ -210,7 +210,7 @@ Rectangle {
                         { k: "vnc", t: "VNC", n: Store.protoCounts.vnc },
                         { k: "rdp", t: "RDP", n: Store.protoCounts.rdp },
                         { k: "ssh", t: "SSH", n: Store.protoCounts.ssh },
-                    ]
+                    ].concat(Store.protoCounts.spice > 0 ? [{ k: "spice", t: "SPICE", n: Store.protoCounts.spice }] : [])
                     Chip {
                         required property var modelData
                         text: modelData.t
@@ -342,6 +342,7 @@ Rectangle {
                 Preset { proto: "vnc"; title: qsTr("Any VNC server"); detail: qsTr("VNC · screen sharing"); prefill: ({}) }
                 Preset { proto: "rdp"; title: qsTr("Windows or GNOME"); detail: qsTr("RDP · your own desktop"); prefill: ({ os: "windows" }) }
                 Preset { proto: "ssh"; title: qsTr("Server"); detail: qsTr("SSH · terminal"); prefill: ({ os: "linux" }) }
+                Preset { proto: "spice"; title: qsTr("Virtual machine"); detail: qsTr("SPICE · Proxmox, libvirt"); prefill: ({ os: "linux" }) }
             }
         }
 
@@ -506,9 +507,19 @@ Rectangle {
 
     FileDialog {
         id: importDialog
-        title: qsTr("Import Remote Desktop file")
-        nameFilters: [qsTr("Remote Desktop files (*.rdp)")]
-        onAccepted: Store.importRdpFile(selectedFile)
+        title: qsTr("Import or open a file")
+        nameFilters: [qsTr("Remote Desktop and console files (*.rdp *.vv)"), qsTr("Remote Desktop files (*.rdp)"),
+                      qsTr("Virtual machine consoles (*.vv)")]
+        onAccepted: {
+            if (String(selectedFile).toLowerCase().endsWith(".vv")) {
+                // A console file carries a one-time password: open it now.
+                const sid = Sessions.openConsoleFile(selectedFile)
+                if (sid) page.openSession(sid)
+                else { fileError.text = Sessions.lastError(); fileError.open() }
+            } else {
+                Store.importRdpFile(selectedFile)
+            }
+        }
     }
 
     FileDialog {
@@ -519,6 +530,11 @@ Rectangle {
         defaultSuffix: "rdp"
         nameFilters: [qsTr("Remote Desktop files (*.rdp)")]
         onAccepted: Store.exportRdpFile(connectionId, selectedFile)
+    }
+
+    MessageDialog {
+        id: fileError
+        buttons: MessageDialog.Ok
     }
 
     MessageDialog {

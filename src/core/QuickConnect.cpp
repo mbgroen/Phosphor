@@ -14,13 +14,15 @@ QVariantMap QuickConnect::parse(const QString &input) const
         const int space = text.indexOf(QLatin1Char(' '));
         if (space > 0) {
             const QString word = text.left(space).toLower();
-            if (word == QLatin1String("ssh") || word == QLatin1String("vnc") || word == QLatin1String("rdp")) {
+            if (word == QLatin1String("ssh") || word == QLatin1String("vnc") || word == QLatin1String("rdp")
+                || word == QLatin1String("spice")) {
                 proto = word;
                 text = text.mid(space + 1).trimmed();
             }
         }
     }
-    if (!proto.isEmpty() && proto != QLatin1String("ssh") && proto != QLatin1String("vnc") && proto != QLatin1String("rdp"))
+    if (!proto.isEmpty() && proto != QLatin1String("ssh") && proto != QLatin1String("vnc") && proto != QLatin1String("rdp")
+        && proto != QLatin1String("spice"))
         return {};
 
     while (text.endsWith(QLatin1Char('/'))) text.chop(1);

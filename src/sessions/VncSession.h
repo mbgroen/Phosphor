@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Session.h"
+#include "core/AbortableSocket.h"
 
 #include <QMutex>
 #include <QQueue>
@@ -60,6 +61,12 @@ private:
     void applySettings(_rfbClient *client);
     bool waitForCredentials(bool needUser);
     bool verifyServerKey(const QString &fingerprint, const QString &keyHash, int keyBits);
+    // Shows the trust card and waits: 0 = don't connect, 1 = always, 2 = once.
+    int askTrust(const QVariantMap &info);
+    QString hostPortId() const; // "host:port", how trusted keys are filed
+    // VeNCrypt: read the server's certificate and ask whether to trust it.
+    // True when the next attempt should use it.
+    bool trustCertificate();
     void drainInput(_rfbClient *client);
     QString classifyFailure(QString *outcome) const;
     // Our own cancellable connect (see run()); the socket is shut down by
@@ -71,8 +78,7 @@ private:
     std::thread m_thread;
     std::atomic_bool m_stop{false};
     _rfbClient *m_client = nullptr;
-    QMutex m_sockMutex;
-    qintptr m_socket = -1; // the server connection, while it's open
+    AbortableSocket m_net; // the server connection
 
     QMutex m_inputMutex;
     QQueue<InputEvent> m_input;
@@ -99,6 +105,8 @@ private:
     bool m_authFailed = false;
     QList<int> m_offeredTypes;  // the sign-in methods the server listed
     bool m_certRefused = false;  // VeNCrypt: the server certificate couldn't be verified
+    QString m_pinnedCert;        // ... so accept this one (a PEM file) instead
+    QString m_onceCertFile;      // "only this time": removed when the session ends
     int m_selectedType = -1;     // the type libvncclient picked (from its log)
     bool m_noCommonType = false; // ... and none of them was one we allow
 };

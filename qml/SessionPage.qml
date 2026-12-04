@@ -11,6 +11,53 @@ Rectangle {
     signal toggleFullScreen()
     signal toggleSidebar()
     property bool sidebarShown: true
+    readonly property bool canZoom: !isTerminal && session !== null
+    readonly property var zoomLevels: [0.5, 0.75, 1, 1.25, 1.5, 2, 3]
+
+    // Zoom so the point under `anchor` (in the view, default its middle)
+    // stays where it is. 0 = fit the window.
+    function setZoom(z, anchor) {
+        if (!session) return
+        if (session.zoomScalesRemote) { session.zoom = z; return } // RDP: Windows draws it larger
+        const before = view.shownScale
+        const a = anchor !== undefined ? anchor : Qt.point(flick.contentX + flick.width / 2, flick.contentY + flick.height / 2)
+        const fx = a.x - flick.contentX, fy = a.y - flick.contentY
+        session.zoom = z
+        if (z <= 0) return
+        const k = view.shownScale / before
+        flick.contentX = Math.max(0, Math.min(flick.contentWidth - flick.width, a.x * k - fx))
+        flick.contentY = Math.max(0, Math.min(flick.contentHeight - flick.height, a.y * k - fy))
+    }
+    // What's shown now, as a zoom (RDP: Fit is 100%).
+    function currentZoom() {
+        if (!session) return 1
+        if (session.zoomScalesRemote) return session.zoom > 0 ? session.zoom : 1
+        return view.shownScale
+    }
+    // One step bigger (+1) or smaller (-1), from whatever is shown now.
+    function stepZoom(dir) {
+        if (!canZoom) return
+        const now = currentZoom()
+        let next = dir > 0 ? zoomLevels[zoomLevels.length - 1] : zoomLevels[0]
+        if (dir > 0) { for (const z of zoomLevels) if (z > now + 0.001) { next = z; break } }
+        else { for (let i = zoomLevels.length - 1; i >= 0; --i) if (zoomLevels[i] < now - 0.001) { next = zoomLevels[i]; break } }
+        setZoom(next)
+    }
+    Shortcut {
+        enabled: page.canZoom && page.visible
+        sequences: Qt.platform.os === "osx" ? ["Meta+Alt+=", "Meta+Alt++"] : ["Ctrl+Alt+=", "Ctrl+Alt++"]
+        onActivated: page.stepZoom(1)
+    }
+    Shortcut {
+        enabled: page.canZoom && page.visible
+        sequences: Qt.platform.os === "osx" ? ["Meta+Alt+-"] : ["Ctrl+Alt+-"]
+        onActivated: page.stepZoom(-1)
+    }
+    Shortcut {
+        enabled: page.canZoom && page.visible
+        sequences: Qt.platform.os === "osx" ? ["Meta+Alt+0"] : ["Ctrl+Alt+0"]
+        onActivated: page.setZoom(0)
+    }
     property bool fullScreen: false
     color: "#08090A"
 
@@ -88,13 +135,54 @@ Rectangle {
             anchors.rightMargin: 8
             anchors.verticalCenter: parent.verticalCenter
             spacing: 2
-            ToolIcon {
-                visible: !page.isTerminal
-                iconName: "fit"
-                tip: page.session && page.session.scaleToFit ? qsTr("Show at actual size") : qsTr("Scale to fit window")
-                checked: page.session && page.session.scaleToFit
+            // Zoom: a menu with Fit and fixed sizes.
+            Rectangle {
+                id: zoomButton
+                visible: page.canZoom
                 enabled: page.status === "connected"
-                onClicked: page.session.scaleToFit = !page.session.scaleToFit
+                opacity: enabled ? 1 : 0.4
+                width: zoomLabel.implicitWidth + 20; height: 30
+                anchors.verticalCenter: parent.verticalCenter
+                radius: 6
+                color: zoomMenu.opened ? Qt.alpha(PTheme.accent, 0.16) : (zoomMouse.containsMouse ? "#1C2427" : "transparent")
+                Text {
+                    id: zoomLabel
+                    anchors.centerIn: parent
+                    text: page.session && page.session.zoom > 0 ? Math.round(page.session.zoom * 100) + "%" : qsTr("Fit")
+                    font.pixelSize: PTheme.fontSmall + 1
+                    font.family: PTheme.monoFamily
+                    color: "#A7B4B0"
+                }
+                MouseArea {
+                    id: zoomMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onClicked: zoomMenu.popup(zoomButton, 0, zoomButton.height + 4)
+                }
+                ToolTip.visible: zoomMouse.containsMouse && !zoomMenu.opened
+                ToolTip.delay: 500
+                ToolTip.text: Qt.platform.os === "osx" ? qsTr("Zoom (⌥⌘+ / ⌥⌘− / ⌥⌘0, or pinch)")
+                                                       : qsTr("Zoom (Ctrl+Alt++ / Ctrl+Alt+− / Ctrl+Alt+0)")
+                Menu {
+                    id: zoomMenu
+                    MenuItem {
+                        text: qsTr("Fit to window")
+                        checkable: true
+                        checked: page.session && page.session.zoom <= 0
+                        onTriggered: page.setZoom(0)
+                    }
+                    MenuSeparator {}
+                    Repeater {
+                        model: page.zoomLevels
+                        MenuItem {
+                            required property real modelData
+                            text: Math.round(modelData * 100) + "%"
+                            checkable: true
+                            checked: page.session && Math.abs(page.session.zoom - modelData) < 0.001
+                            onTriggered: page.setZoom(modelData)
+                        }
+                    }
+                }
             }
             ToolIcon {
                 iconName: "eye"
@@ -173,8 +261,9 @@ Rectangle {
         interactive: false // the remote screen gets the mouse; use scrollbars or the wheel outside
         visible: page.status === "connected" && !page.isTerminal
         readonly property bool fit: page.session ? page.session.scaleToFit : true
-        contentWidth: fit ? width : Math.max(width, view.width)
-        contentHeight: fit ? height : Math.max(height, view.height)
+        contentWidth: view.width
+        contentHeight: view.height
+        HoverHandler { id: flickHover }
         ScrollBar.vertical: ScrollBar { policy: flick.fit ? ScrollBar.AlwaysOff : ScrollBar.AsNeeded }
         ScrollBar.horizontal: ScrollBar { policy: flick.fit ? ScrollBar.AlwaysOff : ScrollBar.AsNeeded }
 
@@ -182,8 +271,37 @@ Rectangle {
             id: view
             session: page.session
             focus: true
-            width: flick.fit ? flick.width : contentWidth / Screen.devicePixelRatio
-            height: flick.fit ? flick.height : contentHeight / Screen.devicePixelRatio
+            width: flick.fit ? flick.width : Math.max(flick.width, zoomedWidth)
+            height: flick.fit ? flick.height : Math.max(flick.height, zoomedHeight)
+            // Zoomed in: holding the pointer near an edge of the window
+            // slides the view that way, like macOS Screen Sharing.
+            property point edgePos: Qt.point(-1, -1) // in the window, not the picture
+            onPointerMoved: (pos) => edgePos = Qt.point(pos.x - flick.contentX, pos.y - flick.contentY)
+            onPinched: (factor, pos) => {
+                if (!page.canZoom) return
+                page.setZoom(Math.max(0.25, Math.min(4, page.currentZoom() * factor)), pos)
+            }
+        }
+    }
+
+    Timer {
+        id: edgeScroll
+        interval: 16
+        repeat: true
+        running: flick.visible && !flick.fit && flickHover.hovered
+                 && (flick.contentWidth > flick.width || flick.contentHeight > flick.height)
+        onTriggered: {
+            const margin = 28, speed = 14
+            // Where the pointer is in the visible part of the window
+            const x = view.edgePos.x, y = view.edgePos.y
+            if (x < 0 || y < 0 || x > flick.width || y > flick.height) return
+            let dx = 0, dy = 0
+            if (x < margin) dx = -speed * (1 - x / margin)
+            else if (x > flick.width - margin) dx = speed * (1 - (flick.width - x) / margin)
+            if (y < margin) dy = -speed * (1 - y / margin)
+            else if (y > flick.height - margin) dy = speed * (1 - (flick.height - y) / margin)
+            if (dx !== 0) flick.contentX = Math.max(0, Math.min(flick.contentWidth - flick.width, flick.contentX + dx))
+            if (dy !== 0) flick.contentY = Math.max(0, Math.min(flick.contentHeight - flick.height, flick.contentY + dy))
         }
     }
 
@@ -205,14 +323,14 @@ Rectangle {
             anchors.top: parent.top
             anchors.margins: 10
             width: scrollText.implicitWidth + 20; height: 26; radius: 13
-            color: Qt.rgba(0.17, 0.83, 0.64, 0.16)
-            border.color: Qt.rgba(0.17, 0.83, 0.64, 0.5)
+            color: Qt.alpha(PTheme.glow, 0.16)
+            border.color: Qt.alpha(PTheme.glow, 0.5)
             Text {
                 id: scrollText
                 anchors.centerIn: parent
                 text: qsTr("%1 lines up · click to return").arg(term.scroll)
                 font.pixelSize: PTheme.fontSmall + 1
-                color: "#2BD3A2"
+                color: PTheme.glow
             }
             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { term.scroll = 0; term.forceActiveFocus() } }
         }
@@ -388,6 +506,10 @@ Rectangle {
                         ? (page.session.message.indexOf("not accepted") >= 0
                            ? page.session.message
                            : qsTr("Use your account on that computer. For a domain, type DOMAIN\\user."))
+                      : page.session.proto === "spice"
+                        ? (page.session.message.indexOf("not accepted") >= 0
+                           ? page.session.message
+                           : qsTr("The virtual machine's console asks for its SPICE password."))
                       : page.session.needsUsername ? qsTr("The server asks for a user name and password.")
                       : qsTr("The server asks for its VNC password.")
                 color: page.session && page.session.message.indexOf("not accepted") >= 0 ? PTheme.danger : PTheme.textSecondary
@@ -567,7 +689,7 @@ Rectangle {
             anchors.centerIn: parent
             name: tool.iconName
             size: 19
-            color: tool.checked ? "#2BD3A2" : "#A7B4B0"
+            color: tool.checked ? PTheme.glow : "#A7B4B0"
         }
         MouseArea {
             id: toolMouse

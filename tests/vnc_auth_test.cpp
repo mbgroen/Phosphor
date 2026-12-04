@@ -39,7 +39,8 @@ int main(int argc, char **argv)
     const QVariantMap connection{
         {"id", "test"}, {"name", "test"}, {"proto", "vnc"}, {"host", QString::fromUtf8(argv[1])},
         {"port", QString::fromUtf8(argv[2]).toInt()}, {"username", user},
-        {"vnc", QVariantMap{{"quality", "auto"}}},
+        // VNC_AUTH: a sign-in method, as chosen under Advanced (default automatic)
+        {"vnc", QVariantMap{{"quality", "auto"}, {"auth", qEnvironmentVariable("VNC_AUTH", "automatic")}}},
     };
 
     VncSession session(connection, password);

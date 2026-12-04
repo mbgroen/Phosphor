@@ -24,7 +24,13 @@ class Session : public QObject
     Q_PROPERTY(int frameWidth READ frameWidth NOTIFY frameSizeChanged)
     Q_PROPERTY(int frameHeight READ frameHeight NOTIFY frameSizeChanged)
     Q_PROPERTY(bool viewOnly READ viewOnly WRITE setViewOnly NOTIFY optionsChanged)
-    Q_PROPERTY(bool scaleToFit READ scaleToFit WRITE setScaleToFit NOTIFY optionsChanged)
+    // How large the remote screen is shown: 0 = fit the window, otherwise
+    // remote pixels per point (1 = 100%). Remembered per connection.
+    Q_PROPERTY(qreal zoom READ zoom WRITE setZoom NOTIFY optionsChanged)
+    Q_PROPERTY(bool scaleToFit READ scaleToFit NOTIFY optionsChanged)
+    // True when zoom makes the remote computer draw everything larger (RDP
+    // that follows the window) rather than enlarging the picture.
+    Q_PROPERTY(bool zoomScalesRemote READ zoomScalesRemote CONSTANT)
     Q_PROPERTY(bool needsUsername READ needsUsername NOTIFY credentialsRequested)
     Q_PROPERTY(QString prompt READ prompt NOTIFY statusChanged)
     Q_PROPERTY(QVariantMap connection READ connection CONSTANT)
@@ -63,8 +69,10 @@ public:
 
     bool viewOnly() const { return m_viewOnly; }
     void setViewOnly(bool v);
-    bool scaleToFit() const { return m_scaleToFit; }
-    void setScaleToFit(bool v);
+    qreal zoom() const { return m_zoom; }
+    void setZoom(qreal z);
+    bool scaleToFit() const { return m_zoom <= 0 || zoomScalesRemote(); }
+    virtual bool zoomScalesRemote() const { return false; }
     virtual bool needsUsername() const { return false; }
     // While Authenticating: "credentials" (sign-in card) or "certificate"
     // (the server's identity needs the user's OK).
@@ -146,7 +154,11 @@ protected:
     QImage m_frame;               // guarded by m_frameMutex
     QMutex m_frameMutex;
     bool m_viewOnly = false;
-    bool m_scaleToFit = true;
+    qreal m_zoom = 0; // see the zoom property
+    // The zoom saved for this connection, else `fallback`.
+    void loadZoom(qreal fallback);
+    // Called after the zoom changed (UI thread).
+    virtual void zoomChanged() {}
     QString m_prompt = QStringLiteral("credentials");
     QVariantMap m_certificate;
     QString m_askKind = QStringLiteral("password");

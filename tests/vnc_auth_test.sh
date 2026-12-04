@@ -7,7 +7,7 @@
 #   docker build -t phosphor-wayvnc-test tests/wayvnc
 #   docker run -d --rm --name phosphor-vnc -p 127.0.0.1:5901-5905:5901-5905 phosphor-vnc-test
 #   docker run -d --rm --name phosphor-wayvnc -p 127.0.0.1:5910:5900 phosphor-wayvnc-test
-#   cmake --build build --target phosphor-vnc-auth-test phosphor-eax-test
+#   cmake --build build --target phosphor-vnc-auth-test phosphor-eax-test phosphor-ssh-cancel-test
 #   tests/vnc_auth_test.sh
 set -u
 cd "$(dirname "$0")/.."
@@ -37,6 +37,14 @@ check "RA2ne_256, user and password"    ok "$BIN" 127.0.0.1 5904 tester phosphor
 check "RA2_256, wrong password refused" "failed The server did not accept the user name or password." \
     env VNC_EXPECT_FAIL=1 "$BIN" 127.0.0.1 5902 tester wrong
 
+# After too many wrong passwords the server turns everyone away for a while
+# (TigerVNC: 5 failures). That must not read as "couldn't reach". Runs on
+# the VncAuth server, which nothing after this uses.
+for _ in 1 2 3 4 5 6; do env VNC_EXPECT_FAIL=1 "$BIN" 127.0.0.1 5905 tester wrong > /dev/null 2>&1; done
+check "locked out after failed sign-ins" \
+    "failed 127.0.0.1 is refusing sign-ins for now, after too many failed attempts. Wait a few minutes and try again, or restart its VNC server." \
+    env VNC_EXPECT_FAIL=1 "$BIN" 127.0.0.1 5905 tester phosphor
+
 # The clipboard must reach the server intact through the encrypted relay.
 # (The test session lasts about 3 seconds and changes its text as it goes.)
 "$BIN" 127.0.0.1 5901 tester phosphor > /dev/null 2>&1 &
@@ -63,6 +71,12 @@ check "iDRAC-like server reaches the password" ok \
 # Cancel while the server says nothing must close the session at once.
 check "Cancel while waiting is instant" "cancelled in 0 ms" \
     env VNC_CANCEL_AFTER_MS=1500 "$BIN" 127.0.0.1 5992 x y
+# The same for SSH, and for an address that never answers.
+SSHCANCEL=${SSHCANCEL:-build/phosphor-ssh-cancel-test}
+if [ -x "$SSHCANCEL" ]; then
+    check "SSH Cancel, silent server"        "cancelled in 0 ms" "$SSHCANCEL" 127.0.0.1 5992 1500
+    check "SSH Cancel, no answer"            "cancelled in 0 ms" "$SSHCANCEL" 10.255.255.1 22 1500
+fi
 kill $idrac_pid $silent_pid 2>/dev/null; wait $idrac_pid $silent_pid 2>/dev/null
 
 echo "== wayvnc"
@@ -71,6 +85,22 @@ echo "== wayvnc"
 check "RSA-AES after VeNCrypt, user and password" ok "$BIN" 127.0.0.1 5910 tester phosphor-test
 check "wrong password refused"          "failed The server did not accept the user name or password." \
     env VNC_EXPECT_FAIL=1 "$BIN" 127.0.0.1 5910 tester wrong
+
+# VeNCrypt itself, with wayvnc's self-signed certificate: asked about once,
+# then trusted; a different certificate is reported as changed.
+rm -rf "$KEYS"
+check "VeNCrypt, trust the certificate"  ok env VNC_AUTH=vencrypt VNC_TRUST=always "$BIN" 127.0.0.1 5910 tester phosphor-test
+first=$(env VNC_AUTH=vencrypt "$BIN" 127.0.0.1 5910 tester phosphor-test 2>/dev/null | head -1)
+if [ "$first" != "${first#key }" ]; then echo "FAIL asked again for a trusted certificate"; failures=$((failures + 1)); else echo "PASS trusted certificate remembered"; fi
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 1 -subj /CN=other \
+    -keyout /dev/null -out "$KEYS/vnc-certificates/127.0.0.1_5910.pem" 2>/dev/null
+python3 -c "import json,sys; p=sys.argv[1]; d=json.load(open(p)); d['cert:127.0.0.1:5910'].update(sha256='AA', fingerprint='AA'); json.dump(d, open(p, 'w'))" \
+    "$KEYS/vnc-known-keys.json"
+changed=$(env VNC_AUTH=vencrypt "$BIN" 127.0.0.1 5910 tester phosphor-test 2>/dev/null | head -1)
+case "$changed" in *changed=1*) echo "PASS changed certificate reported";; *) echo "FAIL changed certificate: '$changed'"; failures=$((failures + 1));; esac
+check "VeNCrypt, wrong password refused" "failed The server did not accept the user name or password." \
+    env VNC_AUTH=vencrypt VNC_EXPECT_FAIL=1 "$BIN" 127.0.0.1 5910 tester wrong
+rm -rf "$KEYS"
 
 echo
 [ $failures = 0 ] && echo "All VNC sign-in tests passed." || echo "$failures test(s) failed."

@@ -19,7 +19,7 @@ Rectangle {
     readonly property color textDim: "#8A9793"
     readonly property color textFaint: "#5F6B68"
     readonly property color hover: "#162022"
-    readonly property color selectedColor: Qt.rgba(0.17, 0.83, 0.64, 0.16)
+    readonly property color selectedColor: Qt.alpha(PTheme.glow, 0.16)
     readonly property int toggleModifier: Qt.platform.os === "osx" ? Qt.MetaModifier : Qt.ControlModifier
 
     // Selection, by name; selectionRev bumps so bindings re-evaluate.
@@ -248,7 +248,7 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 name: row.isDir ? "folder" : "file"
                 size: 16
-                color: row.isDir ? "#2BD3A2"
+                color: row.isDir ? PTheme.glow
                      : row.kind === "image" ? "#C98BE8"
                      : row.kind === "archive" ? "#E5C15A"
                      : row.kind === "exec" ? "#F0605A"
@@ -388,12 +388,12 @@ Rectangle {
             Column {
                 anchors.centerIn: parent
                 spacing: 6
-                PIcon { anchors.horizontalCenter: parent.horizontalCenter; name: "upload"; size: 26; color: "#2BD3A2" }
+                PIcon { anchors.horizontalCenter: parent.horizontalCenter; name: "upload"; size: 26; color: PTheme.glow }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: qsTr("Upload to %1").arg(panel.files ? panel.files.path : "")
                     font.pixelSize: PTheme.fontBody
-                    color: "#2BD3A2"
+                    color: PTheme.glow
                 }
             }
         }
@@ -452,7 +452,7 @@ Rectangle {
                     x: 14; y: 9
                     name: tr.upload ? "upload" : "download"
                     size: 15
-                    color: tr.state === "failed" ? PTheme.danger : tr.state === "done" ? "#2BD3A2" : panel.textDim
+                    color: tr.state === "failed" ? PTheme.danger : tr.state === "done" ? PTheme.glow : panel.textDim
                 }
                 Text {
                     x: 38; y: 8
@@ -702,7 +702,7 @@ Rectangle {
         radius: 6
         opacity: enabled ? 1 : 0.35
         color: checked ? Qt.alpha(PTheme.accent, 0.16) : (piMouse.containsMouse ? "#1C2427" : "transparent")
-        PIcon { anchors.centerIn: parent; name: pi.iconName; size: pi.iconSize; color: pi.checked ? "#2BD3A2" : "#A7B4B0" }
+        PIcon { anchors.centerIn: parent; name: pi.iconName; size: pi.iconSize; color: pi.checked ? PTheme.glow : "#A7B4B0" }
         MouseArea { id: piMouse; anchors.fill: parent; hoverEnabled: true; onClicked: pi.clicked() }
         ToolTip.visible: piMouse.containsMouse && pi.tip !== ""
         ToolTip.delay: 500

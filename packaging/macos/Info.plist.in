@@ -21,6 +21,15 @@
     <string>Phosphor can pass your microphone to a remote computer when you turn this on for an RDP connection.</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>Phosphor connects to computers on your local network (desktops, servers, NAS) that you add yourself.</string>
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key><string>Virtual machine console</string>
+            <key>CFBundleTypeExtensions</key><array><string>vv</string></array>
+            <key>CFBundleTypeRole</key><string>Viewer</string>
+            <key>LSHandlerRank</key><string>Alternate</string>
+        </dict>
+    </array>
     <key>NSBonjourServices</key>
     <array><string>_rfb._tcp</string><string>_ssh._tcp</string><string>_rdp._tcp</string></array>
 </dict>

@@ -72,13 +72,13 @@ Item {
                     Rectangle {
                         anchors.centerIn: parent
                         width: 52; height: 52; radius: 26
-                        color: Qt.alpha(PTheme.protoColor(card.proto), 0.10)
+                        color: Qt.alpha(PTheme.protoColor(card.proto, true), 0.10)
                     }
                     PIcon {
                         anchors.centerIn: parent
                         name: PTheme.protoIcon(card.proto)
                         size: 26
-                        color: PTheme.protoColor(card.proto)
+                        color: PTheme.protoColor(card.proto, true)
                     }
                 }
                 Text {
@@ -86,7 +86,7 @@ Item {
                     text: card.serverLabel
                     font.pixelSize: PTheme.fontSmall
                     font.family: PTheme.monoFamily
-                    color: Qt.alpha(PTheme.protoColor(card.proto), 0.65)
+                    color: Qt.alpha(PTheme.protoColor(card.proto, true), 0.65)
                 }
             }
 
@@ -103,7 +103,7 @@ Item {
                     font.pixelSize: 10
                     font.weight: Font.Bold
                     font.letterSpacing: 0.6
-                    color: PTheme.protoColor(card.proto)
+                    color: PTheme.protoColor(card.proto, true)
                 }
             }
 

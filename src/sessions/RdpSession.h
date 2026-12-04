@@ -31,6 +31,7 @@ public:
     void stop() override;
     void reconnect() override;
     bool needsUsername() const override { return true; }
+    bool zoomScalesRemote() const override;
 
     void provideCredentials(const QString &username, const QString &password, bool remember) override;
     void cancelCredentials() override;
@@ -112,6 +113,9 @@ private:
     QSize m_viewport;      // device pixels
     qreal m_dpr = 1.0;
     QSize m_requested;     // last size asked of the server
+    int m_requestedScale = 0; // ... and display scale
+    qreal m_zoomScale = 1;    // the session's zoom, for the RDP thread (guarded by m_viewMutex)
+    void zoomChanged() override;
     qint64 m_viewportChangedAt = 0;
     s_disp_client_context *m_disp = nullptr;
     bool m_dispReady = false;

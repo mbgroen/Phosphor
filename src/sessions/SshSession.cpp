@@ -7,6 +7,8 @@
 #include "terminal/Terminal.h"
 
 #include <QDateTime>
+#include <QElapsedTimer>
+#include <QThread>
 #include <QDir>
 #include <QFile>
 #include <QFont>
@@ -119,7 +121,6 @@ SshSession::SshSession(const QVariantMap &connection, const QString &password, Q
     , m_username(connection.value("username").toString())
     , m_password(password)
 {
-    m_scaleToFit = true;
     m_transfers = new TransferList(this);
     m_files = new FileBrowser(this, m_transfers, this);
     connect(this, &Session::statusChanged, this, [this] {
@@ -137,6 +138,27 @@ SshSession::SshSession(const QVariantMap &connection, const QString &password, Q
     }
 #endif
 }
+
+namespace {
+// Waits until the server sends something, at most `ms` milliseconds (or just
+// sleeps while libssh hasn't opened the socket yet). Only reading: a
+// connected socket can always be written, which would make this spin.
+void waitForSocket(ssh_session s, int ms)
+{
+    const socket_t fd = ssh_get_fd(s);
+    if (fd == SSH_INVALID_SOCKET) {
+        QThread::msleep(ms);
+        return;
+    }
+#ifdef Q_OS_WIN
+    WSAPOLLFD p{fd, POLLRDNORM, 0};
+    WSAPoll(&p, 1, ms);
+#else
+    pollfd p{fd, POLLIN, 0};
+    poll(&p, 1, ms);
+#endif
+}
+} // namespace
 
 SshSession::~SshSession()
 {
@@ -310,7 +332,26 @@ SshSession::Result SshSession::connectOnce(QString *error, QString *outcome)
     ssh_callbacks_init(&callbacks);
     ssh_set_callbacks(s, &callbacks);
 
-    if (ssh_connect(s) != SSH_OK) {
+    // Connect without blocking, so Cancel (or closing the session) is
+    // noticed within a few milliseconds: in blocking mode libssh waits out
+    // its whole timeout when a server doesn't answer, and closing the
+    // session would wait for that. Works through ProxyJump and ProxyCommand
+    // too, which is why libssh opens the connection, not us.
+    ssh_set_blocking(s, 0);
+    QElapsedTimer waited;
+    waited.start();
+    int rc;
+    while ((rc = ssh_connect(s)) == SSH_AGAIN) {
+        if (m_stop) return Result::Failed;
+        if (waited.elapsed() > timeout * 1000) {
+            *error = tr("Couldn't reach %1: no answer within %2 seconds.").arg(host()).arg(timeout);
+            *outcome = QStringLiteral("unreachable");
+            return Result::Failed;
+        }
+        waitForSocket(s, 50);
+    }
+    ssh_set_blocking(s, 1);
+    if (rc != SSH_OK) {
         if (m_stop) return Result::Failed;
         const QString detail = sshError(s);
         *error = tr("Couldn't reach %1: %2").arg(host(), detail);

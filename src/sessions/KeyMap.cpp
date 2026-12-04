@@ -67,3 +67,21 @@ quint32 keysymFor(const QKeyEvent *event)
 }
 
 } // namespace KeyMap
+
+#include <winpr/input.h>
+
+quint32 KeyMap::pcScancode(quint32 nativeScanCode, quint32 nativeVirtualKey)
+{
+#if defined(Q_OS_MACOS)
+    Q_UNUSED(nativeScanCode)
+    const DWORD vk = GetVirtualKeyCodeFromKeycode(nativeVirtualKey, WINPR_KEYCODE_TYPE_APPLE);
+    return GetVirtualScanCodeFromVirtualKeyCode(vk, WINPR_KBD_TYPE_IBM_ENHANCED);
+#elif defined(Q_OS_WIN)
+    Q_UNUSED(nativeVirtualKey)
+    return nativeScanCode; // already a scancode, with 0x100 for extended keys
+#else
+    Q_UNUSED(nativeVirtualKey)
+    const DWORD vk = GetVirtualKeyCodeFromKeycode(nativeScanCode, WINPR_KEYCODE_TYPE_XKB);
+    return GetVirtualScanCodeFromVirtualKeyCode(vk, WINPR_KBD_TYPE_IBM_ENHANCED);
+#endif
+}

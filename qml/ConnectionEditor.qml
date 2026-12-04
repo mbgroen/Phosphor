@@ -105,7 +105,7 @@ Popup {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 0
                 Repeater {
-                    model: [{ k: "vnc", t: "VNC" }, { k: "rdp", t: "RDP" }, { k: "ssh", t: "SSH" }]
+                    model: [{ k: "vnc", t: "VNC" }, { k: "rdp", t: "RDP" }, { k: "ssh", t: "SSH" }, { k: "spice", t: "SPICE" }]
                     Rectangle {
                         required property var modelData
                         required property int index
@@ -193,7 +193,9 @@ Popup {
                     FormRow {
                         width: parent.width - 44
                         label: qsTr("Address")
-                        hint: editor.conn.proto === "vnc" ? qsTr("Host name or IP. For VNC display :1 use port 5901.") : ""
+                        hint: editor.conn.proto === "vnc" ? qsTr("Host name or IP. For VNC display :1 use port 5901.")
+                              : editor.conn.proto === "spice" ? qsTr("The computer running the virtual machine, and the SPICE port of its display. For Proxmox, open the console's .vv file instead (Import).")
+                              : ""
                         Row {
                             spacing: 8
                             width: parent.width
@@ -217,6 +219,7 @@ Popup {
                     }
                     FormRow {
                         width: parent.width - 44
+                        visible: editor.conn.proto !== "spice"
                         label: qsTr("User name")
                         hint: editor.conn.proto === "vnc" ? qsTr("Only needed for servers that sign in with a user account (macOS, VeNCrypt, RealVNC system auth).") : ""
                         PTextField {
@@ -385,6 +388,26 @@ Popup {
                         }
                     }
 
+                    // SPICE
+                    Column {
+                        visible: editor.conn.proto === "spice"
+                        width: parent.width - 44
+                        spacing: 12
+                        FormRow {
+                            label: qsTr("Screen size")
+                            hint: qsTr("Needs the SPICE guest agent in the virtual machine (spice-vdagent on Linux, the SPICE guest tools on Windows). Without it the picture is scaled instead.")
+                            OptCheck { group: "spice"; key: "resize"; text: qsTr("Make the virtual machine's screen match the window") }
+                        }
+                        FormRow {
+                            label: qsTr("Interaction")
+                            Column {
+                                spacing: 4
+                                OptCheck { group: "spice"; key: "viewOnly"; text: qsTr("View only (don't send mouse and keyboard)") }
+                                OptCheck { group: "spice"; key: "clipboard"; text: qsTr("Share clipboard (needs the guest agent)") }
+                            }
+                        }
+                    }
+
                     // SSH
                     Column {
                         visible: editor.conn.proto === "ssh"
@@ -510,6 +533,35 @@ Popup {
                                 text: editor.opt("rdp", "gatewayUser") || ""
                                 placeholderText: qsTr("Same as connection")
                                 onTextEdited: editor.setOpt("rdp", "gatewayUser", text)
+                            }
+                        }
+                    }
+
+                    Column {
+                        visible: editor.conn.proto === "spice"
+                        width: parent.width - 44
+                        spacing: 12
+                        FormRow {
+                            label: qsTr("TLS port")
+                            hint: qsTr("For a display that encrypts with TLS (QEMU's tls-port). Its certificate must come from an authority this computer trusts.")
+                            PTextField {
+                                width: 90
+                                mono: true
+                                text: editor.opt("spice", "tlsPort") > 0 ? String(editor.opt("spice", "tlsPort")) : ""
+                                placeholderText: qsTr("None")
+                                validator: IntValidator { bottom: 1; top: 65535 }
+                                onTextEdited: editor.setOpt("spice", "tlsPort", parseInt(text) || 0)
+                            }
+                        }
+                        FormRow {
+                            label: qsTr("Proxy")
+                            hint: qsTr("An HTTP proxy to reach the display through, such as http://proxmox.lan:3128.")
+                            PTextField {
+                                width: parent.width
+                                mono: true
+                                text: editor.opt("spice", "proxy") || ""
+                                placeholderText: qsTr("None")
+                                onTextEdited: editor.setOpt("spice", "proxy", text.trim())
                             }
                         }
                     }

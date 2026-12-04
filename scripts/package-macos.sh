@@ -12,6 +12,13 @@ DIST="$ROOT/dist"
 QT_PREFIX="$(brew --prefix qt)"
 KEYCHAIN_PREFIX="$(brew --prefix qtkeychain)"
 
+# spice-client-glib for SPICE, built without GTK (scripts/build-spice.sh).
+SPICE_PREFIX="${PHOSPHOR_SPICE_PREFIX:-$ROOT/build-deps/spice}"
+export PKG_CONFIG_PATH="$SPICE_PREFIX/lib/pkgconfig:$(brew --prefix openssl@4)/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+if ! pkg-config --exists spice-client-glib-2.0; then
+    "$ROOT/scripts/build-spice.sh" "$SPICE_PREFIX"
+fi
+
 cmake -S "$ROOT" -B "$BUILD" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_PREFIX_PATH="$QT_PREFIX;$KEYCHAIN_PREFIX"
@@ -63,7 +70,7 @@ done < <(find "$APP/Contents/Frameworks" -type f \( -name "*.dylib" -o -path "*.
 
 # Safety net: any Mach-O file still pointing at Homebrew is a missing dependency.
 leftovers=$(find "$APP" -type f -print0 | xargs -0 file | grep "Mach-O" | cut -d: -f1 \
-    | tr '\n' '\0' | xargs -0 otool -L 2>/dev/null | grep -E "/opt/homebrew|/usr/local/(opt|Cellar)" || true)
+    | tr '\n' '\0' | xargs -0 otool -L 2>/dev/null | grep -E "/opt/homebrew|/usr/local/(opt|Cellar)|$SPICE_PREFIX" || true)
 if [[ -n "$leftovers" ]]; then
     echo "error: the bundle still references libraries outside the app:" >&2
     echo "$leftovers" >&2
