@@ -203,3 +203,10 @@ add_executable(phosphor-eax-test EXCLUDE_FROM_ALL
 )
 target_include_directories(phosphor-eax-test PRIVATE src)
 target_link_libraries(phosphor-eax-test PRIVATE Qt6::Core PkgConfig::VNCCLIENT PkgConfig::LIBCRYPTO)
+
+if(WIN32)
+    # The RSA-AES relay uses Winsock directly (sockets, select).
+    target_link_libraries(Phosphor PRIVATE ws2_32)
+    target_link_libraries(phosphor-vnc-auth-test PRIVATE ws2_32)
+    target_link_libraries(phosphor-eax-test PRIVATE ws2_32)
+endif()
