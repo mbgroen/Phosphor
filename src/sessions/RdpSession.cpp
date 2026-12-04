@@ -284,8 +284,15 @@ RdpSession::RdpSession(const QVariantMap &connection, const QString &password, Q
     : Session(connection, parent)
     , m_password(password)
 {
-    m_username = connection.value("username").toString();
-    m_domain = connection.value("domain").toString();
+    m_username = connection.value("username").toString().trimmed();
+    m_domain = connection.value("domain").toString().trimmed();
+    // DOMAIN\user (or COMPUTER\user, .\user) typed in the user name field:
+    // FreeRDP sends the user name as it is, so split it as the prompt does.
+    const int slash = m_username.indexOf(QLatin1Char('\\'));
+    if (slash > 0 && m_domain.isEmpty()) {
+        m_domain = m_username.left(slash);
+        m_username = m_username.mid(slash + 1);
+    }
     // The remote desktop follows the window, so it always fits; zoom changes
     // the display scale Windows draws at instead (see desiredSize()).
     loadZoom(0);
@@ -519,7 +526,11 @@ void RdpSession::configure(rdpContext *context)
     freerdp_settings_set_bool(s, FreeRDP_NlaSecurity, (any || sec == QLatin1String("nla")) ? TRUE : FALSE);
     freerdp_settings_set_bool(s, FreeRDP_TlsSecurity, (any || sec == QLatin1String("tls")) ? TRUE : FALSE);
     freerdp_settings_set_bool(s, FreeRDP_RdpSecurity, (any || sec == QLatin1String("rdp")) ? TRUE : FALSE);
-    freerdp_settings_set_bool(s, FreeRDP_RdstlsSecurity, (any || sec == QLatin1String("nla")) ? TRUE : FALSE);
+    // Never offered up front: Windows picks RDSTLS when it's offered, and then
+    // refuses a typed password (RDSTLS expects a one-time redirection cookie).
+    // FreeRDP turns it on by itself for a redirect that carries one, which is
+    // GNOME remote login's hand-over.
+    freerdp_settings_set_bool(s, FreeRDP_RdstlsSecurity, FALSE);
     freerdp_settings_set_bool(s, FreeRDP_ExtSecurity, FALSE);
     freerdp_settings_set_bool(s, FreeRDP_IgnoreCertificate, FALSE);
     freerdp_settings_set_bool(s, FreeRDP_AutoAcceptCertificate, FALSE);
