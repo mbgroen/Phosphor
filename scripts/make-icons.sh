@@ -4,6 +4,7 @@
 #   packaging/png/phosphor-<n>.png  (Linux desktop entry, docs)
 #   packaging/windows/Phosphor.ico  (Windows program and installer icon)
 #   packaging/windows/welcome.bmp, header.bmp  (Windows installer pictures)
+#   packaging/macos/dmg-background.tiff  (behind the icons in the macOS disk image)
 # Run after changing icons/app.svg, then commit the results.
 set -euo pipefail
 
@@ -52,5 +53,11 @@ for s, data in zip(sizes, images):
 open(sys.argv[2], 'wb').write(out + b''.join(images))
 PY
 "$WORK/tools/render_installer_art" "$SVG" "$ROOT/packaging/windows"
+
+# The disk image background, 1x and Retina in one TIFF. Drawn on the normal
+# (Cocoa) platform so it uses the system font.
+QT_QPA_PLATFORM=cocoa "$WORK/tools/render_dmg_background" "$WORK"
+tiffutil -cathidpicheck "$WORK/dmg-background.png" "$WORK/dmg-background@2x.png" \
+    -out "$ROOT/packaging/macos/dmg-background.tiff" >/dev/null
 
 echo "Icons written to packaging/"

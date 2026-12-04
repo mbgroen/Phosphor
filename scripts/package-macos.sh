@@ -90,9 +90,18 @@ codesign --force --deep --sign "${IDENTITY:--}" "$APP"
 echo "Signed as: ${IDENTITY:-ad-hoc}"
 codesign --display --requirements - "$APP" 2>&1 | grep designated || true
 
+# The disk image: the app, a link to Applications and a background with an
+# arrow between them (packaging/macos/dmg_settings.py). dmgbuild writes the
+# Finder layout itself; it's installed into a private Python environment.
+VENV="$BUILD/dmgbuild-venv"
+if [[ ! -x "$VENV/bin/dmgbuild" ]]; then
+    python3 -m venv "$VENV"
+    "$VENV/bin/pip" install --quiet --disable-pip-version-check "dmgbuild==2.0.0"
+fi
 VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$APP/Contents/Info.plist")
-hdiutil create -volname "Phosphor" -srcfolder "$APP" -ov -format UDZO \
-    "$DIST/Phosphor-$VERSION-macOS-$(uname -m).dmg" >/dev/null
+"$VENV/bin/dmgbuild" -s "$ROOT/packaging/macos/dmg_settings.py" \
+    -D app="$APP" -D resources="$ROOT/packaging/macos" \
+    "Phosphor" "$DIST/Phosphor-$VERSION-macOS-$(uname -m).dmg"
 
 echo "Done:"
 ls -lh "$DIST"

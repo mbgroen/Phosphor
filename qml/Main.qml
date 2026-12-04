@@ -92,20 +92,64 @@ ApplicationWindow {
         }
     }
 
+    // In full screen the session gets the whole screen. The sidebar button
+    // slides the sidebar in over it; picking something (another live
+    // session, say), clicking beside it or pressing Esc slides it away again.
+    readonly property bool sidebarOverlay: showingSession && visibility === Window.FullScreen
+    property bool sidebarPeek: false
+    onSidebarOverlayChanged: sidebarPeek = false
+    function toggleSidebar() {
+        if (sidebarOverlay) sidebarPeek = !sidebarPeek
+        else sidebarHiddenInSession = !sidebarHiddenInSession
+    }
+
+    // Click beside the slid-in sidebar to close it.
+    MouseArea {
+        anchors.fill: parent
+        z: 1
+        visible: window.sidebarOverlay && window.sidebarPeek
+        onClicked: window.sidebarPeek = false
+        Rectangle { anchors.fill: parent; color: "#000000"; opacity: 0.25 }
+    }
+
     Sidebar {
         id: sidebar
         width: PTheme.sidebarWidth
         height: parent.height
-        visible: !(window.showingSession && (window.sidebarHiddenInSession || window.visibility === Window.FullScreen))
+        z: window.sidebarOverlay ? 2 : 0
+        x: window.sidebarOverlay && !window.sidebarPeek ? -width : 0
+        Behavior on x {
+            enabled: window.sidebarOverlay
+            NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+        }
+        visible: window.sidebarOverlay ? x > -width : !(window.showingSession && window.sidebarHiddenInSession)
         selection: window.selection
-        onSelected: (key) => window.select(key)
-        onNewRequested: editor.create("vnc", window.selection.startsWith("group:") ? { group: window.selection.substring(6) } : null)
-        onSettingsRequested: settings.open()
+        onSelected: (key) => { window.sidebarPeek = false; window.select(key) }
+        onNewRequested: { window.sidebarPeek = false; editor.create("vnc", window.selection.startsWith("group:") ? { group: window.selection.substring(6) } : null) }
+        onSettingsRequested: { window.sidebarPeek = false; settings.open() }
+
+        // A shadow along its edge while it lies over the session
+        Rectangle {
+            visible: window.sidebarOverlay
+            x: parent.width
+            width: 14
+            height: parent.height
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0; color: "#40000000" }
+                GradientStop { position: 1; color: "#00000000" }
+            }
+        }
+    }
+    Shortcut {
+        sequence: "Escape"
+        enabled: window.sidebarOverlay && window.sidebarPeek
+        onActivated: window.sidebarPeek = false
     }
 
     Item {
         id: content
-        anchors.left: sidebar.visible ? sidebar.right : parent.left
+        anchors.left: sidebar.visible && !window.sidebarOverlay ? sidebar.right : parent.left
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.bottom: parent.bottom
@@ -144,9 +188,9 @@ ApplicationWindow {
                 anchors.fill: parent
                 visible: window.selection === "session:" + sessionId
                 session: Sessions.session(sessionId)
-                sidebarShown: sidebar.visible
+                sidebarShown: window.sidebarOverlay ? window.sidebarPeek : sidebar.visible
                 onClosed: Sessions.close(sessionId)
-                onToggleSidebar: window.sidebarHiddenInSession = !window.sidebarHiddenInSession
+                onToggleSidebar: window.toggleSidebar()
                 onToggleFullScreen: window.toggleSessionFullScreen()
             }
         }
