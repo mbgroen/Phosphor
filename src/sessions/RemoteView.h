@@ -21,6 +21,8 @@ class RemoteView : public QQuickItem
     Q_PROPERTY(qreal zoomedHeight READ zoomedHeight NOTIFY layoutChanged)
     // The scale the picture is shown at right now (also when fitting).
     Q_PROPERTY(qreal shownScale READ shownScale NOTIFY layoutChanged)
+    // Files from Finder are being dragged over the view (and it would take them).
+    Q_PROPERTY(bool dropping READ dropping NOTIFY droppingChanged)
 
 public:
     explicit RemoteView(QQuickItem *parent = nullptr);
@@ -33,10 +35,12 @@ public:
     qreal zoomedWidth() const;
     qreal zoomedHeight() const;
     qreal shownScale() const;
+    bool dropping() const { return m_dropping; }
 
 signals:
     void sessionChanged();
     void layoutChanged();
+    void droppingChanged();
     // A pinch on the trackpad: zoom by `factor` around `pos` (our coordinates).
     void pinched(qreal factor, QPointF pos);
     // The pointer moved over the view (our coordinates), for edge scrolling.
@@ -55,6 +59,10 @@ protected:
     void focusOutEvent(QFocusEvent *e) override;
     void geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry) override;
     bool event(QEvent *e) override;
+    void dragEnterEvent(QDragEnterEvent *e) override;
+    void dragMoveEvent(QDragMoveEvent *e) override;
+    void dragLeaveEvent(QDragLeaveEvent *e) override;
+    void dropEvent(QDropEvent *e) override;
 
 private:
     QRectF targetRect() const;
@@ -72,4 +80,5 @@ private:
     QSize m_lastViewport;
     void reportViewport();
     QPointF m_wheelAccum;
+    bool m_dropping = false;
 };

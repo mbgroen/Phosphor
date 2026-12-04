@@ -227,3 +227,37 @@ void SessionManager::closeAll()
     while (!m_sessions.isEmpty())
         close(m_sessions.first()->sessionId());
 }
+
+Session *SessionManager::openFiles(const QString &sessionId)
+{
+    Session *s = session(sessionId);
+    if (!s) return nullptr;
+    if (Session *f = s->filesSession()) {
+        if (f->statusValue() == Session::Status::Failed || f->statusValue() == Session::Status::Closed) f->reconnect();
+        return f;
+    }
+    const QVariantMap vnc = s->connection();
+    QVariantMap c;
+    QString password;
+    QString sshId = m_connections->findMatching({{"proto", "ssh"}, {"host", vnc.value("host")}});
+    if (sshId.isEmpty()) sshId = m_connections->findForHost(QStringLiteral("ssh"), vnc.value("host").toString());
+    if (!sshId.isEmpty()) {
+        c = m_connections->get(sshId);
+        if (m_credentials->hasSavedPassword(sshId)) password = m_credentials->password(sshId);
+    } else {
+        const QString id = s->connectionId() + QStringLiteral(":ssh");
+        c = {{"id", id}, {"name", s->name()}, {"proto", "ssh"}, {"host", vnc.value("host")},
+             {"username", vnc.value("username")}, {"transient", true}};
+        if (m_credentials->hasSavedPassword(id)) password = m_credentials->password(id);
+        else if (!vnc.value("username").toString().isEmpty() && m_credentials->hasSavedPassword(s->connectionId()))
+            password = m_credentials->password(s->connectionId()); // a Mac: the same account
+    }
+    c["filesOnly"] = true;
+    auto *f = new SshSession(c, password, s);
+    connect(f, &Session::passwordToRemember, this, [this](const QString &id, const QString &, const QString &pw) {
+        m_credentials->setPassword(id, pw);
+    });
+    s->setFilesSession(f);
+    f->start();
+    return f;
+}

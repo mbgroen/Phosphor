@@ -7,10 +7,23 @@
 #include <QCursor>
 #include <QGuiApplication>
 #include <QMimeData>
+#include <QDropEvent>
+#include <QUrl>
 #include <QPixmap>
 #include <QQuickWindow>
 #include <QSGSimpleRectNode>
 #include <QSGSimpleTextureNode>
+
+namespace {
+QStringList localFiles(const QMimeData *data)
+{
+    QStringList paths;
+    if (!data->hasUrls()) return paths;
+    for (const QUrl &u : data->urls())
+        if (u.isLocalFile()) paths << u.toLocalFile();
+    return paths;
+}
+} // namespace
 
 RemoteView::RemoteView(QQuickItem *parent)
     : QQuickItem(parent)
@@ -21,6 +34,7 @@ RemoteView::RemoteView(QQuickItem *parent)
     setAcceptedMouseButtons(Qt::AllButtons);
     setAcceptHoverEvents(true);
     setClip(true);
+    setFlag(ItemAcceptsDrops, true);
 }
 
 void RemoteView::setSession(Session *s)
@@ -41,6 +55,13 @@ void RemoteView::setSession(Session *s)
         });
         connect(m_session, &Session::remoteClipboardImage, this, [](const QImage &image) {
             QGuiApplication::clipboard()->setImage(image);
+        });
+        connect(m_session, &Session::remoteClipboardFiles, this, [](const QStringList &paths) {
+            QList<QUrl> urls;
+            for (const QString &p : paths) urls << QUrl::fromLocalFile(p);
+            auto *data = new QMimeData;
+            data->setUrls(urls);
+            QGuiApplication::clipboard()->setMimeData(data);
         });
     }
     m_frameDirty = true;
@@ -231,7 +252,11 @@ void RemoteView::focusInEvent(QFocusEvent *e)
     // Send our clipboard when the user comes back to the session.
     if (m_session) {
         const QMimeData *data = QGuiApplication::clipboard()->mimeData();
-        if (data && data->hasText() && !data->text().isEmpty())
+        const QStringList files = data ? localFiles(data) : QStringList();
+        // Files copied in Finder (which also offers their names as text).
+        if (!files.isEmpty() && m_session->acceptsFiles())
+            m_session->sendClipboardFiles(files);
+        else if (data && data->hasText() && !data->text().isEmpty())
             m_session->sendClipboardText(data->text());
         else if (data && data->hasImage() && m_session->acceptsClipboardImages())
             m_session->sendClipboardImage(qvariant_cast<QImage>(data->imageData()));
@@ -241,6 +266,7 @@ void RemoteView::focusInEvent(QFocusEvent *e)
 void RemoteView::focusOutEvent(QFocusEvent *e)
 {
     releaseAllKeys();
+    if (m_session) m_session->viewDeactivated();
     QQuickItem::focusOutEvent(e);
 }
 
@@ -284,4 +310,43 @@ void RemoteView::reportViewport()
     if (px == m_lastViewport) return;
     m_lastViewport = px;
     m_session->setViewportSize(px, dpr);
+}
+
+// ---- files dragged onto the session ----
+
+void RemoteView::dragEnterEvent(QDragEnterEvent *e)
+{
+    if (m_session && m_session->acceptsFiles() && !localFiles(e->mimeData()).isEmpty()) {
+        e->setDropAction(Qt::CopyAction);
+        e->accept();
+        m_dropping = true;
+        emit droppingChanged();
+    } else {
+        e->ignore();
+    }
+}
+
+void RemoteView::dragMoveEvent(QDragMoveEvent *e)
+{
+    e->setDropAction(Qt::CopyAction);
+    e->accept();
+}
+
+void RemoteView::dragLeaveEvent(QDragLeaveEvent *e)
+{
+    m_dropping = false;
+    emit droppingChanged();
+    e->accept();
+}
+
+void RemoteView::dropEvent(QDropEvent *e)
+{
+    m_dropping = false;
+    emit droppingChanged();
+    const QStringList files = localFiles(e->mimeData());
+    if (!m_session || files.isEmpty()) { e->ignore(); return; }
+    e->setDropAction(Qt::CopyAction);
+    e->accept();
+    forceActiveFocus(Qt::OtherFocusReason);
+    m_session->dropFiles(files);
 }

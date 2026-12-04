@@ -47,6 +47,10 @@ public:
     Q_INVOKABLE Session *session(const QString &sessionId) const;
     Q_INVOKABLE QString sessionForConnection(const QString &connectionId) const;
     Q_INVOKABLE bool isOpen(const QString &connectionId) const;
+    // The Files panel of a VNC session: an SSH connection to the same computer,
+    // files only. Uses a saved SSH connection to that host when there is one,
+    // else the VNC user name and password (on a Mac, the same account).
+    Q_INVOKABLE Session *openFiles(const QString &sessionId);
 
 signals:
     void countChanged();

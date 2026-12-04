@@ -118,12 +118,14 @@ Rectangle {
             }
             SidebarItem {
                 iconName: "star"; label: qsTr("Favorites"); count: Store.favoriteCount
+                // Only once something is starred, so a short list stays simple.
+                visible: Store.favoriteCount > 0 || selected
                 selected: sidebar.selection === "favorites"
                 onClicked: sidebar.selected("favorites")
             }
             SidebarItem {
                 iconName: "clock"; label: qsTr("Recently used")
-                selected: sidebar.selection === "recent"
+                selected: sidebar.selection === "recent" || sidebar.selection === "history"
                 onClicked: sidebar.selected("recent")
             }
             SidebarItem {
@@ -131,11 +133,6 @@ Rectangle {
                 count: Nearby.count > 0 ? Nearby.count : -1
                 selected: sidebar.selection === "nearby"
                 onClicked: sidebar.selected("nearby")
-            }
-            SidebarItem {
-                iconName: "history"; label: qsTr("Session log")
-                selected: sidebar.selection === "history"
-                onClicked: sidebar.selected("history")
             }
 
             SectionTitle { text: qsTr("GROUPS"); visible: Store.groups.length > 0 }

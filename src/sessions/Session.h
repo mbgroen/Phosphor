@@ -1,5 +1,7 @@
 #pragma once
 
+#include <QPointer>
+
 #include <QImage>
 #include <QMutex>
 #include <QObject>
@@ -39,6 +41,9 @@ class Session : public QObject
     Q_PROPERTY(QString askKind READ askKind NOTIFY credentialsRequested)
     // SSH: the remote file browser (FileBrowser), null for other protocols.
     Q_PROPERTY(QObject *files READ filesObject CONSTANT)
+    // A second, files-only connection beside this one (SFTP for a VNC
+    // session), once the user opens its Files panel.
+    Q_PROPERTY(Session *filesSession READ filesSession NOTIFY filesSessionChanged)
 
 public:
     enum class Status { Connecting, Authenticating, Connected, Failed, Closed, Unsupported };
@@ -112,10 +117,20 @@ public:
     // Protocols that can carry pictures (RDP) take them too.
     virtual bool acceptsClipboardImages() const { return false; }
     virtual void sendClipboardImage(const QImage &image) { Q_UNUSED(image) }
+    // Files from this computer, as local paths: dragged onto the window
+    // (dropFiles) or copied in Finder (sendClipboardFiles). acceptsFiles()
+    // says whether a drop would go anywhere right now.
+    virtual bool acceptsFiles() const { return false; }
+    virtual void dropFiles(const QStringList &paths) { Q_UNUSED(paths) }
+    virtual void sendClipboardFiles(const QStringList &paths) { Q_UNUSED(paths) }
+    // The view lost focus (the user switched to another app or session).
+    virtual void viewDeactivated() {}
 
     // Text sessions (SSH) have a terminal instead of a framebuffer.
     virtual Terminal *terminal() const { return nullptr; }
     virtual QObject *filesObject() const { return nullptr; }
+    Session *filesSession() const { return m_filesSession; }
+    void setFilesSession(Session *s) { m_filesSession = s; emit filesSessionChanged(); }
     // A picture of the session for the sidebar and the connection card.
     virtual QImage snapshotImage()
     {
@@ -134,11 +149,18 @@ signals:
     void cursorChanged(const QImage &image, int hotX, int hotY);
     void remoteClipboard(const QString &text);
     void remoteClipboardImage(const QImage &image);
+    // Files copied on the remote side, fetched into local paths: they go on
+    // this computer's clipboard so Finder can paste them.
+    void remoteClipboardFiles(const QStringList &paths);
+    // How a file transfer is going, for a short line over the session.
+    // progress: 0…1 while copying, -1 when unknown, 1 with done = true at the end.
+    void fileNotice(const QString &text, qreal progress, bool done);
     void optionsChanged();
     void credentialsRequested();
     void certificateRequested();
     void passwordToRemember(const QString &connectionId, const QString &username, const QString &password);
     void finished();
+    void filesSessionChanged();
 
 protected:
     void setStatus(Status s, const QString &message = {}, const QString &outcome = {});
@@ -162,6 +184,7 @@ protected:
     QString m_prompt = QStringLiteral("credentials");
     QVariantMap m_certificate;
     QString m_askKind = QStringLiteral("password");
+    QPointer<Session> m_filesSession;
 };
 
 // Placeholder for protocols that are not wired up yet.

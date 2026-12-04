@@ -376,17 +376,19 @@ SshSession::Result SshSession::connectOnce(QString *error, QString *outcome)
     if (!authenticate(s, error, outcome, &retry)) return retry ? Result::Retry : Result::Failed;
     if (m_stop) return Result::Failed;
 
-    ssh_channel ch = ssh_channel_new(s);
-    auto freeChannel = qScopeGuard([&] { ssh_channel_free(ch); });
+    // Files only (the Files panel of a VNC session): no shell, just SFTP.
+    const bool filesOnly = m_connection.value("filesOnly").toBool();
+    ssh_channel ch = filesOnly ? nullptr : ssh_channel_new(s);
+    auto freeChannel = qScopeGuard([&] { if (ch) ssh_channel_free(ch); });
     QSize size;
     {
         QMutexLocker lock(&m_ioMutex);
         size = m_termSize;
         m_pendingSize = QSize();
     }
-    if (!ch || ssh_channel_open_session(ch) != SSH_OK
+    if (!filesOnly && (!ch || ssh_channel_open_session(ch) != SSH_OK
         || ssh_channel_request_pty_size(ch, "xterm-256color", size.width(), size.height()) != SSH_OK
-        || ssh_channel_request_shell(ch) != SSH_OK) {
+        || ssh_channel_request_shell(ch) != SSH_OK)) {
         *error = tr("Signed in, but the server didn't start a shell: %1").arg(sshError(s));
         return Result::Failed;
     }
@@ -413,7 +415,7 @@ SshSession::Result SshSession::connectOnce(QString *error, QString *outcome)
     bool lost = false;
     while (!m_stop) {
         QByteArray incoming;
-        for (int stream = 0; stream < 2; ++stream) {
+        for (int stream = 0; ch && stream < 2; ++stream) {
             for (;;) {
                 const int n = ssh_channel_read_nonblocking(ch, buf.data(), uint32_t(buf.size()), stream);
                 if (n > 0) { incoming.append(buf.constData(), n); continue; }
@@ -425,7 +427,8 @@ SshSession::Result SshSession::connectOnce(QString *error, QString *outcome)
             lastTraffic = QDateTime::currentMSecsSinceEpoch();
             QMetaObject::invokeMethod(this, [this, incoming] { m_term->feed(incoming); }, Qt::QueuedConnection);
         }
-        if (lost || ssh_channel_is_eof(ch) || ssh_channel_is_closed(ch)) break;
+        if (lost || (ch && (ssh_channel_is_eof(ch) || ssh_channel_is_closed(ch)))) break;
+        if (!ch && !ssh_is_connected(s)) { lost = true; break; }
 
         QByteArray out;
         QSize resize;
@@ -437,8 +440,8 @@ SshSession::Result SshSession::connectOnce(QString *error, QString *outcome)
             m_pendingSize = QSize();
             jobs.swap(m_sftpJobs);
         }
-        if (resize.isValid()) ssh_channel_change_pty_size(ch, resize.width(), resize.height());
-        for (qsizetype done = 0; done < out.size();) {
+        if (resize.isValid() && ch) ssh_channel_change_pty_size(ch, resize.width(), resize.height());
+        for (qsizetype done = 0; ch && done < out.size();) {
             const int n = ssh_channel_write(ch, out.constData() + done, uint32_t(out.size() - done));
             if (n < 0) { lost = true; break; }
             done += n;
@@ -476,6 +479,7 @@ SshSession::Result SshSession::connectOnce(QString *error, QString *outcome)
         *outcome = QStringLiteral("lost");
         return Result::Failed;
     }
+    if (!ch) return Result::Done;
     uint32_t code = 0;
     char *signal = nullptr;
     int core = 0;

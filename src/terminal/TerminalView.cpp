@@ -331,6 +331,11 @@ void TerminalView::mousePressEvent(QMouseEvent *e)
     forceActiveFocus(Qt::MouseFocusReason);
     if (!m_term) return;
     const QPoint cell = cellAt(e->position());
+    const bool menuClick = e->button() == Qt::RightButton
+#if defined(Q_OS_MACOS)
+        || (e->button() == Qt::LeftButton && (e->modifiers() & Qt::ControlModifier)) // Control-click (AA_MacDontSwapCtrlAndMeta)
+#endif
+        ;
     // Programs like vim, htop and tmux can ask for the mouse; Shift selects anyway.
     if (m_term->mouseReporting() && !(e->modifiers() & Qt::ShiftModifier) && m_session && !m_session->viewOnly()) {
         m_mouseButton = termButton(e->button());
@@ -339,6 +344,7 @@ void TerminalView::mousePressEvent(QMouseEvent *e)
         e->accept();
         return;
     }
+    if (menuClick) { emit contextMenuRequested(e->position().x(), e->position().y()); e->accept(); return; }
     if (e->button() == Qt::MiddleButton) { paste(); e->accept(); return; }
     if (e->button() != Qt::LeftButton) { e->ignore(); return; }
     m_selecting = true;

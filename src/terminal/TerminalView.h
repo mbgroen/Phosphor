@@ -49,6 +49,8 @@ signals:
     void selectionChanged();
     void scrollChanged();
     void gridChanged();
+    // Right-click (or Control-click on a Mac): show the Copy / Paste menu here.
+    void contextMenuRequested(qreal x, qreal y);
 
 protected:
     bool event(QEvent *e) override;

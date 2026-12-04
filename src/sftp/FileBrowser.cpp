@@ -236,6 +236,7 @@ bool FileBrowser::post(std::function<void(SftpWorker &)> job)
 {
     if (!m_connected || !m_session->runSftp(std::move(job))) {
         setError(tr("Not connected."));
+        setLoading(false); // or the panel waits for a listing that never comes, and won't list once connected
         return false;
     }
     return true;
@@ -245,7 +246,13 @@ void FileBrowser::connectionChanged(bool connected)
 {
     m_connected = connected;
     if (connected) {
-        if (!m_path.isEmpty()) refresh(); // the panel was in use before a reconnect
+        if (m_hasPendingOpen) {
+            m_hasPendingOpen = false;
+            clearError();
+            open(m_pendingOpen);
+        } else if (!m_path.isEmpty()) {
+            refresh(); // the panel was in use before a reconnect
+        }
     } else {
         ++m_request; // answers from the old connection are void
         setLoading(false);
@@ -257,6 +264,11 @@ void FileBrowser::connectionChanged(bool connected)
 
 void FileBrowser::open(const QString &path)
 {
+    if (!m_connected) { // e.g. the panel opened while signing in: list it once connected
+        m_pendingOpen = path;
+        m_hasPendingOpen = true;
+        return;
+    }
     const int request = ++m_request;
     setLoading(true);
     const QString wanted = path;

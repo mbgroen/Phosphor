@@ -4,7 +4,7 @@ What's planned for Phosphor, roughly in order. Plans change; the
 [issues](https://github.com/mbgroen/Phosphor/issues) are the place to ask for
 something or to say what matters most to you.
 
-## 0.1.4 (next)
+## 0.1.4 (released)
 
 - **SPICE.** Open the consoles of Proxmox, libvirt/virt-manager and oVirt
   virtual machines, including the `.vv` files Proxmox hands out (TLS, its
@@ -24,6 +24,20 @@ something or to say what matters most to you.
   while the server doesn't answer.
 - **VNC servers with only VeNCrypt and a self-signed certificate.** Ask
   before trusting the certificate, like Phosphor already does for server keys.
+
+## 0.1.5 (released)
+
+- **Files, for every kind of session.** RDP: copy files in Finder and paste
+  them on the remote computer, or the other way round, or drag them onto the
+  window. VNC: a Files panel over SSH to the same computer. SPICE: drag files
+  into the virtual machine (with its guest agent).
+- **Windows sign-in with a password works again** (Phosphor no longer offers
+  RDSTLS up front, which Windows then picked and refused the password for).
+  A saved user name written as `COMPUTER\user` is split as it should be.
+- **Terminal right-click menu**: Copy, Paste, Select all, Clear scrollback.
+- **Favourites from the card or list**: click the star. Favourites shows in
+  the sidebar once something is starred.
+- **Clear "Recently used"**, and the session log moved behind it (⌘Y).
 
 ## Later
 

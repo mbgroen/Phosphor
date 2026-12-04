@@ -105,6 +105,8 @@ private:
     bool m_loading = false;
     bool m_showHidden = false;
     bool m_connected = false;
+    QString m_pendingOpen;        // a folder asked for before the connection was up
+    bool m_hasPendingOpen = false;
     QString m_error;
     int m_request = 0; // newest listing request; older answers are dropped
 };

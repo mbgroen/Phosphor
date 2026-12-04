@@ -3,6 +3,8 @@
 
 #include <QDateTime>
 #include <QDir>
+#include <QDirIterator>
+#include <QtEndian>
 #include <QFileInfo>
 #include <QMetaObject>
 #include <QRegularExpression>
@@ -176,6 +178,14 @@ bool isAuthError(quint32 e)
 
 // Standard Windows clipboard format ids.
 constexpr quint32 kCfText = 1, kCfDib = 8, kCfUnicodeText = 13;
+// Our id for the file list we offer; registered formats live at 0xC000 and up.
+constexpr quint32 kCfFileGroup = 0xC0F1;
+const char kFileGroupName[] = "FileGroupDescriptorW";
+constexpr int kFileDescriptorSize = 592;
+// FILEDESCRIPTORW flags and attributes
+constexpr quint32 kFdAttributes = 0x4, kFdWriteTime = 0x20, kFdFileSize = 0x40, kFdProgressUi = 0x4000;
+constexpr quint32 kFileAttributeDirectory = 0x10, kFileAttributeNormal = 0x80;
+constexpr quint64 kFiletimeEpoch = 11644473600ULL; // seconds from 1601 to 1970
 
 QByteArray textToUtf16(const QString &text)
 {
@@ -258,12 +268,41 @@ UINT clipMonitorReady(CliprdrClientContext *c, const CLIPRDR_MONITOR_READY *)
 {
     return clipSession(c)->onClipMonitorReady();
 }
-UINT clipServerCaps(CliprdrClientContext *, const CLIPRDR_CAPABILITIES *) { return CHANNEL_RC_OK; }
+UINT clipServerCaps(CliprdrClientContext *c, const CLIPRDR_CAPABILITIES *caps)
+{
+    quint32 flags = 0;
+    const BYTE *p = reinterpret_cast<const BYTE *>(caps->capabilitySets);
+    for (UINT32 i = 0; p && i < caps->cCapabilitiesSets; ++i) {
+        const auto *set = reinterpret_cast<const CLIPRDR_CAPABILITY_SET *>(p);
+        if (set->capabilitySetType == CB_CAPSTYPE_GENERAL) {
+            flags = reinterpret_cast<const CLIPRDR_GENERAL_CAPABILITY_SET *>(set)->generalFlags;
+            break;
+        }
+        // FreeRDP hands the sets over as an array of the general set's size.
+        p += sizeof(CLIPRDR_GENERAL_CAPABILITY_SET);
+    }
+    return clipSession(c)->onClipServerCaps(flags);
+}
 UINT clipServerFormatList(CliprdrClientContext *c, const CLIPRDR_FORMAT_LIST *list)
 {
     QVector<quint32> ids;
-    for (UINT32 i = 0; i < list->numFormats; ++i) ids << list->formats[i].formatId;
-    return clipSession(c)->onClipServerFormats(ids.constData(), int(ids.size()));
+    QStringList names;
+    for (UINT32 i = 0; i < list->numFormats; ++i) {
+        ids << list->formats[i].formatId;
+        names << QString::fromUtf8(list->formats[i].formatName ? list->formats[i].formatName : "");
+    }
+    return clipSession(c)->onClipServerFormats(ids.constData(), names);
+}
+UINT clipServerFileContentsRequest(CliprdrClientContext *c, const CLIPRDR_FILE_CONTENTS_REQUEST *r)
+{
+    return clipSession(c)->onClipFileContentsRequest(r->streamId, r->listIndex, r->dwFlags,
+                                                     (quint64(r->nPositionHigh) << 32) | r->nPositionLow,
+                                                     r->cbRequested);
+}
+UINT clipServerFileContentsResponse(CliprdrClientContext *c, const CLIPRDR_FILE_CONTENTS_RESPONSE *r)
+{
+    return clipSession(c)->onClipFileContentsResponse((r->common.msgFlags & CB_RESPONSE_OK) != 0, r->streamId,
+                                                      r->requestedData, r->cbRequested);
 }
 UINT clipServerFormatListResponse(CliprdrClientContext *, const CLIPRDR_FORMAT_LIST_RESPONSE *) { return CHANNEL_RC_OK; }
 UINT clipServerDataRequest(CliprdrClientContext *c, const CLIPRDR_FORMAT_DATA_REQUEST *r)
@@ -628,6 +667,8 @@ void RdpSession::onChannelConnected(const char *name, void *iface)
         clip->ServerFormatListResponse = clipServerFormatListResponse;
         clip->ServerFormatDataRequest = clipServerDataRequest;
         clip->ServerFormatDataResponse = clipServerDataResponse;
+        clip->ServerFileContentsRequest = clipServerFileContentsRequest;
+        clip->ServerFileContentsResponse = clipServerFileContentsResponse;
         QMutexLocker lock(&m_clipMutex);
         m_clip = clip;
         m_clipReady = false;
@@ -649,8 +690,12 @@ void RdpSession::onChannelDisconnected(const char *name, void *)
 {
     if (name && strcmp(name, CLIPRDR_SVC_CHANNEL_NAME) == 0) {
         QMutexLocker lock(&m_clipMutex);
+        if (m_fetch.active) finishFetch(tr("The connection closed."));
+        m_serveFile.close();
+        m_serveIndex = -1;
         m_clip = nullptr;
         m_clipReady = false;
+        m_serverFileClip = false;
         return;
     }
     if (name && strcmp(name, DISP_DVC_CHANNEL_NAME) == 0) {
@@ -1011,6 +1056,7 @@ void RdpSession::setViewportSize(const QSize &devicePixels, qreal devicePixelRat
 void RdpSession::drainInput(rdpContext *context)
 {
     announceClipboard();
+    startFetch();
     QQueue<InputEvent> events;
     {
         QMutexLocker lock(&m_inputMutex);
@@ -1073,6 +1119,8 @@ void RdpSession::sendClipboardText(const QString &text)
         if (text == m_lastRemoteText || (text == m_clipText && m_clipImage.isNull())) return;
         m_clipText = text;
         m_clipImage = QImage();
+        m_clipFiles.clear();
+        m_clipFilePaths.clear();
         m_clipPending = true;
     }
     if (m_wake) SetEvent(m_wake);
@@ -1086,6 +1134,8 @@ void RdpSession::sendClipboardImage(const QImage &image)
         if (m_clipText.isEmpty() && image == m_clipImage) return;
         m_clipText.clear();
         m_clipImage = image;
+        m_clipFiles.clear();
+        m_clipFilePaths.clear();
         m_clipPending = true;
     }
     if (m_wake) SetEvent(m_wake);
@@ -1096,12 +1146,17 @@ void RdpSession::announceClipboard()
     CliprdrClientContext *clip = nullptr;
     CLIPRDR_FORMAT formats[2] = {};
     UINT32 count = 0;
+    char fileGroupName[sizeof(kFileGroupName)];
+    memcpy(fileGroupName, kFileGroupName, sizeof(kFileGroupName));
     {
         QMutexLocker lock(&m_clipMutex);
         if (!m_clipPending || !m_clip || !m_clipReady) return;
         m_clipPending = false;
         clip = m_clip;
-        if (!m_clipText.isEmpty()) {
+        if (!m_clipFiles.isEmpty()) {
+            formats[count].formatId = kCfFileGroup;
+            formats[count++].formatName = fileGroupName;
+        } else if (!m_clipText.isEmpty()) {
             formats[count++].formatId = kCfUnicodeText;
             formats[count++].formatId = kCfText;
         } else if (!m_clipImage.isNull()) {
@@ -1127,7 +1182,9 @@ unsigned RdpSession::onClipMonitorReady()
     general.capabilitySetType = CB_CAPSTYPE_GENERAL;
     general.capabilitySetLength = CB_CAPSTYPE_GENERAL_LEN;
     general.version = CB_CAPS_VERSION_2;
-    general.generalFlags = CB_USE_LONG_FORMAT_NAMES;
+    // Files go as streams: the names only, never paths on this computer.
+    general.generalFlags = CB_USE_LONG_FORMAT_NAMES | CB_STREAM_FILECLIP_ENABLED | CB_FILECLIP_NO_FILE_PATHS
+                         | CB_HUGE_FILE_SUPPORT_ENABLED;
     CLIPRDR_CAPABILITIES caps{};
     caps.common.msgType = CB_CLIP_CAPS;
     caps.cCapabilitiesSets = 1;
@@ -1145,8 +1202,12 @@ unsigned RdpSession::onClipMonitorReady()
     return CHANNEL_RC_OK;
 }
 
-unsigned RdpSession::onClipServerFormats(const quint32 *ids, int count)
+unsigned RdpSession::onClipServerFormats(const quint32 *ids, const QStringList &names)
 {
+    const int count = int(names.size());
+    quint32 fileGroup = 0;
+    for (int i = 0; i < count; ++i)
+        if (names[i] == QLatin1String(kFileGroupName)) fileGroup = ids[i];
     CliprdrClientContext *clip;
     {
         QMutexLocker lock(&m_clipMutex);
@@ -1155,6 +1216,10 @@ unsigned RdpSession::onClipServerFormats(const quint32 *ids, int count)
         // The server owns the clipboard now; our offer is gone.
         m_clipText.clear();
         m_clipImage = QImage();
+        m_clipFiles.clear();
+        m_clipFilePaths.clear();
+        m_remoteFileFormat = 0;
+        m_remoteFiles.clear();
     }
     CLIPRDR_FORMAT_LIST_RESPONSE ack{};
     ack.common.msgType = CB_FORMAT_LIST_RESPONSE;
@@ -1163,7 +1228,8 @@ unsigned RdpSession::onClipServerFormats(const quint32 *ids, int count)
     if (rc != CHANNEL_RC_OK) return rc;
 
     auto has = [&](quint32 id) { return std::find(ids, ids + count, id) != ids + count; };
-    const quint32 want = has(kCfUnicodeText) ? kCfUnicodeText
+    const quint32 want = (fileGroup && m_serverFileClip) ? fileGroup
+                       : has(kCfUnicodeText) ? kCfUnicodeText
                        : has(kCfText)        ? kCfText
                        : has(kCfDib)         ? kCfDib
                                              : 0;
@@ -1171,6 +1237,7 @@ unsigned RdpSession::onClipServerFormats(const quint32 *ids, int count)
     {
         QMutexLocker lock(&m_clipMutex);
         m_clipAsked = want;
+        if (want == fileGroup) m_remoteFileFormat = fileGroup;
     }
     CLIPRDR_FORMAT_DATA_REQUEST request{};
     request.common.msgType = CB_FORMAT_DATA_REQUEST;
@@ -1192,6 +1259,25 @@ unsigned RdpSession::onClipDataRequest(quint32 format)
             data = t.replace(QLatin1Char('\n'), QLatin1String("\r\n")).toLocal8Bit();
             data.append('\0');
         } else if (format == kCfDib && !m_clipImage.isNull()) data = imageToDib(m_clipImage);
+        else if (format == kCfFileGroup && !m_clipFiles.isEmpty()) {
+            // FILEGROUPDESCRIPTORW: a count, then one FILEDESCRIPTORW per file or folder.
+            data.resize(4 + m_clipFiles.size() * kFileDescriptorSize, '\0');
+            auto put32 = [&](int at, quint32 v) { qToLittleEndian(v, data.data() + at); };
+            put32(0, quint32(m_clipFiles.size()));
+            for (int i = 0; i < m_clipFiles.size(); ++i) {
+                const ClipFile &f = m_clipFiles[i];
+                const int at = 4 + i * kFileDescriptorSize;
+                put32(at, kFdAttributes | kFdWriteTime | kFdFileSize | kFdProgressUi);
+                put32(at + 36, f.dir ? kFileAttributeDirectory : kFileAttributeNormal);
+                const quint64 ft = (quint64(qMax<qint64>(0, f.mtime)) + kFiletimeEpoch) * 10000000ULL;
+                qToLittleEndian(ft, data.data() + at + 56);
+                put32(at + 64, quint32(f.size >> 32));
+                put32(at + 68, quint32(f.size & 0xFFFFFFFF));
+                const QString name = f.name.left(259);
+                for (int c = 0; c < name.size(); ++c)
+                    qToLittleEndian(quint16(name[c].unicode()), data.data() + at + 72 + 2 * c);
+            }
+        }
     }
     CLIPRDR_FORMAT_DATA_RESPONSE response{};
     response.common.msgType = CB_FORMAT_DATA_RESPONSE;
@@ -1210,6 +1296,43 @@ unsigned RdpSession::onClipDataResponse(bool ok, const quint8 *data, quint32 siz
         m_clipAsked = 0;
     }
     if (!ok || !data || size == 0 || !format) return CHANNEL_RC_OK;
+    bool files = false;
+    {
+        QMutexLocker lock(&m_clipMutex);
+        files = format == m_remoteFileFormat;
+    }
+    if (files) {
+        // The server's file list; fetched when the user switches away to paste.
+        if (size < 4) return CHANNEL_RC_OK;
+        const quint32 n = qFromLittleEndian<quint32>(data);
+        if (quint64(size) < 4 + quint64(n) * kFileDescriptorSize) return CHANNEL_RC_OK;
+        QVector<ClipFile> list;
+        for (quint32 i = 0; i < n; ++i) {
+            const quint8 *d = data + 4 + i * kFileDescriptorSize;
+            ClipFile f;
+            const quint32 flags = qFromLittleEndian<quint32>(d);
+            f.dir = (qFromLittleEndian<quint32>(d + 36) & kFileAttributeDirectory) != 0;
+            f.size = (flags & kFdFileSize) ? (quint64(qFromLittleEndian<quint32>(d + 64)) << 32 | qFromLittleEndian<quint32>(d + 68))
+                                           : quint64(-1); // unknown: asked for before fetching
+            QString name;
+            for (int c = 0; c < 260; ++c) {
+                const quint16 ch = qFromLittleEndian<quint16>(d + 72 + 2 * c);
+                if (!ch) break;
+                name += QChar(ch);
+            }
+            // Only plain relative names: nothing that climbs out of the folder.
+            name.replace(QLatin1Char('\\'), QLatin1Char('/'));
+            const QStringList parts = name.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+            if (parts.isEmpty() || parts.contains(QStringLiteral("..")) || parts.contains(QStringLiteral(".")) || name.contains(QLatin1Char(':')))
+                continue;
+            f.name = parts.join(QLatin1Char('/'));
+            list << f;
+        }
+        QMutexLocker lock(&m_clipMutex);
+        m_remoteFiles = list;
+        m_lastFetched.clear();
+        return CHANNEL_RC_OK;
+    }
     if (format == kCfDib) {
         const QImage image = imageFromDib(data, size);
         if (image.isNull()) return CHANNEL_RC_OK;
@@ -1223,4 +1346,277 @@ unsigned RdpSession::onClipDataResponse(bool ok, const quint8 *data, quint32 siz
         QMetaObject::invokeMethod(this, [this, text] { emit remoteClipboard(text); }, Qt::QueuedConnection);
     }
     return CHANNEL_RC_OK;
+}
+
+// ---- files on the clipboard ----
+
+bool RdpSession::acceptsFiles() const
+{
+    return clipboardEnabled() && m_status == Status::Connected && m_serverFileClip && !m_viewOnly;
+}
+
+unsigned RdpSession::onClipServerCaps(quint32 generalFlags)
+{
+    m_serverFileClip = (generalFlags & CB_STREAM_FILECLIP_ENABLED) != 0;
+    return CHANNEL_RC_OK;
+}
+
+void RdpSession::sendClipboardFiles(const QStringList &paths)
+{
+    if (!acceptsFiles() || paths.isEmpty()) return;
+    QVector<ClipFile> list;
+    auto add = [&](const QFileInfo &info, const QString &name) {
+        ClipFile f;
+        f.path = info.absoluteFilePath();
+        f.name = name;
+        f.dir = info.isDir();
+        f.size = f.dir ? 0 : quint64(info.size());
+        f.mtime = info.lastModified().toSecsSinceEpoch();
+        list << f;
+    };
+    for (const QString &p : paths) {
+        const QFileInfo top(p);
+        if (!top.exists()) continue;
+        add(top, top.fileName());
+        if (!top.isDir()) continue;
+        QDirIterator it(p, QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            it.next();
+            const QFileInfo info = it.fileInfo();
+            if (info.isSymLink() && !info.exists()) continue;
+            QString rel = top.fileName() + QLatin1Char('/') + QDir(p).relativeFilePath(info.absoluteFilePath());
+            add(info, rel.replace(QLatin1Char('/'), QLatin1Char('\\')));
+        }
+    }
+    if (list.isEmpty()) return;
+    {
+        QMutexLocker lock(&m_clipMutex);
+        // Files we fetched from the server ourselves, coming back: nothing new.
+        if (paths == m_lastFetched || paths == m_clipFilePaths) return;
+        m_clipFiles = list;
+        m_clipFilePaths = paths;
+        m_clipText.clear();
+        m_clipImage = QImage();
+        m_serveFile.close();
+        m_serveIndex = -1;
+        m_clipPending = true;
+    }
+    if (m_wake) SetEvent(m_wake);
+}
+
+void RdpSession::dropFiles(const QStringList &paths)
+{
+    if (!acceptsFiles()) {
+        emit fileNotice(tr("%1 doesn't accept files over the clipboard.").arg(host()), 1, true);
+        return;
+    }
+    {
+        QMutexLocker lock(&m_clipMutex);
+        m_clipFilePaths.clear(); // offer them again even if they were copied before
+    }
+    sendClipboardFiles(paths);
+    const QString what = paths.size() == 1 ? QFileInfo(paths.first()).fileName() : tr("%n items", nullptr, int(paths.size()));
+    emit fileNotice(tr("Ready to paste in a folder on %1 (Ctrl+V): %2").arg(host(), what), 1, true);
+}
+
+unsigned RdpSession::onClipFileContentsRequest(quint32 streamId, quint32 listIndex, quint32 flags, quint64 position,
+                                               quint32 requested)
+{
+    CliprdrClientContext *clip;
+    QByteArray data;
+    bool ok = false;
+    {
+        QMutexLocker lock(&m_clipMutex);
+        clip = m_clip;
+        if (!clip) return CHANNEL_RC_OK;
+        if (listIndex < quint32(m_clipFiles.size())) {
+            const ClipFile &f = m_clipFiles[int(listIndex)];
+            if (flags & FILECONTENTS_SIZE) {
+                data.resize(8);
+                qToLittleEndian(quint64(f.size), data.data());
+                ok = true;
+            } else if ((flags & FILECONTENTS_RANGE) && !f.dir) {
+                if (m_serveIndex != int(listIndex)) {
+                    m_serveFile.close();
+                    m_serveFile.setFileName(f.path);
+                    m_serveIndex = m_serveFile.open(QIODevice::ReadOnly) ? int(listIndex) : -1;
+                }
+                if (m_serveIndex == int(listIndex) && m_serveFile.seek(qint64(position))) {
+                    data = m_serveFile.read(qMin<qint64>(requested, 8 * 1024 * 1024));
+                    ok = true;
+                    if (position + quint64(data.size()) >= f.size) {
+                        m_serveFile.close();
+                        m_serveIndex = -1;
+                        const bool last = int(listIndex) == m_clipFiles.size() - 1 || [&] {
+                            for (int i = int(listIndex) + 1; i < m_clipFiles.size(); ++i)
+                                if (!m_clipFiles[i].dir) return false;
+                            return true;
+                        }();
+                        if (last) {
+                            const QString what = m_clipFilePaths.size() == 1 ? QFileInfo(m_clipFilePaths.first()).fileName()
+                                                                             : tr("%n items", nullptr, int(m_clipFilePaths.size()));
+                            QMetaObject::invokeMethod(this, [this, what] {
+                                emit fileNotice(tr("Copied %1 to %2.").arg(what, host()), 1, true);
+                            }, Qt::QueuedConnection);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    CLIPRDR_FILE_CONTENTS_RESPONSE response{};
+    response.common.msgType = CB_FILECONTENTS_RESPONSE;
+    response.common.msgFlags = ok ? CB_RESPONSE_OK : CB_RESPONSE_FAIL;
+    response.common.dataLen = UINT32(4 + data.size());
+    response.streamId = streamId;
+    response.cbRequested = UINT32(data.size());
+    response.requestedData = reinterpret_cast<const BYTE *>(data.constData());
+    return clip->ClientFileContentsResponse(clip, &response);
+}
+
+void RdpSession::viewDeactivated()
+{
+    // Files copied on the remote side come over now, when the user may want
+    // to paste them here; copying and pasting there costs nothing.
+    QMutexLocker lock(&m_clipMutex);
+    if (m_remoteFiles.isEmpty() || m_fetch.active || !m_lastFetched.isEmpty()) return;
+    m_remoteFilesWanted = true;
+    if (m_wake) SetEvent(m_wake);
+}
+
+void RdpSession::startFetch()
+{
+    QMutexLocker lock(&m_clipMutex);
+    if (!m_remoteFilesWanted || !m_clip) return;
+    m_remoteFilesWanted = false;
+    if (m_remoteFiles.isEmpty() || m_fetch.active) return;
+
+    quint64 total = 0;
+    for (const ClipFile &f : m_remoteFiles)
+        if (!f.dir && f.size != quint64(-1)) total += f.size;
+    // A fresh folder per copy, under the app's own temporary folder; older ones go.
+    const QString base = QStandardPaths::writableLocation(QStandardPaths::TempLocation) + QStringLiteral("/Phosphor clipboard");
+    QDir(base).removeRecursively();
+    m_fetch.done = m_fetch.position = 0;
+    m_fetch.lastNotice = 0;
+    m_fetch.folder = base + QLatin1Char('/') + QString::number(QDateTime::currentMSecsSinceEpoch());
+    if (!QDir().mkpath(m_fetch.folder)) { finishFetch(tr("Couldn't make a folder for the files.")); return; }
+    m_fetch.active = true;
+    m_fetch.total = total;
+    m_fetch.index = -1;
+    const QString what = m_remoteFiles.size() == 1 ? m_remoteFiles.first().name : tr("%n items", nullptr, int(m_remoteFiles.size()));
+    QMetaObject::invokeMethod(this, [this, what] {
+        emit fileNotice(tr("Copying %1 from %2…").arg(what, host()), 0, false);
+    }, Qt::QueuedConnection);
+    fetchNext();
+}
+
+// Asks for the next piece: the rest of the current file, or the next file.
+void RdpSession::fetchNext()
+{
+    if (!m_fetch.active || !m_clip) return;
+    // Current file finished?
+    if (m_fetch.index >= 0 && m_fetch.out.isOpen()) {
+        const ClipFile &f = m_remoteFiles[m_fetch.index];
+        if (f.size != quint64(-1) && m_fetch.position < f.size) goto request;
+        m_fetch.out.close();
+    }
+    for (;;) {
+        ++m_fetch.index;
+        if (m_fetch.index >= m_remoteFiles.size()) { finishFetch({}); return; }
+        const ClipFile &f = m_remoteFiles[m_fetch.index];
+        const QString local = m_fetch.folder + QLatin1Char('/') + f.name;
+        if (f.dir) { QDir().mkpath(local); continue; }
+        QDir().mkpath(QFileInfo(local).absolutePath());
+        m_fetch.out.setFileName(local);
+        if (!m_fetch.out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            finishFetch(tr("Couldn't write %1.").arg(f.name));
+            return;
+        }
+        m_fetch.position = 0;
+        if (f.size == 0) { m_fetch.out.close(); continue; }
+        break;
+    }
+request:
+    {
+        const ClipFile &f = m_remoteFiles[m_fetch.index];
+        CLIPRDR_FILE_CONTENTS_REQUEST request{};
+        request.common.msgType = CB_FILECONTENTS_REQUEST;
+        request.streamId = ++m_fetch.stream;
+        request.listIndex = UINT32(m_fetch.index);
+        if (f.size == quint64(-1)) {
+            request.dwFlags = FILECONTENTS_SIZE;
+            request.cbRequested = 8;
+        } else {
+            request.dwFlags = FILECONTENTS_RANGE;
+            request.nPositionLow = UINT32(m_fetch.position & 0xFFFFFFFF);
+            request.nPositionHigh = UINT32(m_fetch.position >> 32);
+            request.cbRequested = UINT32(qMin<quint64>(f.size - m_fetch.position, 1024 * 1024));
+        }
+        if (m_clip->ClientFileContentsRequest(m_clip, &request) != CHANNEL_RC_OK)
+            finishFetch(tr("%1 stopped sending the files.").arg(host()));
+    }
+}
+
+unsigned RdpSession::onClipFileContentsResponse(bool ok, quint32 streamId, const quint8 *data, quint32 size)
+{
+    QMutexLocker lock(&m_clipMutex);
+    if (!m_fetch.active || streamId != m_fetch.stream) return CHANNEL_RC_OK;
+    if (!ok) { finishFetch(tr("%1 couldn't send %2.").arg(host(), m_remoteFiles[m_fetch.index].name)); return CHANNEL_RC_OK; }
+    ClipFile &f = m_remoteFiles[m_fetch.index];
+    if (f.size == quint64(-1)) {
+        if (size < 8) { finishFetch(tr("%1 couldn't send %2.").arg(host(), f.name)); return CHANNEL_RC_OK; }
+        f.size = qFromLittleEndian<quint64>(data);
+        m_fetch.total += f.size;
+        if (f.size == 0) m_fetch.position = 0; // empty: closed in fetchNext
+    } else {
+        if (size == 0) { finishFetch(tr("%1 couldn't send %2.").arg(host(), f.name)); return CHANNEL_RC_OK; }
+        if (m_fetch.out.write(reinterpret_cast<const char *>(data), size) != qint64(size)) {
+            finishFetch(tr("Couldn't write %1 (is the disk full?).").arg(f.name));
+            return CHANNEL_RC_OK;
+        }
+        m_fetch.position += size;
+        m_fetch.done += size;
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        if (now - m_fetch.lastNotice > 250 && m_fetch.total > 0) {
+            m_fetch.lastNotice = now;
+            const qreal progress = qreal(m_fetch.done) / qreal(m_fetch.total);
+            const QString what = m_remoteFiles.size() == 1 ? m_remoteFiles.first().name : tr("%n items", nullptr, int(m_remoteFiles.size()));
+            QMetaObject::invokeMethod(this, [this, what, progress] {
+                emit fileNotice(tr("Copying %1 from %2…").arg(what, host()), progress, false);
+            }, Qt::QueuedConnection);
+        }
+    }
+    fetchNext();
+    return CHANNEL_RC_OK;
+}
+
+// Ends the fetch: on success the top-level items go on this computer's clipboard.
+void RdpSession::finishFetch(const QString &error)
+{
+    if (m_fetch.out.isOpen()) {
+        m_fetch.out.close();
+        if (!error.isEmpty()) m_fetch.out.remove();
+    }
+    m_fetch.active = false;
+    if (!error.isEmpty()) {
+        QDir(m_fetch.folder).removeRecursively();
+        QMetaObject::invokeMethod(this, [this, error] { emit fileNotice(error, 1, true); }, Qt::QueuedConnection);
+        return;
+    }
+    QStringList top;
+    for (const ClipFile &f : m_remoteFiles)
+        if (!f.name.contains(QLatin1Char('/'))) top << m_fetch.folder + QLatin1Char('/') + f.name;
+    m_lastFetched = top;
+    const QString what = m_remoteFiles.size() == 1 ? m_remoteFiles.first().name : tr("%n items", nullptr, int(top.size()));
+    QMetaObject::invokeMethod(this, [this, top, what] {
+        emit remoteClipboardFiles(top);
+#if defined(Q_OS_MACOS)
+        emit fileNotice(tr("Ready to paste in Finder (⌘V): %1").arg(what), 1, true);
+#elif defined(Q_OS_WIN)
+        emit fileNotice(tr("Ready to paste in File Explorer (Ctrl+V): %1").arg(what), 1, true);
+#else
+        emit fileNotice(tr("Ready to paste in your file manager (Ctrl+V): %1").arg(what), 1, true);
+#endif
+    }, Qt::QueuedConnection);
 }

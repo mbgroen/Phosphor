@@ -8,6 +8,7 @@
 
 typedef struct _SpiceSession SpiceSession;
 typedef struct _SpiceChannel SpiceChannel;
+typedef struct _GCancellable GCancellable;
 
 // SPICE session on spice-glib: the consoles of Proxmox, libvirt / virt-manager
 // and oVirt virtual machines. spice-glib runs on its own loop (SpiceLoop);
@@ -36,6 +37,10 @@ public:
     void setViewportSize(const QSize &devicePixels, qreal devicePixelRatio) override;
     void sendCtrlAltDel() override;
     void sendClipboardText(const QString &text) override;
+    // Through the agent, into the guest's Downloads folder (Linux) or its
+    // desktop (Windows guest tools).
+    bool acceptsFiles() const override { return m_agent && !m_viewOnly; }
+    void dropFiles(const QStringList &paths) override;
 
     // spice-glib signal handlers (trampolines in the .cpp), on the SPICE loop.
     void onChannelNew(SpiceChannel *channel);
@@ -63,6 +68,7 @@ private:
     QString m_password;
     bool m_wasConnected = false;
     std::atomic_bool m_stopping{false};
+    std::atomic_bool m_agent{false}; // the guest's agent is running (set on the SPICE loop)
 
     // SPICE loop
     SpiceSession *m_spice = nullptr;
@@ -80,4 +86,5 @@ private:
     bool m_clientMouse = true;
     QByteArray m_outgoingClipboard;
     QSize m_wantedSize; // in guest pixels; empty = leave the guest's size alone
+    GCancellable *m_copyCancel = nullptr; // file copies under way; cancelled on close
 };

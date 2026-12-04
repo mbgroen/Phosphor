@@ -1,5 +1,9 @@
 #pragma once
 
+#include <QFile>
+#include <QVector>
+#include <atomic>
+
 #include "Session.h"
 
 #include <QMutex>
@@ -45,6 +49,13 @@ public:
     void sendClipboardText(const QString &text) override;
     bool acceptsClipboardImages() const override { return true; }
     void sendClipboardImage(const QImage &image) override;
+    // Files through the clipboard channel, when the server can take them
+    // (Windows, xrdp, GNOME): Finder → paste on the remote side, and files
+    // copied there → fetched here when you switch away to paste them.
+    bool acceptsFiles() const override;
+    void sendClipboardFiles(const QStringList &paths) override;
+    void dropFiles(const QStringList &paths) override;
+    void viewDeactivated() override;
 
     // FreeRDP callbacks (static trampolines in the .cpp), on the protocol thread
     bool onPreConnect(rdp_freerdp *instance);
@@ -63,7 +74,11 @@ public:
 
     // Clipboard channel (cliprdr), called by FreeRDP's channel code
     unsigned onClipMonitorReady();
-    unsigned onClipServerFormats(const quint32 *ids, int count);
+    unsigned onClipServerCaps(quint32 generalFlags);
+    unsigned onClipServerFormats(const quint32 *ids, const QStringList &names);
+    unsigned onClipFileContentsRequest(quint32 streamId, quint32 listIndex, quint32 flags, quint64 position,
+                                       quint32 requested);
+    unsigned onClipFileContentsResponse(bool ok, quint32 streamId, const quint8 *data, quint32 size);
     unsigned onClipDataRequest(quint32 format);
     unsigned onClipDataResponse(bool ok, const quint8 *data, quint32 size);
 
@@ -128,6 +143,37 @@ private:
     bool m_clipPending = false;   // the offer changed; announce it on the protocol thread
     bool m_clipReady = false;     // the server sent Monitor Ready
     quint32 m_clipAsked = 0;      // format id of our outstanding data request
+
+    // files on the clipboard (all guarded by m_clipMutex)
+    struct ClipFile {
+        QString path;    // local
+        QString name;    // relative, with backslashes, as the protocol wants
+        bool dir = false;
+        quint64 size = 0;
+        qint64 mtime = 0; // seconds since the epoch
+    };
+    std::atomic_bool m_serverFileClip{false}; // the server's capabilities allow file streams
+    QVector<ClipFile> m_clipFiles;            // offered to the server
+    QStringList m_clipFilePaths;              // ... as the user picked them
+    QFile m_serveFile;                        // the file the server is reading
+    int m_serveIndex = -1;
+    quint32 m_remoteFileFormat = 0;           // the server's FileGroupDescriptorW, while it has files
+    QVector<ClipFile> m_remoteFiles;          // listed by the server (name, dir, size)
+    bool m_remoteFilesWanted = false;         // fetch them on the protocol thread
+    QStringList m_lastFetched;                // top-level paths we put on the Mac clipboard
+    struct Fetch {
+        bool active = false;
+        int index = -1;
+        quint64 position = 0;
+        quint64 total = 0, done = 0;
+        quint32 stream = 0;
+        QString folder;
+        QFile out;
+        qint64 lastNotice = 0;
+    } m_fetch;
+    void startFetch();            // protocol thread
+    void fetchNext();             // protocol thread, m_clipMutex held
+    void finishFetch(const QString &error); // m_clipMutex held
     QString m_lastRemoteText;     // don't bounce the server's own text back to it
 
     QRect m_dirty;

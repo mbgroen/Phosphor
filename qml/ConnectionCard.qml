@@ -107,31 +107,6 @@ Item {
                 }
             }
 
-            // Favorite
-            Rectangle {
-                anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.margins: 6
-                width: 26; height: 26; radius: 13
-                visible: card.favorite || card.hovered
-                color: starMouse.containsMouse ? Qt.rgba(0, 0, 0, 0.7) : Qt.rgba(0, 0, 0, 0.45)
-                PIcon {
-                    anchors.centerIn: parent
-                    name: card.favorite ? "star-fill" : "star"
-                    size: 14
-                    color: card.favorite ? "#F5C84B" : "#E6ECEA"
-                }
-                MouseArea {
-                    id: starMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    onClicked: Store.toggleFavorite(card.connectionId)
-                }
-                ToolTip.visible: starMouse.containsMouse
-                ToolTip.delay: 500
-                ToolTip.text: card.favorite ? qsTr("Remove from favorites") : qsTr("Add to favorites")
-            }
-
             // Reachability / live state
             Rectangle {
                 x: 8
@@ -255,6 +230,31 @@ Item {
             acceptedButtons: Qt.LeftButton | Qt.RightButton
             onClicked: (m) => m.button === Qt.RightButton ? card.menuRequested(screen, m.x, m.y) : card.activated()
         }
+        // Favorite: above the picture's click area, so it stars instead of connecting
+        Rectangle {
+            anchors.right: screen.right
+            anchors.top: screen.top
+            anchors.margins: 6
+            width: 26; height: 26; radius: 13
+            visible: card.favorite || card.hovered
+            color: starMouse.containsMouse ? Qt.rgba(0, 0, 0, 0.7) : Qt.rgba(0, 0, 0, 0.45)
+            PIcon {
+                anchors.centerIn: parent
+                name: card.favorite ? "star-fill" : "star"
+                size: 14
+                color: card.favorite ? "#F5C84B" : "#E6ECEA"
+            }
+            MouseArea {
+                id: starMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                onClicked: Store.toggleFavorite(card.connectionId)
+            }
+            ToolTip.visible: starMouse.containsMouse
+            ToolTip.delay: 500
+            ToolTip.text: card.favorite ? qsTr("Remove from favorites") : qsTr("Add to favorites")
+        }
+
         MouseArea {
             anchors.fill: info
             anchors.rightMargin: 40

@@ -3,7 +3,10 @@
 #include "KeyMap.h"
 #include "SpiceLoop.h"
 
+#include <QFileInfo>
 #include <QMetaObject>
+#include <QPointer>
+#include <QVector>
 
 // GLib uses "signals" as a name, which Qt defines as a macro.
 #pragma push_macro("signals")
@@ -175,6 +178,12 @@ void SpiceClientSession::close()
             *c = nullptr;
         }
     }
+    if (m_copyCancel) {
+        g_cancellable_cancel(m_copyCancel);
+        g_object_unref(m_copyCancel);
+        m_copyCancel = nullptr;
+    }
+    m_agent = false;
     g_signal_handlers_disconnect_by_data(m_spice, this);
     spice_session_disconnect(m_spice);
     g_object_unref(m_spice);
@@ -354,6 +363,9 @@ void SpiceClientSession::onCursorHide()
 
 void SpiceClientSession::onAgentChanged()
 {
+    gboolean agent = FALSE;
+    if (m_mainChannel) g_object_get(m_mainChannel, "agent-connected", &agent, nullptr);
+    m_agent = agent;
     applyMonitorSize();
 }
 
@@ -498,5 +510,79 @@ void SpiceClientSession::sendClipboardText(const QString &text)
         guint32 type = VD_AGENT_CLIPBOARD_UTF8_TEXT;
         spice_main_channel_clipboard_selection_grab(SPICE_MAIN_CHANNEL(m_mainChannel),
                                                     VD_AGENT_CLIPBOARD_SELECTION_CLIPBOARD, &type, 1);
+    });
+}
+
+// ---- files ----
+
+namespace {
+// One drop's copy. The callbacks run on the SPICE loop; once the session has
+// closed (cancel set), they only free this.
+struct FileCopy
+{
+    QPointer<SpiceClientSession> session;
+    GCancellable *cancel = nullptr;
+    QString what; // "3 files", "report.pdf"
+};
+} // namespace
+
+void SpiceClientSession::dropFiles(const QStringList &paths)
+{
+    QStringList files;
+    int folders = 0;
+    for (const QString &p : paths) {
+        if (QFileInfo(p).isFile()) files << p;
+        else ++folders;
+    }
+    if (files.isEmpty()) {
+        emit fileNotice(folders ? tr("Folders can't be copied to the virtual machine; drag the files inside them.")
+                                : tr("Nothing to copy."), 1, true);
+        return;
+    }
+    const QString what = files.size() == 1 ? QFileInfo(files.first()).fileName() : tr("%n files", nullptr, int(files.size()));
+    emit fileNotice(tr("Copying %1 to the virtual machine…").arg(what), 0, false);
+    QPointer<SpiceClientSession> self(this);
+    SpiceLoop::run([this, self, files, what] {
+        if (!m_mainChannel || !m_agent) {
+            QMetaObject::invokeMethod(this, [this] {
+                emit fileNotice(tr("The virtual machine needs the SPICE agent to receive files."), 1, true);
+            }, Qt::QueuedConnection);
+            return;
+        }
+        if (!m_copyCancel) m_copyCancel = g_cancellable_new();
+        auto *copy = new FileCopy{self, G_CANCELLABLE(g_object_ref(m_copyCancel)), what};
+        QVector<GFile *> sources;
+        for (const QString &f : files) sources << g_file_new_for_path(f.toUtf8().constData());
+        sources << nullptr;
+        spice_main_channel_file_copy_async(
+            SPICE_MAIN_CHANNEL(m_mainChannel), sources.data(), G_FILE_COPY_NONE, copy->cancel,
+            [](goffset done, goffset total, gpointer data) {
+                auto *c = static_cast<FileCopy *>(data);
+                if (g_cancellable_is_cancelled(c->cancel) || total <= 0) return;
+                const qreal progress = qreal(done) / qreal(total);
+                QMetaObject::invokeMethod(c->session, [s = c->session, what = c->what, progress] {
+                    if (s) emit s->fileNotice(SpiceClientSession::tr("Copying %1 to the virtual machine…").arg(what), progress, false);
+                }, Qt::QueuedConnection);
+            },
+            copy,
+            [](GObject *source, GAsyncResult *result, gpointer data) {
+                auto *c = static_cast<FileCopy *>(data);
+                GError *error = nullptr;
+                const bool ok = spice_main_channel_file_copy_finish(SPICE_MAIN_CHANNEL(source), result, &error);
+                const QString detail = error ? QString::fromUtf8(error->message) : QString();
+                const bool cancelled = g_cancellable_is_cancelled(c->cancel);
+                if (error) g_error_free(error);
+                if (!cancelled) {
+                    QMetaObject::invokeMethod(c->session, [s = c->session, what = c->what, ok, detail] {
+                        if (!s) return;
+                        emit s->fileNotice(ok ? SpiceClientSession::tr("Copied %1 to the virtual machine (its Downloads folder, or the desktop on Windows).").arg(what)
+                                              : SpiceClientSession::tr("Couldn't copy %1: %2").arg(what, detail), 1, true);
+                    }, Qt::QueuedConnection);
+                }
+                g_object_unref(c->cancel);
+                delete c;
+            },
+            copy);
+        for (GFile *f : sources) if (f) g_object_unref(f);
     });
 }

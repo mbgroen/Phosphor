@@ -81,7 +81,9 @@ your system asks once whether you trust them:
 - Built on FreeRDP 3: NLA, TLS and RDSTLS security; the graphics pipeline with
   H.264 (AVC420/AVC444) and RemoteFX.
 - The remote desktop follows the window size, sharp on Retina and HiDPI screens.
-- **Shared clipboard** for text and pictures, both ways.
+- **Shared clipboard** for text, pictures and files, both ways: copy files in
+  Finder and paste them in a folder on the remote computer, or the other way
+  round. Or drag files onto the session window.
 - Sound, microphone, a shared local folder and Remote Desktop Gateway.
 - Opens and saves `.rdp` files.
 
@@ -101,6 +103,9 @@ your system asks once whether you trust them:
   and remembered once you trust it.
 - Picture quality presets, encodings and compression, scaling, view-only mode,
   shared sessions, the remote cursor drawn locally, and a shared clipboard.
+- **Files** beside the screen, over SSH to the same computer (Remote Login on
+  a Mac): VNC itself has no standard way to move files. Phosphor uses your
+  saved SSH connection to that computer, or the VNC account.
 
 ### Virtual machines: SPICE
 
@@ -112,7 +117,8 @@ your system asks once whether you trust them:
 - Or save a connection to a machine's SPICE port, with its password in the
   keychain.
 - With the SPICE guest agent in the machine, its screen follows the window
-  and the clipboard is shared.
+  and the clipboard is shared. Drag files onto the window to copy them into
+  the machine (its Downloads folder; the desktop on Windows).
 
 ### Terminals and files: SSH and SFTP
 
@@ -159,6 +165,9 @@ your system asks once whether you trust them:
 | --- | --- |
 | Connection list, groups, favourites, search, quick connect, session log | ✅ |
 | RDP: security, graphics pipeline, window-sized desktop, certificates, clipboard (text and pictures) | ✅ |
+| RDP: files through the clipboard and by dragging, both ways | ✅ new, needs testing against Windows |
+| VNC: Files panel over SSH | ✅ new |
+| SPICE: drag files into the machine (with the guest agent) | ✅ new, needs testing |
 | RDP: GNOME remote login, RD Gateway, sound, microphone, shared folder | ✅ built, needs testing against more servers |
 | VNC: quality, encodings, scaling, view-only, clipboard, sign-in methods above | ✅ |
 | VNC: RSA-AES sign-in (RealVNC Server, wayvnc, TigerVNC) and server-key trust | ✅ |
@@ -246,9 +255,10 @@ The end-to-end tests run the app's own session code against real servers:
 # SFTP: upload and download round trip
 cmake --build build --target phosphor-sftp-test
 
-# RDP clipboard: text and pictures both ways, against xrdp in Docker
+# RDP clipboard: text, pictures and files both ways, against xrdp in Docker
+# (--privileged lets xrdp show pasted files through FUSE)
 docker build -t phosphor-xrdp-test tests/xrdp
-docker run -d --rm --name phosphor-xrdp -p 127.0.0.1:3391:3389 phosphor-xrdp-test
+docker run -d --rm --name phosphor-xrdp --privileged -p 127.0.0.1:3391:3389 phosphor-xrdp-test
 cmake --build build --target phosphor-rdp-clipboard-test
 tests/rdp_clipboard_test.sh
 

@@ -10,6 +10,7 @@ Rectangle {
     signal openSession(string sessionId)
     signal editConnection(string connectionId)
     signal newConnection(string proto, var prefill)
+    signal showHistory()
 
     color: PTheme.window
 
@@ -77,6 +78,19 @@ Rectangle {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 8
+                // Recently used: empty it, or see every session in the log.
+                PButton {
+                    visible: page.section === "recent"
+                    iconName: "history"
+                    text: qsTr("Session log")
+                    onClicked: page.showHistory()
+                }
+                PButton {
+                    visible: page.section === "recent"
+                    text: qsTr("Clear")
+                    enabled: Store.recentCount > 0
+                    onClicked: Store.clearRecent()
+                }
                 IconButton {
                     iconName: "import"
                     tip: qsTr("Import a .rdp file, or open a virtual machine console (.vv)")

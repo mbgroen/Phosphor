@@ -172,6 +172,12 @@ int ConnectionStore::favoriteCount() const
                              [](const QVariantMap &c) { return c.value("favorite").toBool(); }));
 }
 
+int ConnectionStore::recentCount() const
+{
+    return int(std::count_if(m_items.cbegin(), m_items.cend(),
+                             [](const QVariantMap &c) { return !c.value("lastConnected").toString().isEmpty(); }));
+}
+
 QVariantList ConnectionStore::groups() const
 {
     QMap<QString, int> counts; // sorted by name
@@ -311,6 +317,14 @@ QString ConnectionStore::findMatching(const QVariantMap &want) const
     return {};
 }
 
+QString ConnectionStore::findForHost(const QString &proto, const QString &host) const
+{
+    for (const QVariantMap &c : m_items)
+        if (c.value("proto").toString() == proto && c.value("host").toString().compare(host, Qt::CaseInsensitive) == 0)
+            return c.value("id").toString();
+    return {};
+}
+
 QString ConnectionStore::duplicate(const QString &id)
 {
     QVariantMap c = get(id);
@@ -345,6 +359,19 @@ void ConnectionStore::toggleFavorite(const QString &id)
     emit countsChanged();
 }
 
+void ConnectionStore::clearRecent()
+{
+    bool changed = false;
+    for (int i = 0; i < m_items.size(); ++i) {
+        if (m_items[i].remove("lastConnected") == 0) continue;
+        changed = true;
+        emit dataChanged(index(i), index(i));
+    }
+    if (!changed) return;
+    persist();
+    emit countsChanged();
+}
+
 void ConnectionStore::markConnected(const QString &id, const QString &detectedSystem)
 {
     const int i = indexOf(id);
@@ -357,6 +384,7 @@ void ConnectionStore::markConnected(const QString &id, const QString &detectedSy
         m_items[i]["os"] = detectedSystem;
     emit dataChanged(index(i), index(i));
     persist();
+    emit countsChanged();
 }
 
 int ConnectionStore::importRdpFile(const QUrl &file)

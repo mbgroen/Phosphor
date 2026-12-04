@@ -32,6 +32,8 @@ int main(int argc, char **argv)
         {"id", "test"}, {"name", "test"}, {"proto", "ssh"}, {"host", QString::fromUtf8(argv[1])},
         {"port", QString::fromUtf8(argv[2]).toInt()}, {"username", QString::fromUtf8(argv[3])},
         {"ssh", QVariantMap{{"identityFile", QString::fromUtf8(argv[4])}, {"agent", false}, {"sshConfig", false}}},
+        // SFTP_FILES_ONLY=1: no shell, as for a VNC session's Files panel.
+        {"filesOnly", qEnvironmentVariableIsSet("SFTP_FILES_ONLY")},
     };
     const QString passphrase = QString::fromUtf8(argv[5]);
 

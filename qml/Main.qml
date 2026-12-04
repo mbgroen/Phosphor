@@ -171,6 +171,7 @@ ApplicationWindow {
             section: window.selection
             onOpenSession: (sid) => window.showSession(sid)
             onEditConnection: (id) => editor.edit(id)
+            onShowHistory: window.select("history")
             onNewConnection: (proto, prefill) => {
                 const p = Object.assign({}, prefill || {})
                 if (window.selection.startsWith("group:")) p.group = window.selection.substring(6)
@@ -227,6 +228,11 @@ ApplicationWindow {
         // With AA_MacDontSwapCtrlAndMeta, "Meta" is the Command key on macOS.
         sequences: [StandardKey.Find, Qt.platform.os === "osx" ? "Meta+K" : "Ctrl+K"]
         onActivated: { window.goHome(); home.focusSearch() }
+    }
+    Shortcut {
+        // The session log: ⌘Y on a Mac (like Safari's history), Ctrl+H elsewhere.
+        sequence: Qt.platform.os === "osx" ? "Meta+Y" : "Ctrl+H"
+        onActivated: window.select("history")
     }
     Shortcut {
         sequences: [StandardKey.Preferences, Qt.platform.os === "osx" ? "Meta+," : "Ctrl+,"]

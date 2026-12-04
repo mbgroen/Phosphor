@@ -64,6 +64,13 @@ Rectangle {
     readonly property string status: session ? session.status : ""
     readonly property bool isTerminal: session !== null && session.proto === "ssh"
     property bool filesShown: false
+    // VNC: the Files panel runs over its own SSH connection to the same computer.
+    readonly property bool hasFiles: isTerminal || (session !== null && session.proto === "vnc")
+    readonly property var filesConn: !isTerminal && session ? session.filesSession : null
+    // Whoever is asking to sign in: the session, or the Files panel's SSH connection.
+    readonly property bool filesAsking: filesConn !== null && filesConn.status === "authenticating"
+    readonly property var asker: filesAsking ? filesConn : session
+    readonly property string askStatus: filesAsking ? "authenticating" : status
     property real filesWidth: 420
     // An SSH session that has shown output keeps it on screen after it ends.
     readonly property bool keepTerminal: isTerminal && session.frameWidth > 0
@@ -192,9 +199,10 @@ Rectangle {
                 onClicked: page.session.viewOnly = !page.session.viewOnly
             }
             ToolIcon {
-                visible: page.isTerminal
+                visible: page.hasFiles
                 iconName: "folder"
-                tip: page.filesShown ? qsTr("Hide files") : qsTr("Files on this server (SFTP)")
+                tip: page.filesShown ? qsTr("Hide files")
+                     : page.isTerminal ? qsTr("Files on this server (SFTP)") : qsTr("Files on this computer (over SSH)")
                 checked: page.filesShown
                 enabled: page.status === "connected" || page.filesShown
                 onClicked: page.toggleFiles()
@@ -255,7 +263,7 @@ Rectangle {
         id: flick
         anchors.top: header.bottom
         anchors.left: parent.left
-        anchors.right: parent.right
+        anchors.right: filesPanel.visible ? filesPanel.left : parent.right
         anchors.bottom: parent.bottom
         clip: true
         interactive: false // the remote screen gets the mouse; use scrollbars or the wheel outside
@@ -280,6 +288,77 @@ Rectangle {
             onPinched: (factor, pos) => {
                 if (!page.canZoom) return
                 page.setZoom(Math.max(0.25, Math.min(4, page.currentZoom() * factor)), pos)
+            }
+        }
+    }
+
+    // Files dragged over the remote screen
+    Rectangle {
+        anchors.fill: flick
+        visible: flick.visible && view.dropping
+        color: Qt.alpha(PTheme.glow, 0.10)
+        border.color: PTheme.glow
+        border.width: 3
+        Rectangle {
+            anchors.centerIn: parent
+            width: dropText.implicitWidth + 32; height: 40; radius: 20
+            color: Qt.rgba(0, 0, 0, 0.75)
+            Text {
+                id: dropText
+                anchors.centerIn: parent
+                text: page.session && page.session.proto === "rdp" ? qsTr("Drop to copy, then paste in a folder on %1").arg(page.session ? page.session.host : "")
+                                           : qsTr("Drop to copy to %1").arg(page.session ? page.session.host : "")
+                font.pixelSize: PTheme.fontBody + 1
+                color: "#FFFFFF"
+            }
+        }
+    }
+
+    // How a file copy is going
+    Rectangle {
+        id: fileNotice
+        property string text: ""
+        property real progress: -1
+        property bool done: false
+        anchors.horizontalCenter: flick.horizontalCenter
+        anchors.bottom: flick.bottom
+        anchors.bottomMargin: 18
+        width: Math.min(flick.width - 40, noticeText.implicitWidth + 40)
+        height: 40
+        radius: 20
+        color: Qt.rgba(0, 0, 0, 0.8)
+        border.color: Qt.alpha(PTheme.glow, 0.45)
+        opacity: 0
+        visible: opacity > 0 && flick.visible
+        Behavior on opacity { NumberAnimation { duration: 200 } }
+        Rectangle { // progress along the bottom edge
+            visible: !fileNotice.done && fileNotice.progress >= 0
+            anchors.left: parent.left
+            anchors.bottom: parent.bottom
+            anchors.leftMargin: parent.radius
+            height: 2
+            width: (parent.width - 2 * parent.radius) * Math.min(1, Math.max(0, fileNotice.progress))
+            color: PTheme.glow
+        }
+        Text {
+            id: noticeText
+            anchors.centerIn: parent
+            width: Math.min(implicitWidth, parent.width - 40)
+            text: fileNotice.text + (!fileNotice.done && fileNotice.progress > 0 ? "  " + Math.round(fileNotice.progress * 100) + "%" : "")
+            elide: Text.ElideMiddle
+            font.pixelSize: PTheme.fontBody
+            color: "#FFFFFF"
+        }
+        Timer { id: noticeHide; interval: 6000; onTriggered: fileNotice.opacity = 0 }
+        Connections {
+            target: page.session
+            ignoreUnknownSignals: true
+            function onFileNotice(text, progress, done) {
+                fileNotice.text = text
+                fileNotice.progress = progress
+                fileNotice.done = done
+                fileNotice.opacity = 1
+                if (done) noticeHide.restart(); else noticeHide.stop()
             }
         }
     }
@@ -315,6 +394,21 @@ Rectangle {
         session: page.isTerminal ? page.session : null
         visible: page.keepTerminal
         focus: page.isTerminal
+        onContextMenuRequested: (x, y) => termMenu.popup(term, x, y)
+
+        Menu {
+            id: termMenu
+            MenuItem { text: qsTr("Copy"); enabled: term.hasSelection; onTriggered: term.copy() }
+            MenuItem {
+                text: qsTr("Paste")
+                enabled: !(page.session && page.session.viewOnly)
+                onTriggered: term.paste()
+            }
+            MenuItem { text: qsTr("Select all"); onTriggered: term.selectAll() }
+            MenuSeparator {}
+            MenuItem { text: qsTr("Clear scrollback"); onTriggered: term.clearScrollback() }
+            onClosed: term.forceActiveFocus()
+        }
 
         // Scrollback position
         Rectangle {
@@ -343,10 +437,28 @@ Rectangle {
         anchors.right: parent.right
         anchors.bottom: ended.visible ? ended.top : parent.bottom
         width: Math.min(page.filesWidth, page.width - 320)
-        visible: page.isTerminal && page.filesShown && page.keepTerminal
-        files: page.isTerminal && page.session ? page.session.files : null
-        onCloseRequested: { page.filesShown = false; term.forceActiveFocus() }
+        visible: page.filesShown && (page.isTerminal ? page.keepTerminal : page.status === "connected")
+        files: page.isTerminal && page.session ? page.session.files : (page.filesConn ? page.filesConn.files : null)
+        hasTerminal: page.isTerminal
+        note: {
+            const f = page.filesConn
+            if (page.isTerminal || !f) return ""
+            if (f.status === "connected") return ""
+            if (f.status === "authenticating") return qsTr("Sign in with SSH to see the files on %1.").arg(f.host)
+            if (f.status === "connecting") return qsTr("Connecting to %1 over SSH…").arg(f.host)
+            return f.message !== "" ? qsTr("Files use SSH (Remote Login on a Mac). %1").arg(f.message)
+                                    : qsTr("Files use SSH, and %1 isn't connected.").arg(f.host)
+        }
+        canRetry: page.filesConn !== null && (page.filesConn.status === "failed" || page.filesConn.status === "closed")
+        onRetry: Sessions.openFiles(page.session.sessionId)
+        onCloseRequested: { page.filesShown = false; (page.isTerminal ? term : view).forceActiveFocus() }
         onFocusTerminal: term.forceActiveFocus()
+        Connections {
+            target: page.filesConn
+            function onStatusChanged() {
+                if (page.filesConn.status === "connected") { filesPanel.files.clearError(); filesPanel.show() }
+            }
+        }
 
         // Drag the left edge to resize
         MouseArea {
@@ -366,8 +478,10 @@ Rectangle {
 
     function toggleFiles() {
         filesShown = !filesShown
+        if (filesShown && !isTerminal && (!filesConn || filesConn.status === "failed" || filesConn.status === "closed"))
+            Sessions.openFiles(session.sessionId)
         if (filesShown) filesPanel.show()
-        else term.forceActiveFocus()
+        else (isTerminal ? term : view).forceActiveFocus()
     }
 
     // After an SSH session ends: keep the output, offer to reconnect.
@@ -467,20 +581,29 @@ Rectangle {
     // Sign-in card
     Rectangle {
         id: auth
-        visible: page.status === "authenticating" && page.session && page.session.prompt === "credentials"
+        visible: page.askStatus === "authenticating" && page.asker && page.asker.prompt === "credentials"
         anchors.centerIn: parent
         width: 360
         height: authColumn.implicitHeight + 40
         radius: 12
         color: PTheme.surfaceRaised
         border.color: PTheme.border
-        onVisibleChanged: if (visible) {
+        // Who is asking can change while the card is up (VNC, then its Files over SSH),
+        // so fill it in again for the new one.
+        property var filledFor: null
+        function fill() {
             pw.text = ""
-            if (userField.text === "" && page.session) {
-                const c = page.session.connection
+            if (page.asker !== filledFor) { userField.text = ""; filledFor = page.asker }
+            if (userField.text === "" && page.asker) {
+                const c = page.asker.connection
                 userField.text = c && c.username ? ((c.domain ? c.domain + "\\" : "") + c.username) : ""
             }
             (userField.visible && userField.text === "" ? userField : pw).forceActiveFocus()
+        }
+        onVisibleChanged: if (visible) fill()
+        Connections {
+            target: page
+            function onAskerChanged() { if (auth.visible) auth.fill() }
         }
 
         Column {
@@ -489,10 +612,10 @@ Rectangle {
             anchors.margins: 20
             spacing: 10
             Text {
-                text: !page.session ? ""
-                      : page.session.askKind === "passphrase" ? qsTr("Unlock your key")
-                      : page.session.askKind === "answer" ? qsTr("%1 asks a question").arg(page.session.name)
-                      : qsTr("Sign in to %1").arg(page.session.name)
+                text: !page.asker ? ""
+                      : page.asker.askKind === "passphrase" ? qsTr("Unlock your key")
+                      : page.asker.askKind === "answer" ? qsTr("%1 asks a question").arg(page.asker.name)
+                      : qsTr("Sign in to %1").arg(page.asker.name)
                 font.pixelSize: PTheme.fontLarge
                 font.weight: Font.Bold
                 color: PTheme.text
@@ -500,25 +623,25 @@ Rectangle {
             Text {
                 width: parent.width
                 wrapMode: Text.WordWrap
-                text: !page.session ? ""
-                      : page.isTerminal ? page.session.message
-                      : page.session.proto === "rdp"
-                        ? (page.session.message.indexOf("not accepted") >= 0
-                           ? page.session.message
+                text: !page.asker ? ""
+                      : (page.isTerminal || page.filesAsking) ? page.asker.message
+                      : page.asker.proto === "rdp"
+                        ? (page.asker.message.indexOf("not accepted") >= 0
+                           ? page.asker.message
                            : qsTr("Use your account on that computer. For a domain, type DOMAIN\\user."))
-                      : page.session.proto === "spice"
-                        ? (page.session.message.indexOf("not accepted") >= 0
-                           ? page.session.message
+                      : page.asker.proto === "spice"
+                        ? (page.asker.message.indexOf("not accepted") >= 0
+                           ? page.asker.message
                            : qsTr("The virtual machine's console asks for its SPICE password."))
-                      : page.session.needsUsername ? qsTr("The server asks for a user name and password.")
+                      : page.asker.needsUsername ? qsTr("The server asks for a user name and password.")
                       : qsTr("The server asks for its VNC password.")
-                color: page.session && page.session.message.indexOf("not accepted") >= 0 ? PTheme.danger : PTheme.textSecondary
+                color: page.asker && page.asker.message.indexOf("not accepted") >= 0 ? PTheme.danger : PTheme.textSecondary
                 font.pixelSize: PTheme.fontBody
             }
             PTextField {
                 id: userField
                 width: parent.width
-                visible: page.session && page.session.needsUsername
+                visible: page.asker && page.asker.needsUsername
                 placeholderText: qsTr("User name")
                 onAccepted: pw.forceActiveFocus()
             }
@@ -526,13 +649,13 @@ Rectangle {
                 id: pw
                 width: parent.width
                 echoMode: TextInput.Password
-                placeholderText: !page.session ? "" : page.session.askKind === "passphrase" ? qsTr("Passphrase")
-                                 : page.session.askKind === "answer" ? qsTr("Answer") : qsTr("Password")
+                placeholderText: !page.asker ? "" : page.asker.askKind === "passphrase" ? qsTr("Passphrase")
+                                 : page.asker.askKind === "answer" ? qsTr("Answer") : qsTr("Password")
                 onAccepted: page.submitCredentials()
             }
             CheckBox {
                 id: remember
-                visible: !page.session || page.session.askKind === "password"
+                visible: !page.asker || page.asker.askKind === "password"
                 checked: true
                 text: qsTr("Remember in the system keychain")
                 font.pixelSize: PTheme.fontBody
@@ -547,10 +670,10 @@ Rectangle {
             Row {
                 anchors.right: parent.right
                 spacing: 8
-                PButton { text: qsTr("Cancel"); onClicked: page.session.cancelCredentials() }
+                PButton { text: qsTr("Cancel"); onClicked: page.asker.cancelCredentials() }
                 PButton {
                     kind: "primary"
-                    text: page.session && page.session.askKind === "passphrase" ? qsTr("Unlock") : qsTr("Sign in")
+                    text: page.asker && page.asker.askKind === "passphrase" ? qsTr("Unlock") : qsTr("Sign in")
                     onClicked: page.submitCredentials()
                 }
             }
@@ -560,8 +683,8 @@ Rectangle {
     // Certificate check (RDP): who is this server?
     Rectangle {
         id: certCard
-        visible: page.status === "authenticating" && page.session && page.session.prompt === "certificate"
-        readonly property var cert: page.session ? page.session.certificate : ({})
+        visible: page.askStatus === "authenticating" && page.asker && page.asker.prompt === "certificate"
+        readonly property var cert: page.asker ? page.asker.certificate : ({})
         readonly property bool changed: cert && cert.changed === true
         readonly property bool hostKey: cert && cert.kind === "hostkey"
         readonly property bool vncKey: cert && cert.kind === "vnckey"
@@ -659,19 +782,19 @@ Rectangle {
             Row {
                 anchors.right: parent.right
                 spacing: 8
-                PButton { text: qsTr("Don't connect"); onClicked: page.session.answerCertificate(0) }
-                PButton { text: qsTr("Only this time"); onClicked: page.session.answerCertificate(2) }
+                PButton { text: qsTr("Don't connect"); onClicked: page.asker.answerCertificate(0) }
+                PButton { text: qsTr("Only this time"); onClicked: page.asker.answerCertificate(2) }
                 PButton {
                     kind: "primary"
                     text: certCard.changed ? qsTr("Trust the new one") : qsTr("Trust and connect")
-                    onClicked: page.session.answerCertificate(1)
+                    onClicked: page.asker.answerCertificate(1)
                 }
             }
         }
     }
 
     function submitCredentials() {
-        session.provideCredentials(userField.text, pw.text, remember.checked)
+        asker.provideCredentials(userField.text, pw.text, remember.checked)
     }
 
     component ToolIcon: Rectangle {

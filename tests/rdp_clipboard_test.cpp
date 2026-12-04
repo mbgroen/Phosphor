@@ -6,6 +6,8 @@
 //
 //   text <file>    offer the UTF-8 text in <file> as our clipboard
 //   image <file>   offer the picture in <file> as our clipboard
+//   files <path>…  offer files and folders (tab-separated) as our clipboard
+//   fetch          act as if the user switched away: fetch the server's files
 //   quit
 //
 // Whatever the server puts on its clipboard is written to <work dir>:
@@ -61,6 +63,7 @@ int main(int argc, char **argv)
             const mode_t now = umask(022);
             umask(now);
             printf(now == startMask ? "connected\n" : "connected, but the umask changed to %03o\n", unsigned(now));
+            QTimer::singleShot(1500, [&] { printf("files %s\n", session.acceptsFiles() ? "yes" : "no"); });
         }
         if (session.status() == QLatin1String("failed")) { exitCode = 1; app.quit(); }
     });
@@ -69,6 +72,12 @@ int main(int argc, char **argv)
         QFile f(file);
         if (f.open(QIODevice::WriteOnly)) f.write(text.toUtf8());
         printf("got text %s\n", qPrintable(file));
+    });
+    QObject::connect(&session, &Session::remoteClipboardFiles, [&](const QStringList &paths) {
+        printf("got files %s\n", qPrintable(paths.join(QLatin1Char('\t'))));
+    });
+    QObject::connect(&session, &Session::fileNotice, [&](const QString &text, qreal, bool done) {
+        if (done) printf("notice %s\n", qPrintable(text));
     });
     QObject::connect(&session, &Session::remoteClipboardImage, [&](const QImage &image) {
         const QString file = QStringLiteral("%1/remote-%2.png").arg(work).arg(++received);
@@ -90,6 +99,11 @@ int main(int argc, char **argv)
         } else if (cmd.startsWith(QLatin1String("image "))) {
             session.sendClipboardImage(QImage(arg));
             printf("offered image\n");
+        } else if (cmd.startsWith(QLatin1String("files "))) {
+            session.sendClipboardFiles(arg.split(QLatin1Char('\t')));
+            printf("offered files\n");
+        } else if (cmd == QLatin1String("fetch")) {
+            session.viewDeactivated();
         } else if (cmd == QLatin1String("quit")) {
             app.quit();
         }

@@ -21,7 +21,7 @@ Rectangle {
     signal menuRequested(Item item, real x, real y)
 
     readonly property bool live: Sessions.count >= 0 && Sessions.isOpen(connectionId)
-    readonly property bool hovered: mouse.containsMouse || actions.hovered
+    readonly property bool hovered: mouse.containsMouse || actions.hovered || starMouse.containsMouse
 
     height: PTheme.rowHeight + 4
     radius: PTheme.radius
@@ -87,7 +87,28 @@ Rectangle {
                 spacing: 5
                 anchors.verticalCenter: parent.verticalCenter
                 OsBadge { os: row.os; anchors.verticalCenter: parent.verticalCenter }
-                PIcon { visible: row.favorite; name: "star-fill"; size: 13; color: "#E8B93A"; anchors.verticalCenter: parent.verticalCenter }
+                // Click to star or unstar; the outline shows while hovering.
+                Item {
+                    width: 20; height: 20
+                    visible: row.favorite || row.hovered
+                    anchors.verticalCenter: parent.verticalCenter
+                    PIcon {
+                        anchors.centerIn: parent
+                        name: row.favorite ? "star-fill" : "star"
+                        size: 14
+                        color: row.favorite ? "#E8B93A" : (starMouse.containsMouse ? PTheme.text : PTheme.textTertiary)
+                    }
+                    MouseArea {
+                        id: starMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: Store.toggleFavorite(row.connectionId)
+                    }
+                    ToolTip.visible: starMouse.containsMouse
+                    ToolTip.delay: 500
+                    ToolTip.text: row.favorite ? qsTr("Remove from favorites") : qsTr("Add to favorites")
+                }
             }
         }
         Text {

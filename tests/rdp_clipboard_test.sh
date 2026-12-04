@@ -3,7 +3,10 @@
 # server in Docker, using build/phosphor-rdp-clipboard-test.
 #
 #   docker build -t phosphor-xrdp-test tests/xrdp
-#   docker run -d --rm --name phosphor-xrdp -p 127.0.0.1:3391:3389 phosphor-xrdp-test
+#   docker run -d --rm --name phosphor-xrdp --privileged -p 127.0.0.1:3391:3389 phosphor-xrdp-test
+#
+# --privileged lets xrdp show pasted files through FUSE (test 6); without it
+# that test is skipped.
 #   cmake --build build --target phosphor-rdp-clipboard-test
 #   tests/rdp_clipboard_test.sh
 #
@@ -67,6 +70,32 @@ sleep 1.5
 x xclip -selection clipboard -o -t image/bmp > "$work/back.bmp"
 python3 "$here/make_test_picture.py" --compare "$work/back.bmp" "$work/picture.png" \
     && pass "client picture arrived, identical" || { fail "client picture differs"; [ -n "${KEEP_LOG:-}" ] && cp "$work/back.bmp" "$KEEP_LOG.bmp"; }
+
+# 5. server -> client, files: fetched when the user switches away
+x sh -c 'mkdir -p ~/share && head -c 2500000 /dev/urandom > ~/share/remote.bin && echo hi > ~/share/r.txt'
+docker exec -u tester -e DISPLAY=:10 "$container" sh -c \
+    'printf "file:///home/tester/share/remote.bin\nfile:///home/tester/share/r.txt\n" | timeout 3 xclip -selection clipboard -t text/uri-list -i'
+sleep 2
+echo fetch >&3
+if wait_for '^got files' 20; then
+    dir=$(dirname "$(grep -m1 '^got files' "$work/out" | sed 's/^got files //' | cut -f1)")
+    want=$(docker exec "$container" md5sum /home/tester/share/remote.bin | cut -d' ' -f1)
+    [ "$(md5 -q "$dir/remote.bin" 2>/dev/null || md5sum "$dir/remote.bin" | cut -d' ' -f1)" == "$want" ] \
+        && [ "$(cat "$dir/r.txt")" == hi ] && pass "server files arrived, identical" || fail "server files differ"
+else fail "no files from the server"; fi
+
+# 6. client -> server, a file (xrdp reads it through its FUSE folder)
+head -c 3000000 /dev/urandom > "$work/mine.bin"
+echo "files $work/mine.bin" >&3
+sleep 2
+x xclip -selection clipboard -o -t text/uri-list > /dev/null
+p=$(docker exec "$container" pgrep -u tester xrdp-chansrv | head -1)
+got=$(docker exec "$container" nsenter -t "$p" -m -S 1001 -G 1001 timeout 60 md5sum /home/tester/thinclient_drives/.clipboard/mine.bin 2>/dev/null | cut -d' ' -f1)
+if [ -z "$got" ] && ! docker exec "$container" test -e /dev/fuse; then echo "SKIP: client file (run the container with --privileged)"
+else
+    [ "$got" == "$(md5 -q "$work/mine.bin" 2>/dev/null || md5sum "$work/mine.bin" | cut -d' ' -f1)" ] \
+        && pass "client file arrived, identical" || fail "client file differs or missing"
+fi
 
 echo quit >&3
 wait $pid

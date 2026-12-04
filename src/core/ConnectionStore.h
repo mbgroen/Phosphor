@@ -17,6 +17,7 @@ class ConnectionStore : public QAbstractListModel
     Q_OBJECT
     Q_PROPERTY(int count READ count NOTIFY countsChanged)
     Q_PROPERTY(int favoriteCount READ favoriteCount NOTIFY countsChanged)
+    Q_PROPERTY(int recentCount READ recentCount NOTIFY countsChanged)
     Q_PROPERTY(QVariantList groups READ groups NOTIFY countsChanged)
     Q_PROPERTY(QVariantMap protoCounts READ protoCounts NOTIFY countsChanged)
 
@@ -50,6 +51,7 @@ public:
 
     int count() const { return m_items.size(); }
     int favoriteCount() const;
+    int recentCount() const;
     QVariantList groups() const;
     QVariantMap protoCounts() const;
 
@@ -71,8 +73,12 @@ public:
     // A saved connection to the same place (protocol, server, port and user,
     // when given), so typing a known address doesn't create a copy.
     Q_INVOKABLE QString findMatching(const QVariantMap &connection) const;
+    // Any saved connection of this kind to this host, whatever its port or user.
+    QString findForHost(const QString &proto, const QString &host) const;
     Q_INVOKABLE void remove(const QString &id);
     Q_INVOKABLE void toggleFavorite(const QString &id);
+    // Empties "Recently used"; the session log keeps its own history.
+    Q_INVOKABLE void clearRecent();
     Q_INVOKABLE void markConnected(const QString &id, const QString &detectedSystem = {});
     Q_INVOKABLE int defaultPort(const QString &proto) const;
 

@@ -3,10 +3,15 @@ import QtQuick.Controls.Basic
 import QtQuick.Dialogs
 
 // The remote file browser beside an SSH terminal (SFTP over the same
-// connection): browse, drop files in to upload, download, rename, delete.
+// connection) or a VNC screen (SFTP over its own SSH connection): browse,
+// drop files in to upload, download, rename, delete.
 Rectangle {
     id: panel
     property var files: null                 // FileBrowser
+    property bool hasTerminal: true          // false beside a VNC screen: no "in the terminal" items
+    property string note: ""                 // while its own connection isn't ready (VNC: SSH)
+    property bool canRetry: false
+    signal retry()
     readonly property var transfers: files ? files.transfers : null
     signal closeRequested()
     signal focusTerminal()
@@ -550,7 +555,7 @@ Rectangle {
         MenuItem { text: qsTr("Copy path"); enabled: rowMenu.single; onTriggered: panel.files.copyPath(rowMenu.names[0]) }
         MenuItem {
             text: qsTr("Go there in the terminal")
-            visible: rowMenu.single && rowMenu.firstIsDir
+            visible: panel.hasTerminal && rowMenu.single && rowMenu.firstIsDir
             height: visible ? implicitHeight : 0
             onTriggered: { panel.files.changeTerminalFolder(rowMenu.names[0]); panel.focusTerminal() }
         }
@@ -574,7 +579,12 @@ Rectangle {
         MenuItem { text: qsTr("New folder…"); onTriggered: nameDialog.ask("mkdir", "") }
         MenuSeparator {}
         MenuItem { text: qsTr("Copy path"); onTriggered: panel.files.copyPath("") }
-        MenuItem { text: qsTr("Go here in the terminal"); onTriggered: { panel.files.changeTerminalFolder(""); panel.focusTerminal() } }
+        MenuItem {
+            text: qsTr("Go here in the terminal")
+            visible: panel.hasTerminal
+            height: visible ? implicitHeight : 0
+            onTriggered: { panel.files.changeTerminalFolder(""); panel.focusTerminal() }
+        }
         MenuItem { text: qsTr("Refresh"); onTriggered: panel.files.refresh() }
     }
 
@@ -707,5 +717,34 @@ Rectangle {
         ToolTip.visible: piMouse.containsMouse && pi.tip !== ""
         ToolTip.delay: 500
         ToolTip.text: tip
+    }
+
+    // Not ready yet: connecting, signing in, or it couldn't connect.
+    Rectangle {
+        anchors.fill: parent
+        anchors.topMargin: head.height
+        visible: panel.note !== ""
+        color: panel.color
+        MouseArea { anchors.fill: parent } // nothing underneath while this shows
+        Column {
+            anchors.centerIn: parent
+            width: parent.width - 48
+            spacing: 12
+            PIcon { anchors.horizontalCenter: parent.horizontalCenter; name: "folder"; size: 30; color: panel.textFaint }
+            Text {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                text: panel.note
+                font.pixelSize: PTheme.fontBody
+                color: panel.textDim
+            }
+            PButton {
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: panel.canRetry
+                text: qsTr("Try again")
+                onClicked: panel.retry()
+            }
+        }
     }
 }
