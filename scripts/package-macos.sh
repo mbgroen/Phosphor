@@ -36,6 +36,22 @@ EOF
 # Plugins we don't use that drag in extra Homebrew libraries (QtPdf, …).
 rm -f "$APP"/Contents/PlugIns/imageformats/libqpdf.dylib
 
+# OpenSSL's "legacy" module (DES, for VNC passwords) is loaded at run time
+# from a folder, so macdeployqt doesn't see it. Phosphor points OpenSSL at
+# PlugIns/ossl-modules when that folder exists.
+crypto=$(otool -L "$BUILD/Phosphor.app/Contents/MacOS/Phosphor" | awk '/libcrypto/{print $1; exit}')
+legacy="$(dirname "$crypto")/ossl-modules/legacy.dylib"
+[[ -f "$legacy" ]] || { echo "error: no OpenSSL legacy module at $legacy" >&2; exit 1; }
+mkdir -p "$APP/Contents/PlugIns/ossl-modules"
+cp "$legacy" "$APP/Contents/PlugIns/ossl-modules/legacy.dylib"
+chmod u+w "$APP/Contents/PlugIns/ossl-modules/legacy.dylib"
+install_name_tool -id "@executable_path/../PlugIns/ossl-modules/legacy.dylib" \
+    "$APP/Contents/PlugIns/ossl-modules/legacy.dylib"
+otool -L "$APP/Contents/PlugIns/ossl-modules/legacy.dylib" | awk 'NR>1 && /libcrypto/{print $1}' | while read -r dep; do
+    install_name_tool -change "$dep" "@executable_path/../Frameworks/$(basename "$dep")" \
+        "$APP/Contents/PlugIns/ossl-modules/legacy.dylib"
+done
+
 # Give every bundled library an install name inside the bundle (macdeployqt
 # rewrites the references but leaves each framework's own ID pointing at
 # Homebrew; harmless at runtime, but it hides real problems in the check below).
@@ -61,9 +77,18 @@ minos=$(find "$APP" -type f -print0 | xargs -0 file | grep "Mach-O" | cut -d: -f
 /usr/libexec/PlistBuddy -c "Set :LSMinimumSystemVersion ${minos:-13.0}" "$APP/Contents/Info.plist"
 echo "Runs on macOS ${minos:-13.0} or later"
 
-# Ad-hoc signature so macOS will run the modified bundle. Replace "-" with a
-# Developer ID identity (and notarize) for public releases.
-codesign --force --deep --sign - "$APP"
+# Sign the bundle. With the "Phosphor Code Signing" certificate (in the
+# Keychain, or named in PHOSPHOR_SIGN_IDENTITY), every release carries the
+# same signature, so the Keychain keeps trusting Phosphor after an update.
+# Without it, an ad-hoc signature (macOS asks again after each update).
+# See packaging/macos/SIGNING.md.
+IDENTITY="${PHOSPHOR_SIGN_IDENTITY:-}"
+if [[ -z "$IDENTITY" ]] && security find-identity -p codesigning | grep -q '"Phosphor Code Signing"'; then
+    IDENTITY="Phosphor Code Signing"
+fi
+codesign --force --deep --sign "${IDENTITY:--}" "$APP"
+echo "Signed as: ${IDENTITY:-ad-hoc}"
+codesign --display --requirements - "$APP" 2>&1 | grep designated || true
 
 VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$APP/Contents/Info.plist")
 hdiutil create -volname "Phosphor" -srcfolder "$APP" -ov -format UDZO \

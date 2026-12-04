@@ -47,6 +47,28 @@ ApplicationWindow {
     Binding { target: Nearby; property: "active"; value: window.showingNearby }
     Component.onCompleted: Nearby.refresh()
 
+    // Full screen that a session's button turned on. It ends with the
+    // session: leaving the session page (Disconnect, Close, going back to
+    // the connections) puts the window back the way it was before.
+    property bool fullScreenForSession: false
+    property int visibilityBeforeFullScreen: Window.Windowed
+    function toggleSessionFullScreen() {
+        if (visibility === Window.FullScreen) {
+            leaveSessionFullScreen()
+        } else {
+            visibilityBeforeFullScreen = visibility
+            fullScreenForSession = true
+            showFullScreen()
+        }
+    }
+    function leaveSessionFullScreen() {
+        if (visibility === Window.FullScreen)
+            visibilityBeforeFullScreen === Window.Maximized ? showMaximized() : showNormal()
+        fullScreenForSession = false
+    }
+    onVisibilityChanged: if (visibility !== Window.FullScreen) fullScreenForSession = false
+    onShowingSessionChanged: if (!showingSession && fullScreenForSession) leaveSessionFullScreen()
+
     function select(key) {
         selection = key
         if (!showingSession && !showingHistory && !showingNearby)
@@ -125,7 +147,7 @@ ApplicationWindow {
                 sidebarShown: sidebar.visible
                 onClosed: Sessions.close(sessionId)
                 onToggleSidebar: window.sidebarHiddenInSession = !window.sidebarHiddenInSession
-                onToggleFullScreen: window.visibility === Window.FullScreen ? window.showNormal() : window.showFullScreen()
+                onToggleFullScreen: window.toggleSessionFullScreen()
             }
         }
     }

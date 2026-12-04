@@ -1,6 +1,8 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import QtQuick.Dialogs
+import QtCore
 import "Systems.js" as Systems
 
 // Add / edit a connection. General settings plus per-protocol options
@@ -10,6 +12,10 @@ Popup {
     property var conn: ({})
     property bool isNew: true
     property string password: ""
+    // Remove the saved password when the connection is saved.
+    property bool forgetPassword: false
+    readonly property bool hasSavedPassword: !isNew && !forgetPassword && Credentials.revision >= 0
+                                             && Credentials.hasSavedPassword(conn.id || "")
     signal saved(string connectionId, bool connectNow)
 
     modal: true
@@ -30,6 +36,7 @@ Popup {
         conn = Store.get(connectionId)
         isNew = false
         password = ""
+        forgetPassword = false
         tabs.currentIndex = 0
         open()
     }
@@ -39,6 +46,7 @@ Popup {
         if (prefill) for (const k in prefill) conn[k] = prefill[k]
         isNew = true
         password = ""
+        forgetPassword = false
         tabs.currentIndex = 0
         open()
     }
@@ -71,6 +79,7 @@ Popup {
         if (!conn.host || conn.host.trim() === "") { hostField.forceActiveFocus(); return }
         const id = Store.save(conn)
         if (password !== "") Credentials.setPassword(id, password)
+        else if (forgetPassword) Credentials.removePassword(id)
         close()
         saved(id, connectNow)
     }
@@ -230,13 +239,34 @@ Popup {
                     FormRow {
                         width: parent.width - 44
                         label: qsTr("Password")
-                        hint: editor.isNew ? qsTr("Stored in the system keychain, never in Phosphor's files. Leave empty to be asked.")
-                                           : qsTr("Leave empty to keep the saved password.")
-                        PTextField {
+                        hint: editor.password !== ""
+                              ? (editor.hasSavedPassword ? qsTr("Replaces the saved password when you save.")
+                                                         : qsTr("Saved in your %1 when you save, never in Phosphor's files.").arg(Credentials.storeName()))
+                              : editor.hasSavedPassword
+                              ? qsTr("A password is saved in your %1 and is used to sign in. Type a new one to replace it.").arg(Credentials.storeName())
+                              : editor.forgetPassword
+                              ? qsTr("The saved password is removed when you save. You'll be asked when you connect.")
+                              : qsTr("Leave empty to be asked when you connect.")
+                        Row {
                             width: parent.width
-                            echoMode: TextInput.Password
-                            text: editor.password
-                            onTextEdited: editor.password = text
+                            spacing: 8
+                            PTextField {
+                                id: passwordField
+                                width: parent.width - (forgetButton.visible ? forgetButton.width + 8 : 0)
+                                echoMode: TextInput.Password
+                                text: editor.password
+                                // Dots plus a word, so a saved password doesn't look like an empty field.
+                                placeholderText: editor.hasSavedPassword ? "••••••••   " + qsTr("Saved in %1").arg(Credentials.storeName()) : ""
+                                onTextEdited: editor.password = text
+                            }
+                            PButton {
+                                id: forgetButton
+                                visible: editor.hasSavedPassword && editor.password === ""
+                                kind: "secondary"
+                                text: qsTr("Forget")
+                                anchors.verticalCenter: passwordField.verticalCenter
+                                onClicked: editor.forgetPassword = true
+                            }
                         }
                     }
                     FormRow {
@@ -489,13 +519,76 @@ Popup {
                         width: parent.width - 44
                         spacing: 12
                         FormRow {
+                            id: keyRow
                             label: qsTr("Private key")
-                            PTextField {
-                                width: parent.width
-                                mono: true
-                                text: editor.opt("ssh", "identityFile") || ""
-                                placeholderText: "~/.ssh/id_ed25519"
-                                onTextEdited: editor.setOpt("ssh", "identityFile", text)
+                            // The keys in ~/.ssh, found when the editor opens or a key is picked.
+                            property var keys: []
+                            property string error: ""
+                            readonly property string current: editor.opt("ssh", "identityFile") || ""
+                            readonly property var currentKey: {
+                                for (const k of keys) if (k.path === current) return k
+                                return current ? SshKeys.inspect(current) : null
+                            }
+                            function refresh() { keys = SshKeys.list() }
+                            function pick(path) {
+                                error = ""
+                                editor.setOpt("ssh", "identityFile", path)
+                                refresh()
+                            }
+                            Component.onCompleted: refresh()
+                            Connections {
+                                target: editor
+                                function onVisibleChanged() { if (editor.visible) keyRow.refresh() }
+                            }
+
+                            hintColor: error || (currentKey && !currentKey.ok) ? PTheme.danger : PTheme.textTertiary
+                            hint: {
+                                if (error) return error
+                                if (!current) return qsTr("Phosphor uses ssh-agent and your usual keys in ~/.ssh, the same as the ssh command.")
+                                const k = currentKey
+                                if (!k || !k.ok) return k && k.error ? k.error : ""
+                                const parts = [qsTr("%1 key").arg(k.type || qsTr("SSH")) + " · " + k.path]
+                                if (k.comment) parts.push(k.comment)
+                                parts.push(k.encrypted ? qsTr("asks for its passphrase") : qsTr("no passphrase"))
+                                return parts.join(" · ")
+                            }
+
+                            ComboBox {
+                                id: keyChoice
+                                width: Math.min(320, parent ? parent.width : 320)
+                                textRole: "t"
+                                valueRole: "k"
+                                model: {
+                                    const m = [{ k: "", t: qsTr("Automatic") }]
+                                    let found = false
+                                    for (const key of keyRow.keys) {
+                                        m.push({ k: key.path, t: key.name + (key.type ? "  (" + key.type + ")" : "") })
+                                        if (key.path === keyRow.current) found = true
+                                    }
+                                    if (keyRow.current && !found)
+                                        m.push({ k: keyRow.current, t: keyRow.current.split(/[\\/]/).pop() })
+                                    m.push({ k: "\u0001other", t: qsTr("Other key…") })
+                                    return m
+                                }
+                                currentIndex: Math.max(0, indexOfValue(keyRow.current))
+                                onActivated: {
+                                    if (currentValue === "\u0001other") {
+                                        currentIndex = Qt.binding(() => Math.max(0, indexOfValue(keyRow.current)))
+                                        keyDialog.open()
+                                    } else {
+                                        keyRow.pick(currentValue)
+                                    }
+                                }
+                            }
+                            FileDialog {
+                                id: keyDialog
+                                title: qsTr("Choose your SSH private key")
+                                currentFolder: StandardPaths.writableLocation(StandardPaths.HomeLocation) + "/.ssh"
+                                onAccepted: {
+                                    const r = SshKeys.inspect(selectedFile.toString())
+                                    if (r.ok) keyRow.pick(r.path)
+                                    else keyRow.error = r.error
+                                }
                             }
                         }
                         FormRow {

@@ -28,6 +28,8 @@ qt_add_executable(Phosphor
     src/core/ConnectionStore.h src/core/ConnectionStore.cpp
     src/core/ConnectionFilter.h src/core/ConnectionFilter.cpp
     src/core/NetworkBrowser.h src/core/NetworkBrowser.cpp
+    src/core/OpenSsl.h src/core/OpenSsl.cpp
+    src/core/SshKeys.h src/core/SshKeys.cpp
     src/core/HistoryStore.h src/core/HistoryStore.cpp
     src/core/Credentials.h src/core/Credentials.cpp
     src/core/QuickConnect.h src/core/QuickConnect.cpp
@@ -130,6 +132,33 @@ qt_add_qml_module(Phosphor
 
 target_include_directories(Phosphor PRIVATE src)
 
+if(APPLE)
+    # Credentials lists the Keychain items older versions saved
+    target_link_libraries(Phosphor PRIVATE "-framework Security" "-framework CoreFoundation")
+
+    # Sign with the "Phosphor Code Signing" certificate when it's in the
+    # Keychain, so the Keychain recognises every build as the same app and
+    # doesn't ask again for saved passwords. Without it, the linker's ad-hoc
+    # signature is kept. See packaging/macos/SIGNING.md.
+    if(NOT DEFINED PHOSPHOR_CODESIGN_IDENTITY)
+        execute_process(COMMAND security find-identity -p codesigning
+                        OUTPUT_VARIABLE _identities ERROR_QUIET)
+        if(_identities MATCHES "\"Phosphor Code Signing\"")
+            set(PHOSPHOR_CODESIGN_IDENTITY "Phosphor Code Signing")
+        else()
+            set(PHOSPHOR_CODESIGN_IDENTITY "")
+        endif()
+    endif()
+    set(PHOSPHOR_CODESIGN_IDENTITY "${PHOSPHOR_CODESIGN_IDENTITY}" CACHE STRING
+        "Code signing identity for Phosphor.app (empty: ad-hoc)")
+    if(PHOSPHOR_CODESIGN_IDENTITY)
+        message(STATUS "Signing Phosphor.app as \"${PHOSPHOR_CODESIGN_IDENTITY}\"")
+        add_custom_command(TARGET Phosphor POST_BUILD
+            COMMAND codesign --force --sign "${PHOSPHOR_CODESIGN_IDENTITY}" "$<TARGET_BUNDLE_DIR:Phosphor>"
+            VERBATIM)
+    endif()
+endif()
+
 if(WIN32)
     # Program icon and version details for Explorer
     set(PHOSPHOR_ICO ${CMAKE_SOURCE_DIR}/packaging/windows/Phosphor.ico)
@@ -207,6 +236,33 @@ add_executable(phosphor-nearby-test EXCLUDE_FROM_ALL
 )
 target_include_directories(phosphor-nearby-test PRIVATE src)
 target_link_libraries(phosphor-nearby-test PRIVATE Qt6::Core Qt6::Network)
+
+# OpenSSL still works after a VNC password check: cmake --build build --target phosphor-openssl-test
+add_executable(phosphor-openssl-test EXCLUDE_FROM_ALL
+    tests/openssl_test.cpp
+    src/core/OpenSsl.h src/core/OpenSsl.cpp
+)
+target_include_directories(phosphor-openssl-test PRIVATE src)
+target_link_libraries(phosphor-openssl-test PRIVATE Qt6::Core PkgConfig::VNCCLIENT PkgConfig::LIBCRYPTO)
+
+# The SSH key picker's key finder: cmake --build build --target phosphor-sshkeys-test
+add_executable(phosphor-sshkeys-test EXCLUDE_FROM_ALL
+    tests/sshkeys_test.cpp
+    src/core/SshKeys.h src/core/SshKeys.cpp
+)
+target_include_directories(phosphor-sshkeys-test PRIVATE src)
+target_link_libraries(phosphor-sshkeys-test PRIVATE Qt6::Core)
+
+# Password storage, under a test service name: cmake --build build --target phosphor-credentials-test
+add_executable(phosphor-credentials-test EXCLUDE_FROM_ALL
+    tests/credentials_test.cpp
+    src/core/Credentials.h src/core/Credentials.cpp
+)
+target_include_directories(phosphor-credentials-test PRIVATE src)
+target_link_libraries(phosphor-credentials-test PRIVATE Qt6::Core Qt6Keychain::Qt6Keychain)
+if(APPLE)
+    target_link_libraries(phosphor-credentials-test PRIVATE "-framework Security" "-framework CoreFoundation")
+endif()
 
 # AES-EAX against the published test vectors: cmake --build build --target phosphor-eax-test
 add_executable(phosphor-eax-test EXCLUDE_FROM_ALL

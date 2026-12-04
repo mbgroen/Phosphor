@@ -33,6 +33,11 @@ strip "$STAGE/Phosphor.exe"
 "$PREFIX/bin/windeployqt6.exe" --release --qmldir qml --no-translations --no-system-d3d-compiler \
     --no-opengl-sw --compiler-runtime "$STAGE/Phosphor.exe"
 
+# OpenSSL's "legacy" module (DES, for VNC passwords) is loaded at run time
+# from a folder; Phosphor points OpenSSL at ossl-modules next to the program.
+mkdir -p "$STAGE/ossl-modules"
+cp "$PREFIX/lib/ossl-modules/legacy.dll" "$STAGE/ossl-modules/"
+
 # Every other DLL from MSYS2 that the program or a plugin needs, recursively.
 copy_deps() {
     local changed=1

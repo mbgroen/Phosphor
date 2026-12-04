@@ -10,6 +10,8 @@
 #include "core/Credentials.h"
 #include "core/HistoryStore.h"
 #include "core/NetworkBrowser.h"
+#include "core/OpenSsl.h"
+#include "core/SshKeys.h"
 #include "core/PreviewCache.h"
 #include "core/QuickConnect.h"
 #include "core/Reachability.h"
@@ -28,6 +30,7 @@ int main(int argc, char *argv[])
     app.setOrganizationDomain(QStringLiteral("phosphor.app"));
     app.setApplicationName(QStringLiteral("Phosphor"));
     app.setApplicationVersion(QStringLiteral(PHOSPHOR_VERSION));
+    loadOpenSslProviders();
     app.setWindowIcon(QIcon(QStringLiteral(":/qt/qml/Phosphor/icons/app.svg")));
 
     // Same controls on every platform: the look is defined by our QML, not the OS.
@@ -44,6 +47,7 @@ int main(int argc, char *argv[])
     Reachability reachability(&connections);
     ConnectionFilter filter;
     NetworkBrowser nearby;
+    SshKeys sshKeys;
     filter.setSourceModel(&connections);
 
     qmlRegisterUncreatableType<Session>("Phosphor.Core", 1, 0, "Session", QStringLiteral("Created by SessionManager"));
@@ -58,6 +62,7 @@ int main(int argc, char *argv[])
     ctx->setContextProperty(QStringLiteral("History"), &history);
     ctx->setContextProperty(QStringLiteral("Credentials"), &credentials);
     ctx->setContextProperty(QStringLiteral("QuickConnect"), &quickConnect);
+    ctx->setContextProperty(QStringLiteral("SshKeys"), &sshKeys);
     ctx->setContextProperty(QStringLiteral("Sessions"), &sessions);
     ctx->setContextProperty(QStringLiteral("Prefs"), &prefs);
     ctx->setContextProperty(QStringLiteral("Reachability"), &reachability);

@@ -11,6 +11,8 @@
 #include <QStandardPaths>
 #include <QPointer>
 #include <QRegularExpression>
+
+#include <algorithm>
 #include <cstdarg>
 #include <cstring>
 #include <mutex>
@@ -275,11 +277,19 @@ void VncSession::run()
     // first type in the server's list that we allow. If the server offers
     // nothing else, the second attempt allows it.
     bool allowNone = !automatic;
+    // VeNCrypt and TLS need a certificate we can check; home servers such as
+    // wayvnc on a Raspberry Pi use a self-signed one, which libvncclient
+    // refuses. They list VeNCrypt first but also offer RSA-AES, which checks
+    // the server's key the way RealVNC Viewer does, so automatic sign-in
+    // falls back to that.
+    bool allowTls = true;
 
     rfbClient *client = nullptr;
     for (int attempt = 0;; ++attempt) {
         m_offeredTypes.clear();
         m_noCommonType = false;
+        m_selectedType = -1;
+        m_certRefused = false;
         client = rfbGetClient(8, 3, 4); // 32-bit RGBX
         rfbClientSetClientData(client, kTag, this);
         client->GetPassword = cbGetPassword;
@@ -291,7 +301,11 @@ void VncSession::run()
         client->GotXCutText = cbCutText;
         client->GotXCutTextUTF8 = cbCutTextUtf8;
         applySettings(client);
-        const std::vector<uint32_t> schemes = authSchemesFor(automatic ? QStringLiteral("automatic") : method, allowNone);
+        std::vector<uint32_t> schemes = authSchemesFor(automatic ? QStringLiteral("automatic") : method, allowNone);
+        if (!allowTls)
+            schemes.erase(std::remove_if(schemes.begin(), schemes.end(),
+                                         [](uint32_t t) { return t == rfbVeNCrypt || t == rfbTLS; }),
+                          schemes.end());
         SetClientAuthSchemes(client, schemes.data(), int(schemes.size()));
         client->serverHost = strdup(hostBytes.constData());
         client->serverPort = port > 0 ? port : 5900;
@@ -320,9 +334,18 @@ void VncSession::run()
         releaseSocket();
         m_client = nullptr;
         m_relay.reset();
-        if (!m_stop && attempt == 0 && automatic && !allowNone && m_noCommonType
+        if (!m_stop && automatic && !allowNone && m_noCommonType
             && m_offeredTypes.contains(rfbNoAuth)) {
             allowNone = true; // the server only offers "None"
+            m_lastError.clear();
+            continue;
+        }
+        const bool offersRsaAes = std::any_of(m_offeredTypes.cbegin(), m_offeredTypes.cend(), [](int t) {
+            return t == VncRsaAes::kRA2 || t == VncRsaAes::kRA2ne || t == VncRsaAes::kRA2_256 || t == VncRsaAes::kRA2ne_256;
+        });
+        if (!m_stop && automatic && allowTls && !m_authFailed && !m_sentRsaCredentials
+            && (m_selectedType == rfbVeNCrypt || m_selectedType == rfbTLS) && offersRsaAes) {
+            allowTls = false; // VeNCrypt didn't work out; use RSA-AES
             m_lastError.clear();
             continue;
         }
@@ -465,6 +488,12 @@ QString VncSession::classifyFailure(QString *outcome) const
         *outcome = QStringLiteral("auth");
         return tr("The server did not accept the user name or password.");
     }
+    if (m_certRefused) {
+        *outcome = QStringLiteral("failed");
+        return tr("%1 uses a certificate Phosphor can't check (it's probably self-signed), "
+                  "so the encrypted VeNCrypt sign-in was refused. If the server offers another "
+                  "sign-in method, choose it under Advanced.").arg(host());
+    }
     if (m_noCommonType || e.contains(QLatin1String("security type"), Qt::CaseInsensitive)) {
         *outcome = QStringLiteral("failed");
         QStringList names;
@@ -496,6 +525,9 @@ void VncSession::onLog(const QString &line, bool error)
     // one we allow (libvncclient reports both only as information).
     static const QRegularExpression offered(QStringLiteral("Received security type (\\d+)"));
     if (const auto m = offered.match(line); m.hasMatch()) m_offeredTypes.append(m.captured(1).toInt());
+    static const QRegularExpression selected(QStringLiteral("Selected Security Scheme (\\d+)"));
+    if (const auto m = selected.match(line); m.hasMatch()) m_selectedType = m.captured(1).toInt();
+    if (line.startsWith(QLatin1String("Could not verify server certificate"))) m_certRefused = true;
     if (line.startsWith(QLatin1String("Unknown authentication scheme"))) {
         m_noCommonType = true;
         m_lastError = line;

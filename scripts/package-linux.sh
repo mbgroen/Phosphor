@@ -40,6 +40,14 @@ export EXTRA_QT_MODULES="svg"
 export LD_LIBRARY_PATH="$DEPS/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export LDAI_OUTPUT="Phosphor-$VERSION-linux-$ARCH.AppImage"
 export PATH="$PWD/$TOOLS:$PATH"
+# OpenSSL's "legacy" module (DES, for VNC passwords) is loaded at run time
+# from a folder; Phosphor points OpenSSL at usr/lib/ossl-modules. The bundled
+# libcrypto is the one the module was built for.
+crypto=$(ldd build-linux/Phosphor | awk '/libcrypto/{print $3; exit}')
+legacy="$(dirname "$crypto")/ossl-modules/legacy.so"
+[ -f "$legacy" ] || { echo "error: no OpenSSL legacy module at $legacy" >&2; exit 1; }
+mkdir -p build-linux/AppDir/usr/lib/ossl-modules
+cp "$legacy" build-linux/AppDir/usr/lib/ossl-modules/
 (cd build-linux && linuxdeploy --appdir AppDir \
     --desktop-file AppDir/usr/share/applications/phosphor.desktop \
     --icon-file "$OLDPWD/packaging/png/phosphor-256.png" --icon-filename phosphor \

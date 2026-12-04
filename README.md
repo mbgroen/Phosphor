@@ -61,6 +61,8 @@ your system asks once whether you trust them:
 
 - **macOS**: open the DMG, drag Phosphor to Applications, then right-click it
   and choose **Open**. (Or run `xattr -dr com.apple.quarantine /Applications/Phosphor.app`.)
+  Phosphor is signed with its own certificate, so once you let it use its
+  saved passwords in the Keychain, updates keep that permission.
 - **Windows**: if SmartScreen says it protected your PC, click **More info**,
   then **Run anyway**.
 - **Linux**: make the file executable (`chmod +x Phosphor-*.AppImage`) and run
@@ -107,7 +109,8 @@ your system asks once whether you trust them:
 - A full terminal: 256 colours and true colour, Unicode and emoji, 10,000
   lines of scrollback, selection, copy and paste, and the mouse in vim, htop and tmux.
 - Signs in with your SSH agent, your keys (with passphrase), a password or
-  keyboard-interactive. Reads `~/.ssh/config` (host aliases, `User`, `Port`,
+  keyboard-interactive. Pick a key from the ones in `~/.ssh` instead of
+  typing its path; Phosphor only offers private keys. Reads `~/.ssh/config` (host aliases, `User`, `Port`,
   `IdentityFile`, `ProxyJump`) and checks host keys against `~/.ssh/known_hosts`,
   just like the `ssh` command.
 - **SFTP file browser** next to the terminal: browse, upload and download files
@@ -238,7 +241,15 @@ tests/vnc_auth_test.sh
 # Nearby: the mDNS message code, then a 5-second look at your network
 cmake --build build --target phosphor-nearby-test
 build/phosphor-nearby-test
+
+# OpenSSL still works after a VNC password check; the SSH key finder;
+# password storage (under a test name in the keychain)
+cmake --build build --target phosphor-openssl-test phosphor-sshkeys-test phosphor-credentials-test
+build/phosphor-openssl-test && build/phosphor-sshkeys-test && build/phosphor-credentials-test
 ```
+
+Signing the macOS app so the Keychain keeps trusting it across updates is
+described in [packaging/macos/SIGNING.md](packaging/macos/SIGNING.md).
 
 ## Project layout
 

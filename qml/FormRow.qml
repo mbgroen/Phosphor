@@ -5,6 +5,7 @@ Item {
     id: row
     property string label
     property string hint
+    property color hintColor: PTheme.textTertiary
     default property alias content: holder.data
     width: parent ? parent.width : 400
     height: Math.max(30, holder.childrenRect.height) + (hint ? hintText.implicitHeight + 3 : 0)
@@ -32,6 +33,6 @@ Item {
         text: row.hint
         wrapMode: Text.WordWrap
         font.pixelSize: PTheme.fontSmall
-        color: PTheme.textTertiary
+        color: row.hintColor
     }
 }

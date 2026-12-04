@@ -98,5 +98,7 @@ private:
     bool m_wasConnected = false;
     bool m_authFailed = false;
     QList<int> m_offeredTypes;  // the sign-in methods the server listed
+    bool m_certRefused = false;  // VeNCrypt: the server certificate couldn't be verified
+    int m_selectedType = -1;     // the type libvncclient picked (from its log)
     bool m_noCommonType = false; // ... and none of them was one we allow
 };

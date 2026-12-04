@@ -66,7 +66,9 @@ check "Cancel while waiting is instant" "cancelled in 0 ms" \
 kill $idrac_pid $silent_pid 2>/dev/null; wait $idrac_pid $silent_pid 2>/dev/null
 
 echo "== wayvnc"
-check "RSA-AES, user and password"      ok "$BIN" 127.0.0.1 5910 tester phosphor-test
+# Offers VeNCrypt (self-signed certificate) first, like a Raspberry Pi:
+# automatic sign-in has to fall back to RSA-AES.
+check "RSA-AES after VeNCrypt, user and password" ok "$BIN" 127.0.0.1 5910 tester phosphor-test
 check "wrong password refused"          "failed The server did not accept the user name or password." \
     env VNC_EXPECT_FAIL=1 "$BIN" 127.0.0.1 5910 tester wrong
 
