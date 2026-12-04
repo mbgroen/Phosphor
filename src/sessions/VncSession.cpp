@@ -127,11 +127,13 @@ void closeSocket(rfbSocket s) { closesocket(s); }
 bool setNonBlocking(rfbSocket s) { u_long on = 1; return ioctlsocket(s, FIONBIO, &on) == 0; }
 bool inProgress() { const int e = WSAGetLastError(); return e == WSAEWOULDBLOCK || e == WSAEINPROGRESS; }
 void shutdownSocket(rfbSocket s) { shutdown(s, SD_BOTH); }
+QString resolveError(int err) { return QString::fromWCharArray(gai_strerrorW(err)); }
 #else
 void closeSocket(rfbSocket s) { ::close(s); }
 bool setNonBlocking(rfbSocket s) { const int f = fcntl(s, F_GETFL); return f >= 0 && fcntl(s, F_SETFL, f | O_NONBLOCK) == 0; }
 bool inProgress() { return errno == EINPROGRESS || errno == EWOULDBLOCK; }
 void shutdownSocket(rfbSocket s) { shutdown(s, SHUT_RDWR); }
+QString resolveError(int err) { return QString::fromLocal8Bit(gai_strerror(err)); }
 #endif
 
 constexpr int kConnectTimeoutMs = 15000;
@@ -381,7 +383,7 @@ qintptr VncSession::connectSocket(const QByteArray &hostName, int port)
     addrinfo *res = nullptr;
     const QByteArray portText = QByteArray::number(port);
     if (const int err = getaddrinfo(hostName.isEmpty() ? "localhost" : hostName.constData(), portText.constData(), &hints, &res)) {
-        m_lastError = tr("Couldn't resolve %1 (%2)").arg(host(), QString::fromLocal8Bit(gai_strerror(err)));
+        m_lastError = tr("Couldn't resolve %1 (%2)").arg(host(), resolveError(err));
         return RFB_INVALID_SOCKET;
     }
     rfbSocket result = RFB_INVALID_SOCKET;
@@ -409,7 +411,7 @@ qintptr VncSession::connectSocket(const QByteArray &hostName, int port)
                     socklen_t len = sizeof soErr;
                     getsockopt(s, SOL_SOCKET, SO_ERROR, reinterpret_cast<char *>(&soErr), &len);
                     ok = soErr == 0 && FD_ISSET(s, &wr);
-                    if (!ok) m_lastError = tr("Unable to connect to VNC server (%1)").arg(QString::fromLocal8Bit(strerror(soErr)));
+                    if (!ok) m_lastError = tr("Unable to connect to VNC server (%1)").arg(qt_error_string(soErr));
                     break;
                 }
                 if (!ok && m_lastError.isEmpty() && !m_stop) m_lastError = tr("Unable to connect to VNC server: timed out");
