@@ -27,6 +27,9 @@ trap 'rm -rf "$SRC"' EXIT
 SUDO=$([ "$(id -u)" = 0 ] && echo "" || echo sudo)
 
 $SUDO apt-get update
+# GitHub's Ubuntu 22.04 image ships libunwind-14-dev, which conflicts with the
+# libunwind-dev that libgstreamer1.0-dev needs.
+if dpkg -s libunwind-14-dev > /dev/null 2>&1; then $SUDO apt-get remove -y libunwind-14-dev; fi
 $SUDO apt-get install -y --no-install-recommends \
     build-essential cmake ninja-build pkg-config libtool-bin curl ca-certificates file git python3-pip python3-venv \
     libssl-dev zlib1g-dev libjpeg-turbo8-dev libpng-dev liblzo2-dev libgcrypt20-dev \
