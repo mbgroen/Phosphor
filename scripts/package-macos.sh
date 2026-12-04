@@ -14,7 +14,7 @@ KEYCHAIN_PREFIX="$(brew --prefix qtkeychain)"
 
 # spice-client-glib for SPICE, built without GTK (scripts/build-spice.sh).
 SPICE_PREFIX="${PHOSPHOR_SPICE_PREFIX:-$ROOT/build-deps/spice}"
-export PKG_CONFIG_PATH="$SPICE_PREFIX/lib/pkgconfig:$(brew --prefix openssl@4)/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+export PKG_CONFIG_PATH="$SPICE_PREFIX/lib/pkgconfig:$SPICE_PREFIX/share/pkgconfig:$(brew --prefix openssl@4)/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 if ! pkg-config --exists spice-client-glib-2.0; then
     "$ROOT/scripts/build-spice.sh" "$SPICE_PREFIX"
 fi

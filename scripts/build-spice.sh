@@ -33,7 +33,7 @@ fetch() { # url, sha256
 python3 -m venv "$SRC/py"
 "$SRC/py/bin/pip" install -q "meson==1.8.2" "ninja==1.11.1.4" pyparsing six
 export PATH="$SRC/py/bin:$PATH"
-export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig:$PREFIX/share/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 
 # spice-protocol (headers only), when the system's is older than spice-gtk needs.
 if ! pkg-config --atleast-version="$SPICE_PROTOCOL_VERSION" spice-protocol; then

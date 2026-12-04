@@ -44,7 +44,7 @@ $SUDO apt-get install -y --no-install-recommends \
 [ $ONLY_SYSTEM = 1 ] && exit 0
 
 mkdir -p "$PREFIX"
-export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig:$PREFIX/lib/$(gcc -dumpmachine)/pkgconfig"
+export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig:$PREFIX/lib/$(gcc -dumpmachine)/pkgconfig:$PREFIX/share/pkgconfig"
 export CMAKE_PREFIX_PATH="$PREFIX"
 
 # Qt
