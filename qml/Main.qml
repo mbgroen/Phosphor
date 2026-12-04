@@ -47,9 +47,10 @@ ApplicationWindow {
     Binding { target: Nearby; property: "active"; value: window.showingNearby }
     Component.onCompleted: Nearby.refresh()
 
-    // Full screen that a session's button turned on. It ends with the
-    // session: leaving the session page (Disconnect, Close, going back to
-    // the connections) puts the window back the way it was before.
+    // Full screen that a session's button turned on. It stays while you
+    // move between sessions and pages, until you press the button again or
+    // the session you're looking at ends (Disconnect, Close); then the
+    // window goes back the way it was before.
     property bool fullScreenForSession: false
     property int visibilityBeforeFullScreen: Window.Windowed
     function toggleSessionFullScreen() {
@@ -67,7 +68,6 @@ ApplicationWindow {
         fullScreenForSession = false
     }
     onVisibilityChanged: if (visibility !== Window.FullScreen) fullScreenForSession = false
-    onShowingSessionChanged: if (!showingSession && fullScreenForSession) leaveSessionFullScreen()
 
     function select(key) {
         selection = key
@@ -87,8 +87,10 @@ ApplicationWindow {
         target: Sessions
         function onOpenSessionsChanged() {
             // If the session we were looking at went away, go back home.
-            if (window.showingSession && !Sessions.session(window.selection.substring(8)))
+            if (window.showingSession && !Sessions.session(window.selection.substring(8))) {
+                if (window.fullScreenForSession) window.leaveSessionFullScreen()
                 window.goHome()
+            }
         }
     }
 
@@ -189,6 +191,7 @@ ApplicationWindow {
                 visible: window.selection === "session:" + sessionId
                 session: Sessions.session(sessionId)
                 sidebarShown: window.sidebarOverlay ? window.sidebarPeek : sidebar.visible
+                fullScreen: window.visibility === Window.FullScreen
                 onClosed: Sessions.close(sessionId)
                 onToggleSidebar: window.toggleSidebar()
                 onToggleFullScreen: window.toggleSessionFullScreen()

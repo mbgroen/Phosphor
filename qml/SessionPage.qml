@@ -11,6 +11,7 @@ Rectangle {
     signal toggleFullScreen()
     signal toggleSidebar()
     property bool sidebarShown: true
+    property bool fullScreen: false
     color: "#08090A"
 
     readonly property string status: session ? session.status : ""
@@ -138,8 +139,8 @@ Rectangle {
                 onClicked: page.session.sendCtrlAltDel()
             }
             ToolIcon {
-                iconName: "expand"
-                tip: qsTr("Full screen")
+                iconName: page.fullScreen ? "collapse" : "expand"
+                tip: page.fullScreen ? qsTr("Exit full screen") : qsTr("Full screen")
                 onClicked: page.toggleFullScreen()
             }
             Rectangle { width: 1; height: 20; color: "#26302F"; anchors.verticalCenter: parent.verticalCenter }

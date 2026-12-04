@@ -104,6 +104,7 @@ qt_add_qml_module(Phosphor
         icons/monitor.svg
         icons/terminal.svg
         icons/vnc.svg
+        icons/collapse.svg
         icons/expand.svg
         icons/close.svg
         icons/keyboard.svg
