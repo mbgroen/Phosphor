@@ -39,7 +39,7 @@ something or to say what matters most to you.
   the sidebar once something is starred.
 - **Clear "Recently used"**, and the session log moved behind it (⌘Y).
 
-## 0.1.6 (next)
+## 0.1.6 (released)
 
 - **Connect through a jump host.** Any connection (VNC, RDP, SSH or SPICE)
   can go through a saved SSH connection: Advanced → Connect through. The

@@ -153,8 +153,6 @@ your system asks once whether you trust them:
 
 ### Serial consoles
 
-*New in the next version (0.1.6).*
-
 - Routers and switches, a Raspberry Pi on a USB serial cable, a server's
   serial port: the same terminal as SSH, over a cable.
 - Pick the adapter from a list of the ones that are plugged in. Phosphor
@@ -170,8 +168,6 @@ your system asks once whether you trust them:
 ### Connect through a jump host
 
 <img src="docs/screenshots/editor.png" width="820" alt="Connect through: an RDP connection that goes through a saved SSH connection">
-
-*New in the next version (0.1.6).*
 
 - Reach a computer that only another computer can see, such as a machine on
   a lab or office network behind a bastion host. Any connection (VNC, RDP,
@@ -279,8 +275,8 @@ Most computers need remote access switched on once.
 | SPICE: screen follows the window, clipboard, dragging files in | ✅ needs testing against more machines |
 | SSH terminal, sign-in, `~/.ssh/config`, host keys, SFTP file browser | ✅ |
 | Zoom for every graphical session, amber or green accent | ✅ |
-| Connect through a jump host | ✅ next version (0.1.6) |
-| Serial consoles | ✅ next version (0.1.6) |
+| Connect through a jump host | ✅ new in 0.1.6 |
+| Serial consoles | ✅ new in 0.1.6 |
 | Builds for macOS, Windows (installer and portable) and Linux (AppImage) | ✅ |
 | VNC over TLS ("SSL Encryption" on a Dell iDRAC, x11vnc `-ssl`) | 🔜 |
 | Wake-on-LAN, import from other clients, Telnet, Mosh | 🔜 |
