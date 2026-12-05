@@ -69,6 +69,69 @@ void Session::setStatus(Status s, const QString &message, const QString &outcome
         emit finished();
 }
 
+bool Session::holdForTunnel()
+{
+    m_tunnelPorts.clear();
+    if (!m_startError.isEmpty()) {
+        setStatus(Status::Failed, m_startError, QStringLiteral("failed"));
+        return true;
+    }
+    if (!m_tunnel) return false;
+    if (m_tunnel->statusValue() == Status::Connected && !m_tunnel->forwardedPorts().isEmpty()) {
+        m_tunnelPorts = m_tunnel->forwardedPorts();
+        return false;
+    }
+    setStatus(Status::Connecting, tr("Connecting through %1…").arg(m_tunnel->name().isEmpty() ? m_tunnel->host() : m_tunnel->name()));
+    m_waitingForTunnel = true;
+    if (!m_tunnelHooked) {
+        m_tunnelHooked = true;
+        connect(m_tunnel, &Session::statusChanged, this, [this] {
+            if (!m_waitingForTunnel || !m_tunnel || m_status == Status::Closed) return;
+            switch (m_tunnel->statusValue()) {
+            case Status::Connected:
+                m_waitingForTunnel = false;
+                start();
+                break;
+            case Status::Failed:
+            case Status::Closed:
+            case Status::Unsupported: {
+                m_waitingForTunnel = false;
+                const QString via = m_tunnel->name().isEmpty() ? m_tunnel->host() : m_tunnel->name();
+                const QString why = m_tunnel->message();
+                setStatus(Status::Failed,
+                          why.isEmpty() ? tr("Couldn't connect through %1.").arg(via)
+                                        : tr("Couldn't connect through %1. %2").arg(via, why),
+                          QStringLiteral("unreachable"));
+                break;
+            }
+            default:
+                break; // still connecting, or asking for a password
+            }
+        });
+    }
+    const Status t = m_tunnel->statusValue();
+    if (t == Status::Failed || t == Status::Closed) m_tunnel->reconnect();
+    else if (!m_tunnelStarted) m_tunnel->start();
+    m_tunnelStarted = true;
+    return true;
+}
+
+QString Session::unreachableThroughTunnel() const
+{
+    const QString via = m_tunnel ? (m_tunnel->name().isEmpty() ? m_tunnel->host() : m_tunnel->name()) : QString();
+    return tr("%1 couldn't reach %2. Check the name, and that the computer is on.").arg(via, host());
+}
+
+QByteArray Session::connectHost() const
+{
+    return m_tunnelPorts.isEmpty() ? host().toUtf8() : QByteArrayLiteral("127.0.0.1");
+}
+
+int Session::connectPort(int index, int port) const
+{
+    return index < m_tunnelPorts.size() ? m_tunnelPorts.at(index) : port;
+}
+
 void UnsupportedSession::start()
 {
     const QString p = proto().toUpper();

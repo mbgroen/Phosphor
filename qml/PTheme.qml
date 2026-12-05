@@ -50,10 +50,13 @@ QtObject {
         const d = dark || onGlass === true
         if (p === "rdp") return d ? "#6FB6FF" : "#2C74C9"
         if (p === "spice") return d ? "#C29BFF" : "#7547C6"
+        if (p === "serial") return d ? "#FF9F7A" : "#C2512A"
         if (p === "ssh") return amber ? (d ? "#2BD3A2" : "#0E9873") : (d ? "#E6C35C" : "#A87C12")
         return onGlass === true ? glow : accent
     }
-    function protoIcon(p) { return p === "rdp" ? "monitor" : p === "ssh" ? "terminal" : p === "spice" ? "servers" : "vnc" }
+    function protoIcon(p) { return p === "rdp" ? "monitor" : p === "ssh" ? "terminal" : p === "spice" ? "servers" : p === "serial" ? "serial" : "vnc" }
+    // Connections shown in a terminal rather than as a picture.
+    function isTextProto(p) { return p === "ssh" || p === "serial" }
 
     readonly property string fontFamily: Qt.application.font.family
     readonly property string monoFamily: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "DejaVu Sans Mono")

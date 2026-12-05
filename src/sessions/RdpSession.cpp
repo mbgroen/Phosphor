@@ -355,6 +355,7 @@ void RdpSession::start()
         m_promptCancelled = false;
         m_promptReady = false;
     }
+    if (holdForTunnel()) return;
     setStatus(Status::Connecting, tr("Connecting to %1…").arg(host()));
     m_thread = std::thread([this] { run(); });
 }
@@ -535,6 +536,13 @@ void RdpSession::configure(rdpContext *context)
     freerdp_settings_set_string(s, FreeRDP_ServerHostname, host().toUtf8().constData());
     const int port = m_connection.value("port").toInt();
     freerdp_settings_set_uint32(s, FreeRDP_ServerPort, port > 0 ? UINT32(port) : 3389);
+    // Through a jump host: our tunnel is a SOCKS proxy, so FreeRDP still
+    // names the real computer (for its certificate and for Kerberos).
+    if (throughTunnel()) {
+        freerdp_settings_set_uint32(s, FreeRDP_ProxyType, PROXY_TYPE_SOCKS);
+        freerdp_settings_set_string(s, FreeRDP_ProxyHostname, "127.0.0.1");
+        freerdp_settings_set_uint16(s, FreeRDP_ProxyPort, UINT16(connectPort(0, 0)));
+    }
     const QString client = QSysInfo::machineHostName().section(QLatin1Char('.'), 0, 0).left(15);
     if (!client.isEmpty()) freerdp_settings_set_string(s, FreeRDP_ClientHostname, client.toUtf8().constData());
 
@@ -931,10 +939,12 @@ QString RdpSession::describeError(quint32 e, QString *outcome) const
         return tr("Cancelled.");
     if (e == FREERDP_ERROR_DNS_NAME_NOT_FOUND) {
         *outcome = QStringLiteral("unreachable");
+        if (throughTunnel()) return unreachableThroughTunnel();
         return tr("Couldn't find %1. Check the name or use its IP address.").arg(host());
     }
     if (e == FREERDP_ERROR_CONNECT_FAILED || e == FREERDP_ERROR_CONNECT_TRANSPORT_FAILED) {
         *outcome = QStringLiteral("unreachable");
+        if (throughTunnel()) return unreachableThroughTunnel();
         return tr("Couldn't reach %1. Check that the computer is on and that Remote Desktop is enabled.").arg(host())
             + QStringLiteral("\n(%1)").arg(detail);
     }

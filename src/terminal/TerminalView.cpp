@@ -68,15 +68,7 @@ void TerminalView::setScroll(int lines)
 
 void TerminalView::updateStyle()
 {
-#if defined(Q_OS_MACOS)
-    QFont f(QStringLiteral("Menlo"));
-#elif defined(Q_OS_WIN)
-    QFont f(QStringLiteral("Consolas"));
-#else
-    QFont f(QStringLiteral("DejaVu Sans Mono"));
-#endif
-    f.setPixelSize(m_fontSize);
-    m_style = Terminal::makeStyle(f);
+    m_style = Terminal::makeStyle(Terminal::monoFont(m_fontSize));
 }
 
 void TerminalView::updateGrid()
@@ -84,8 +76,7 @@ void TerminalView::updateGrid()
     if (!m_term || width() <= 0 || height() <= 0) return;
     const int cols = qMax(10, int((width() - 2 * kPadding) / m_style.cellWidth));
     const int rows = qMax(2, int((height() - 2 * kPadding) / m_style.cellHeight));
-    if (auto *ssh = qobject_cast<SshSession *>(m_session.data()))
-        ssh->setTerminalSize(rows, cols);
+    if (m_session) m_session->setTerminalSize(rows, cols);
     else
         m_term->resize(rows, cols);
     emit gridChanged();

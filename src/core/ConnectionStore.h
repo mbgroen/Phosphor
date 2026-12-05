@@ -75,6 +75,8 @@ public:
     Q_INVOKABLE QString findMatching(const QVariantMap &connection) const;
     // Any saved connection of this kind to this host, whatever its port or user.
     QString findForHost(const QString &proto, const QString &host) const;
+    // The saved connections of one kind, as {id, name, host}, sorted by name.
+    Q_INVOKABLE QVariantList listOf(const QString &proto) const;
     Q_INVOKABLE void remove(const QString &id);
     Q_INVOKABLE void toggleFavorite(const QString &id);
     // Empties "Recently used"; the session log keeps its own history.

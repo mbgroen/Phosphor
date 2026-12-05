@@ -195,6 +195,7 @@ void VncSession::start()
     m_askedForPassword = false;
     m_sentRsaCredentials = false;
     m_lastError.clear();
+    if (holdForTunnel()) return;
     setStatus(Status::Connecting, tr("Connecting to %1…").arg(host()));
     m_thread = std::thread([this] { run(); });
 }
@@ -321,7 +322,7 @@ void VncSession::run()
         // can stop it at any point (libvncclient's own connect and reads don't
         // look at anything we can signal). With a socket in place and
         // listenSpecified set, rfbInitClient skips its own connect step.
-        const rfbSocket sock = rfbSocket(connectSocket(hostBytes, client->serverPort));
+        const rfbSocket sock = rfbSocket(connectSocket(connectHost(), connectPort(0, client->serverPort)));
         if (sock != RFB_INVALID_SOCKET) {
             client->sock = sock;
             client->listenSpecified = TRUE;
@@ -482,6 +483,7 @@ QString VncSession::classifyFailure(QString *outcome) const
     if (e.contains(QLatin1String("connect"), Qt::CaseInsensitive) || e.contains(QLatin1String("resolve"), Qt::CaseInsensitive)
         || e.contains(QLatin1String("timed out"), Qt::CaseInsensitive) || e.isEmpty()) {
         *outcome = QStringLiteral("unreachable");
+        if (throughTunnel()) return unreachableThroughTunnel();
         return tr("Couldn't reach %1. Check that the computer is on and that a VNC server is running.").arg(host())
             + (e.isEmpty() ? QString() : QStringLiteral("\n(%1)").arg(e));
     }
@@ -777,7 +779,7 @@ bool VncSession::trustCertificate()
 {
     const int port = m_connection.value("port").toInt() > 0 ? m_connection.value("port").toInt() : 5900;
     QString error;
-    const qintptr sock = m_net.connect(host().toUtf8(), port, m_stop, &error);
+    const qintptr sock = m_net.connect(connectHost(), connectPort(0, port), m_stop, &error);
     if (sock == -1) return false;
     VncCertificate::Info cert;
     const bool ok = VncCertificate::fetch(sock, m_stop, &cert, &error);

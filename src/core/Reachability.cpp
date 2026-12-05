@@ -1,5 +1,8 @@
 #include "Reachability.h"
 #include "ConnectionStore.h"
+#include "SerialPorts.h"
+
+#include <QSerialPortInfo>
 
 #include <QTcpSocket>
 
@@ -26,8 +29,21 @@ void Reachability::refresh()
         const QModelIndex idx = m_store->index(row);
         const QString id = idx.data(ConnectionStore::IdRole).toString();
         const QString host = idx.data(ConnectionStore::HostRole).toString();
+        const QString proto = idx.data(ConnectionStore::ProtoRole).toString();
+        if (proto == QLatin1String("serial")) {
+            // Online while its USB adapter (or port) is plugged in.
+            const QString usbId = m_store->get(id).value("serial").toMap().value("usbId").toString();
+            const QString port = SerialPorts::resolve(host, usbId);
+            bool present = false;
+            for (const QSerialPortInfo &p : QSerialPortInfo::availablePorts())
+                if (p.portName() == port || p.systemLocation() == port) present = true;
+            m_store->setReachable(id, present ? QStringLiteral("online") : QStringLiteral("offline"));
+            continue;
+        }
+        // Behind a jump host: only the jump host can tell.
+        if (!m_store->get(id).value("via").toString().isEmpty()) continue;
         int port = idx.data(ConnectionStore::PortRole).toInt();
-        if (port <= 0) port = m_store->defaultPort(idx.data(ConnectionStore::ProtoRole).toString());
+        if (port <= 0) port = m_store->defaultPort(proto);
         if (!host.isEmpty() && !m_inFlight.contains(id))
             probe(id, host, port);
     }

@@ -62,6 +62,19 @@ QVariantMap defaultSsh()
     };
 }
 
+QVariantMap defaultSerial()
+{
+    return {
+        {"baud", 115200},      // what a Raspberry Pi and most current equipment use
+        {"dataBits", 8},
+        {"parity", "none"},
+        {"stopBits", 1},
+        {"flow", "none"},
+        {"usbId", ""},         // the USB adapter, to find its port again after it moves
+        {"wake", true},        // press Return once when connected, so a prompt appears
+    };
+}
+
 QVariantMap defaultSpice()
 {
     return {
@@ -194,7 +207,7 @@ QVariantList ConnectionStore::groups() const
 
 QVariantMap ConnectionStore::protoCounts() const
 {
-    QVariantMap out{{"all", int(m_items.size())}, {"vnc", 0}, {"rdp", 0}, {"ssh", 0}, {"spice", 0}};
+    QVariantMap out{{"all", int(m_items.size())}, {"vnc", 0}, {"rdp", 0}, {"ssh", 0}, {"spice", 0}, {"serial", 0}};
     for (const QVariantMap &c : m_items) {
         const QString p = c.value("proto").toString();
         out[p] = out.value(p).toInt() + 1;
@@ -258,6 +271,7 @@ int ConnectionStore::defaultPort(const QString &proto) const
 {
     if (proto == QLatin1String("rdp")) return 3389;
     if (proto == QLatin1String("ssh")) return 22;
+    if (proto == QLatin1String("serial")) return 0;
     return 5900;
 }
 
@@ -266,7 +280,7 @@ QVariantMap ConnectionStore::normalized(QVariantMap c) const
     if (c.value("id").toString().isEmpty())
         c["id"] = QUuid::createUuid().toString(QUuid::WithoutBraces);
     const QString proto = c.value("proto").toString();
-    if (proto != "rdp" && proto != "vnc" && proto != "ssh" && proto != "spice")
+    if (proto != "rdp" && proto != "vnc" && proto != "ssh" && proto != "spice" && proto != "serial")
         c["proto"] = "vnc";
     for (const char *key : {"name", "host", "username", "domain", "group", "notes"})
         if (!c.contains(key)) c[key] = QString();
@@ -279,6 +293,7 @@ QVariantMap ConnectionStore::normalized(QVariantMap c) const
     c["rdp"] = mergeDefaults(defaultRdp(), c.value("rdp"));
     c["ssh"] = mergeDefaults(defaultSsh(), c.value("ssh"));
     c["spice"] = mergeDefaults(defaultSpice(), c.value("spice"));
+    if (proto == QLatin1String("serial")) c["serial"] = mergeDefaults(defaultSerial(), c.value("serial"));
     c.remove("password"); // passwords never go to disk, only the keychain
     return c;
 }
@@ -323,6 +338,20 @@ QString ConnectionStore::findForHost(const QString &proto, const QString &host) 
         if (c.value("proto").toString() == proto && c.value("host").toString().compare(host, Qt::CaseInsensitive) == 0)
             return c.value("id").toString();
     return {};
+}
+
+QVariantList ConnectionStore::listOf(const QString &proto) const
+{
+    QList<QVariantMap> found;
+    for (const QVariantMap &c : m_items)
+        if (c.value("proto").toString() == proto) found.append(c);
+    std::sort(found.begin(), found.end(), [](const QVariantMap &a, const QVariantMap &b) {
+        return a.value("name").toString().localeAwareCompare(b.value("name").toString()) < 0;
+    });
+    QVariantList out;
+    for (const QVariantMap &c : found)
+        out.append(QVariantMap{{"id", c.value("id")}, {"name", c.value("name")}, {"host", c.value("host")}});
+    return out;
 }
 
 QString ConnectionStore::duplicate(const QString &id)

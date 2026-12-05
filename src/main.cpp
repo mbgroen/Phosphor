@@ -7,6 +7,7 @@
 #include <QQmlContext>
 #include <QQuickStyle>
 
+#include "core/SerialPorts.h"
 #include "core/Preferences.h"
 #include "core/ConnectionFilter.h"
 #include "core/ConnectionStore.h"
@@ -98,6 +99,7 @@ int main(int argc, char *argv[])
     ConnectionFilter filter;
     NetworkBrowser nearby;
     SshKeys sshKeys;
+    SerialPorts serialPorts;
     filter.setSourceModel(&connections);
     FileOpener opener(&sessions);
     app.installEventFilter(&opener);
@@ -121,6 +123,7 @@ int main(int argc, char *argv[])
     ctx->setContextProperty(QStringLiteral("Prefs"), &prefs);
     ctx->setContextProperty(QStringLiteral("Reachability"), &reachability);
     ctx->setContextProperty(QStringLiteral("Nearby"), &nearby);
+    ctx->setContextProperty(QStringLiteral("SerialPorts"), &serialPorts);
     ctx->setContextProperty(QStringLiteral("AppVersion"), QStringLiteral(PHOSPHOR_VERSION));
 
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &sessions, &SessionManager::closeAll);

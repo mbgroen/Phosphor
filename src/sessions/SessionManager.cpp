@@ -9,6 +9,7 @@
 
 #include <QFile>
 #include "sessions/RdpSession.h"
+#include "sessions/SerialSession.h"
 #include "sessions/SshSession.h"
 #include "sessions/SpiceSession.h"
 #include "sessions/VncSession.h"
@@ -108,8 +109,11 @@ QString SessionManager::open(const QString &connectionId)
         s = new SshSession(c, saved, this);
     else if (proto == QLatin1String("spice"))
         s = new SpiceClientSession(c, saved, this);
+    else if (proto == QLatin1String("serial"))
+        s = new SerialSession(c, this);
     else
         s = new UnsupportedSession(c, this);
+    attachTunnel(s);
 
     const int port = c.value("port").toInt();
     const QString server = port > 0 ? QStringLiteral("%1:%2").arg(c.value("host").toString()).arg(port)
@@ -226,6 +230,43 @@ void SessionManager::closeAll()
 {
     while (!m_sessions.isEmpty())
         close(m_sessions.first()->sessionId());
+}
+
+void SessionManager::attachTunnel(Session *s)
+{
+    const QVariantMap c = s->connection();
+    const QString viaId = c.value("via").toString();
+    if (viaId.isEmpty() || c.value("proto").toString() == QLatin1String("serial")) return;
+    QVariantMap via = m_connections->get(viaId);
+    if (via.isEmpty() || via.value("proto").toString() != QLatin1String("ssh") || viaId == s->connectionId()) {
+        s->setStartError(tr("This connection goes through an SSH connection that no longer exists. "
+                            "Choose another one under Advanced, or none."));
+        return;
+    }
+    // What the jump host forwards to, as it sees the computer: names that
+    // only resolve on its side work too.
+    const QString proto = c.value("proto").toString();
+    const QString host = c.value("host").toString();
+    const int port = c.value("port").toInt();
+    QVariantList forward;
+    if (proto == QLatin1String("rdp")) {
+        forward << QVariantMap{{"host", QString()}, {"port", 0}}; // SOCKS: FreeRDP names the computer
+    } else if (proto == QLatin1String("spice")) {
+        const QVariantMap spice = c.value("spice").toMap();
+        const QString address = spice.value("address").toString().isEmpty() ? host : spice.value("address").toString();
+        forward << QVariantMap{{"host", address}, {"port", port > 0 ? port : 5900}};
+        if (spice.value("tlsPort").toInt() > 0) forward << QVariantMap{{"host", address}, {"port", spice.value("tlsPort")}};
+    } else {
+        forward << QVariantMap{{"host", host}, {"port", port > 0 ? port : (proto == QLatin1String("ssh") ? 22 : 5900)}};
+    }
+    via["forward"] = forward;
+    via.remove("via"); // one hop
+    const QString password = m_credentials->hasSavedPassword(viaId) ? m_credentials->password(viaId) : QString();
+    auto *t = new SshSession(via, password, s);
+    connect(t, &Session::passwordToRemember, this, [this](const QString &id, const QString &, const QString &pw) {
+        m_credentials->setPassword(id, pw);
+    });
+    s->setTunnel(t);
 }
 
 Session *SessionManager::openFiles(const QString &sessionId)

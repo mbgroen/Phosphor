@@ -59,6 +59,8 @@ signals:
     void externalSessionOpened(const QString &sessionId, const QString &error);
 
 private:
+    // "Connect through" an SSH connection: give the session its tunnel.
+    void attachTunnel(Session *s);
     int indexOf(const QString &sessionId) const;
     void onFinished(Session *s);
     void snapshot(Session *s);

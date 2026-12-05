@@ -58,7 +58,7 @@ esac
 python3 -m venv "$PREFIX/tools"
 "$PREFIX/tools/bin/pip" install -q aqtinstall==3.3.0 cmake==3.31.6
 export PATH="$PREFIX/tools/bin:$PATH"
-"$PREFIX/tools/bin/aqt" install-qt "$QT_HOST" desktop "$QT_VERSION" "$QT_ARCH" -O "$SRC/qt"
+"$PREFIX/tools/bin/aqt" install-qt "$QT_HOST" desktop "$QT_VERSION" "$QT_ARCH" -m qtserialport -O "$SRC/qt"
 cp -a "$SRC/qt/$QT_VERSION/$QT_DIR/." "$PREFIX/"
 
 fetch() { # url, directory name

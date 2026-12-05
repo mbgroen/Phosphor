@@ -1,6 +1,7 @@
 #include "SshSession.h"
 #include <QRegularExpression>
 
+#include "PortForwarder.h"
 #include "sftp/FileBrowser.h"
 #include "sftp/SftpWorker.h"
 #include "sftp/TransferList.h"
@@ -99,20 +100,6 @@ int passphraseCallback(const char *prompt, char *buf, size_t len, int echo, int 
     return static_cast<SshSession *>(userdata)->askPassphrase(prompt, buf, len);
 }
 
-QFont terminalFont(const QVariantMap &connection)
-{
-    const int size = connection.value("ssh").toMap().value("fontSize").toInt();
-#if defined(Q_OS_MACOS)
-    QFont f(QStringLiteral("Menlo"));
-#elif defined(Q_OS_WIN)
-    QFont f(QStringLiteral("Consolas"));
-#else
-    QFont f(QStringLiteral("DejaVu Sans Mono"));
-#endif
-    f.setPixelSize(size > 0 ? size : 13);
-    return f;
-}
-
 } // namespace
 
 SshSession::SshSession(const QVariantMap &connection, const QString &password, QObject *parent)
@@ -184,6 +171,8 @@ void SshSession::start()
         m_outgoing.clear();
         m_sftpJobs.clear();
     }
+    m_forwardedPorts.clear();
+    if (holdForTunnel()) return;
     setStatus(Status::Connecting, tr("Connecting to %1…").arg(host()));
     m_thread = std::thread([this] { run(); });
 }
@@ -265,17 +254,7 @@ void SshSession::setTerminalSize(int rows, int cols)
 QImage SshSession::snapshotImage()
 {
     if (m_status != Status::Connected) return {};
-    QFont font = terminalFont(m_connection);
-    font.setPixelSize(10);
-    Terminal::Style style = Terminal::makeStyle(font);
-    style.cursorOn = false;
-    QImage img(qCeil(m_term->cols() * style.cellWidth), qCeil(m_term->rows() * style.cellHeight),
-               QImage::Format_RGB32);
-    img.fill(m_term->background());
-    QPainter p(&img);
-    p.setRenderHint(QPainter::TextAntialiasing);
-    m_term->paint(&p, style);
-    return img;
+    return m_term->snapshot();
 }
 
 // ---- protocol thread ----
@@ -325,6 +304,18 @@ SshSession::Result SshSession::connectOnce(QString *error, QString *outcome)
     if (!opts.value("agent", true).toBool())
         ssh_options_set(s, SSH_OPTIONS_IDENTITY_AGENT, "/nonexistent/phosphor-no-agent");
     QDir().mkpath(QDir::homePath() + QStringLiteral("/.ssh"));
+    // Through a jump host: talk SSH over the tunnel's local port. The host
+    // and port above stay as they are, so the host key is checked for them.
+    if (!m_tunnelPorts.isEmpty()) {
+        const qintptr fd = PortForwarder::connectLocal(m_tunnelPorts.first());
+        if (fd == -1) {
+            *error = tr("Couldn't use the connection through the jump host.");
+            *outcome = QStringLiteral("unreachable");
+            return Result::Failed;
+        }
+        socket_t sock = socket_t(fd);
+        ssh_options_set(s, SSH_OPTIONS_FD, &sock);
+    }
 
     ssh_callbacks_struct callbacks{};
     callbacks.userdata = this;
@@ -354,7 +345,7 @@ SshSession::Result SshSession::connectOnce(QString *error, QString *outcome)
     if (rc != SSH_OK) {
         if (m_stop) return Result::Failed;
         const QString detail = sshError(s);
-        *error = tr("Couldn't reach %1: %2").arg(host(), detail);
+        *error = throughTunnel() ? unreachableThroughTunnel() : tr("Couldn't reach %1: %2").arg(host(), detail);
         *outcome = QStringLiteral("unreachable");
         return Result::Failed;
     }
@@ -377,7 +368,19 @@ SshSession::Result SshSession::connectOnce(QString *error, QString *outcome)
     if (m_stop) return Result::Failed;
 
     // Files only (the Files panel of a VNC session): no shell, just SFTP.
-    const bool filesOnly = m_connection.value("filesOnly").toBool();
+    // A tunnel (to a computer behind this one): no shell, just forwarding.
+    const QVariantList forwards = m_connection.value("forward").toList();
+    const bool filesOnly = m_connection.value("filesOnly").toBool() || !forwards.isEmpty();
+    PortForwarder forwarder;
+    QList<int> localPorts;
+    if (!forwards.isEmpty()) {
+        QList<PortForwarder::Target> targets;
+        for (const QVariant &f : forwards) {
+            const QVariantMap m = f.toMap();
+            targets.append({m.value("host").toString().toUtf8(), m.value("port").toInt()});
+        }
+        if (!forwarder.listen(targets, &localPorts, error)) return Result::Failed;
+    }
     ssh_channel ch = filesOnly ? nullptr : ssh_channel_new(s);
     auto freeChannel = qScopeGuard([&] { if (ch) ssh_channel_free(ch); });
     QSize size;
@@ -398,7 +401,8 @@ SshSession::Result SshSession::connectOnce(QString *error, QString *outcome)
     const QString user = QString::fromUtf8(userName ? userName : "");
     ssh_string_free_char(userName);
 
-    QMetaObject::invokeMethod(this, [this, user, size] {
+    QMetaObject::invokeMethod(this, [this, user, size, localPorts] {
+        m_forwardedPorts = localPorts;
         m_wasConnected = true;
         m_serverName = user.isEmpty() ? QString() : user + QLatin1Char('@') + host();
         m_frameSize = size;
@@ -450,6 +454,8 @@ SshSession::Result SshSession::connectOnce(QString *error, QString *outcome)
         if (!out.isEmpty()) lastTraffic = QDateTime::currentMSecsSinceEpoch();
 
         for (auto &job : jobs) job(sftp);
+        const bool forwarded = forwarder.step(s);
+        if (forwarded) lastTraffic = QDateTime::currentMSecsSinceEpoch();
         if (sftp.busy()) {
             // A slice of transfer work, then back to the terminal.
             sftp.step(QDateTime::currentMSecsSinceEpoch() + 25);
@@ -462,12 +468,17 @@ SshSession::Result SshSession::connectOnce(QString *error, QString *outcome)
             lastTraffic = QDateTime::currentMSecsSinceEpoch();
         }
 
+        const int wait = (sftp.busy() || forwarded) ? 0 : (forwards.isEmpty() ? 1000 : 20);
+        std::vector<PollFd> fds;
+        fds.push_back({});
+        fds.back().fd = fd;
+        fds.back().events = POLLIN;
+        forwarder.addPollFds(fds);
 #ifdef Q_OS_WIN
-        WSAPOLLFD fds[1] = {{SOCKET(fd), POLLIN, 0}};
-        WSAPoll(fds, 1, sftp.busy() ? 0 : 20);
+        WSAPoll(fds.data(), ULONG(fds.size()), qMin(wait, 20));
 #else
-        pollfd fds[2] = {{fd, POLLIN, 0}, {m_wakeFds[0], POLLIN, 0}};
-        poll(fds, m_wakeFds[0] >= 0 ? 2 : 1, sftp.busy() ? 0 : 1000);
+        if (m_wakeFds[0] >= 0) fds.push_back({m_wakeFds[0], POLLIN, 0});
+        poll(fds.data(), nfds_t(fds.size()), wait);
         char drain[64];
         while (m_wakeFds[0] >= 0 && read(m_wakeFds[0], drain, sizeof drain) > 0) {}
 #endif

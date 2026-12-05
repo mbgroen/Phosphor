@@ -5,7 +5,7 @@
 <h1 align="center">Phosphor</h1>
 
 <p align="center">
-  A free, open-source remote desktop client for <b>VNC</b>, <b>RDP</b>, <b>SSH</b> and <b>SPICE</b>,<br>
+  A free, open-source remote desktop client for <b>VNC</b>, <b>RDP</b>, <b>SPICE</b>, <b>SSH</b> and <b>serial</b>,<br>
   with one connection list for all of them, on macOS, Windows and Linux.
 </p>
 
@@ -16,20 +16,14 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/connections.png" width="820" alt="The connection list, with live previews of the last session on each card">
+  <img src="docs/screenshots/connections.png" width="820" alt="The connection list: VNC, RDP, SSH, SPICE and serial connections in groups, with live previews of open sessions">
 </p>
 
 Phosphor keeps all your remote machines in one place: the Windows PC at the
 office, the Mac in the study, the Raspberry Pi on the shelf, the server's
-remote console, your virtual machines and everything you reach over SSH. Pick one and you're on it,
-in a window that follows its size, with the clipboard shared and files a drag
-away.
-
-> **Work in progress.** Phosphor is young and improves with every release.
-> It's developed and used daily on macOS; the Windows and Linux versions
-> build and start in CI on every release but haven't been tested as
-> thoroughly yet, and not every feature has been tried against every kind of
-> server. Bug reports are very welcome: see [Contributing](#contributing).
+remote console, your virtual machines, everything you reach over SSH and the
+router on the end of a console cable. Pick one and you're on it, in a window
+that follows its size, with the clipboard shared and files a drag away.
 
 - **No account, no cloud, no tracking.** Phosphor connects straight from your
   computer to your machines. Settings stay on your computer, and passwords go
@@ -39,20 +33,32 @@ away.
   needs, so it runs on a clean machine.
 - **It works out the details.** Phosphor finds the computers on your network
   that you can connect to, recognises what kind of computer each one is and
-  picks the settings that suit it. Every choice can still be changed by hand.
+  picks the settings that suit it. Every choice can still be changed by hand,
+  and the advanced ones stay out of the way until you need them.
 - **Safe by default.** Server certificates, VNC server keys and SSH host keys
   are checked on every connection, and you're asked before a new or changed
   one is trusted.
+
+> Phosphor is young and improves with every release. It's used daily on
+> macOS and tested on Windows and Linux before each release, but not every
+> feature has been tried against every kind of server. Bug reports are very
+> welcome: see [Contributing](#contributing).
+
+**Contents:** [Download](#download) · [Requirements](#requirements) ·
+[Features](#features) · [What works with what](#what-works-with-what) ·
+[Setting up the other computer](#setting-up-the-other-computer) ·
+[Keyboard shortcuts](#keyboard-shortcuts) · [Status](#status-and-roadmap) ·
+[Building from source](#building-from-source) · [Contributing](#contributing)
 
 ## Download
 
 Get the latest version from the [releases page](https://github.com/mbgroen/Phosphor/releases/latest).
 
-| System | File | Requirements |
-| --- | --- | --- |
-| macOS | `Phosphor-<version>-macOS-arm64.dmg` | macOS 15 Sequoia or later, Apple silicon |
-| Windows | `Phosphor-<version>-windows-x64-setup.exe` (installer)<br>`Phosphor-<version>-windows-x64-portable.zip` (no install) | Windows 10 (1809) or Windows 11, 64-bit |
-| Linux | `Phosphor-<version>-linux-x86_64.AppImage` | x86_64 with glibc 2.35 or later (Ubuntu 22.04, Debian 12, Fedora 36 and newer), X11 or Wayland |
+| System | File |
+| --- | --- |
+| macOS | `Phosphor-<version>-macOS-arm64.dmg` |
+| Windows | `Phosphor-<version>-windows-x64-setup.exe` (installer)<br>`Phosphor-<version>-windows-x64-portable.zip` (no install, runs from a folder or USB stick) |
+| Linux | `Phosphor-<version>-linux-x86_64.AppImage` |
 
 `SHA256SUMS.txt` on the release page lists the checksum of every file.
 
@@ -67,8 +73,17 @@ your system asks once whether you trust them:
   then **Run anyway**.
 - **Linux**: make the file executable (`chmod +x Phosphor-*.AppImage`) and run
   it. Without FUSE 2 on your system, start it with `--appimage-extract-and-run`.
-  To remember passwords, a Secret Service keyring must be running (GNOME
-  Keyring and KWallet both provide one).
+
+## Requirements
+
+| | Minimum |
+| --- | --- |
+| **macOS** | macOS 15 Sequoia or later, Apple silicon (M1 or newer) |
+| **Windows** | Windows 10 version 1809 or Windows 11, 64-bit (x64) |
+| **Linux** | x86_64 with glibc 2.35 or later (Ubuntu 22.04, Debian 12, Fedora 36 and newer), X11 or Wayland |
+| **Passwords** | Keychain on macOS and Credential Manager on Windows are built in. On Linux, a Secret Service keyring (GNOME Keyring or KWallet) must run to remember passwords. |
+| **Nearby** | Computers that announce themselves over Bonjour/mDNS on the same network. Works the same on all three systems; nothing extra to install. |
+| **Serial** | A USB serial adapter or console cable. On Linux your account must be in the `dialout` group (Phosphor tells you how if it isn't). |
 
 ## Features
 
@@ -82,8 +97,8 @@ your system asks once whether you trust them:
   H.264 (AVC420/AVC444) and RemoteFX.
 - The remote desktop follows the window size, sharp on Retina and HiDPI screens.
 - **Shared clipboard** for text, pictures and files, both ways: copy files in
-  Finder and paste them in a folder on the remote computer, or the other way
-  round. Or drag files onto the session window.
+  Finder or Explorer and paste them in a folder on the remote computer, or
+  the other way round. Or drag files onto the session window.
 - Sound, microphone, a shared local folder and Remote Desktop Gateway.
 - Opens and saves `.rdp` files.
 
@@ -125,63 +140,151 @@ your system asks once whether you trust them:
 <img src="docs/screenshots/ssh-sftp.png" width="820" alt="An SSH terminal running htop next to the SFTP file browser">
 
 - A full terminal: 256 colours and true colour, Unicode and emoji, 10,000
-  lines of scrollback, selection, copy and paste, and the mouse in vim, htop and tmux.
+  lines of scrollback, selection, copy and paste, a right-click menu, and the
+  mouse in vim, htop and tmux.
 - Signs in with your SSH agent, your keys (with passphrase), a password or
   keyboard-interactive. Pick a key from the ones in `~/.ssh` instead of
-  typing its path; Phosphor only offers private keys. Reads `~/.ssh/config` (host aliases, `User`, `Port`,
-  `IdentityFile`, `ProxyJump`) and checks host keys against `~/.ssh/known_hosts`,
-  just like the `ssh` command.
+  typing its path; Phosphor only offers private keys. Reads `~/.ssh/config`
+  (host aliases, `User`, `Port`, `IdentityFile`, `ProxyJump`) and checks host
+  keys against `~/.ssh/known_hosts`, just like the `ssh` command.
 - **SFTP file browser** next to the terminal: browse, upload and download files
   and whole folders (with drag and drop), create, rename and delete, and jump
   the terminal to the folder you're looking at.
 
-### One place for everything
+### Serial consoles
 
-<img src="docs/screenshots/editor.png" width="820" alt="The connection editor">
+*New in the next version (0.1.6).*
+
+- Routers and switches, a Raspberry Pi on a USB serial cable, a server's
+  serial port: the same terminal as SSH, over a cable.
+- Pick the adapter from a list of the ones that are plugged in. Phosphor
+  remembers the adapter itself, so it finds it again after you move it to
+  another USB socket.
+- 115200 8N1 by default, as almost all equipment uses; speed is on the first
+  tab, and data bits, parity, stop bits and flow control are under Advanced.
+- Press Return on connecting so the prompt appears, and **Send Break** in the
+  terminal menu (for a router's boot menu or a Linux SysRq).
+- Type `serial` in quick connect to open the first USB adapter at once, or
+  `serial COM3 9600` for a particular port and speed.
+
+### Connect through a jump host
+
+<img src="docs/screenshots/editor.png" width="820" alt="Connect through: an RDP connection that goes through a saved SSH connection">
+
+*New in the next version (0.1.6).*
+
+- Reach a computer that only another computer can see, such as a machine on
+  a lab or office network behind a bastion host. Any connection (VNC, RDP,
+  SPICE or SSH) can go through one of your saved SSH connections: choose it
+  under **Connect through** on the Advanced tab.
+- The computer's name is looked up on the far side, and its certificate,
+  server key or host key is still checked under its own name.
+- The jump host's password and host key are asked in the same sign-in card as
+  everything else.
+
+<img src="docs/screenshots/host-key.png" width="820" alt="Asked before trusting a server's host key on the first connection, through a jump host">
+
+### One place for everything
 
 - **Nearby**: the Macs, Raspberry Pis, PCs and servers on your network that
   announce screen sharing, Remote Desktop or SSH (over Bonjour/mDNS) are
-  listed, ready to connect with one click. Built in, so it works the same on
-  macOS, Windows and Linux.
+  listed, ready to connect with one click.
 - **Knows the system.** Choose (or let Phosphor recognise) macOS, Windows,
   Linux, Raspberry Pi OS or a Dell iDRAC, and the settings and tips that suit
   it are filled in, such as the iDRAC's VNC port and sign-in. Anything else
   works too: leave it on "Not specified" and set what you need.
-- Connections in groups, with favourites, search and live previews of your
-  last session.
-- A quick-connect bar: type `workstation.local`, `nas:5901`, `rdp desktop`,
-  `ssh me@server` or `spice://vmhost:5900` and press Return.
-- Several sessions open at once in the sidebar, and a session log with
-  duration and outcome.
+- **Start from what you have**: a new connection begins from a preset (any
+  VNC server, Windows or GNOME over RDP, an SSH server, a virtual machine, a
+  console cable) with the right kind and defaults already chosen.
+- Connections in groups, with favourites (click the star on a card), search,
+  and a card or list view. Cards show a live preview of the session, and
+  whether the computer is online.
+- **Quick connect**: type `workstation.local`, `nas:5901`, `rdp desktop`,
+  `ssh me@server`, `spice://vmhost:5900` or `serial` in the search field and
+  press Return.
+- Several sessions open at once in the sidebar. **Recently used**, and a
+  session log with duration and outcome.
 - **Zoom** any graphical session (fit, or 50% to 300%), remembered for each
   connection.
 - Light and dark appearance, following your system, in phosphor green or amber.
 
-<img src="docs/screenshots/certificate.png" width="820" alt="Asked before trusting a VNC server's key on the first connection">
+## What works with what
+
+| | VNC | RDP | SPICE | SSH | Serial |
+| --- | :-: | :-: | :-: | :-: | :-: |
+| Remote screen follows the window | – ¹ | ✅ | ✅ ² | ✅ | – |
+| Zoom (fit, 50–300%) | ✅ | ✅ | ✅ | text size | text size |
+| Shared clipboard: text | ✅ | ✅ | ✅ ² | ✅ | ✅ |
+| Shared clipboard: pictures and files | – | ✅ | – | – | – |
+| Copy files to the remote computer | ✅ ³ | ✅ | ✅ ² | ✅ | – |
+| Copy files from the remote computer | ✅ ³ | ✅ | – | ✅ | – |
+| Sound and microphone | – | ✅ | – | – | – |
+| Encryption | RSA-AES, TLS | TLS, NLA | TLS | ✅ | local cable |
+| Checks the server's identity | server key | certificate | certificate | host key | – |
+| Password saved in the keychain | ✅ | ✅ | ✅ | ✅ (and key passphrases) | – |
+| Connect through a jump host | ✅ | ✅ | ✅ | ✅ | – |
+| Found by Nearby | ✅ | ✅ | – | ✅ | – |
+
+¹ VNC servers that allow it are on the [roadmap](ROADMAP.md); until then,
+zoom to fit. ² With the SPICE guest agent in the virtual machine. ³ Through
+the Files panel, over SSH to the same computer.
+
+## Setting up the other computer
+
+Most computers need remote access switched on once.
+
+- **Mac**: System Settings › General › Sharing. **Screen Sharing** for VNC,
+  **Remote Login** for SSH (and for the Files panel next to a VNC session).
+- **Windows**: Settings › System › Remote Desktop (Windows Pro, Enterprise
+  or Education; the Home editions can't be connected to over RDP).
+- **Linux with GNOME**: Settings › System › Remote Desktop. *Desktop Sharing*
+  shares the screen of someone who's signed in; *Remote Login* gives you your
+  own session at the sign-in screen. Other desktops: xrdp, or a VNC server
+  such as TigerVNC or x11vnc.
+- **Raspberry Pi OS**: `sudo raspi-config` › Interface Options › VNC (and SSH).
+- **Proxmox VE**: set the virtual machine's Display to SPICE, then use
+  Console › SPICE and open the downloaded `.vv` file in Phosphor. Install the
+  SPICE guest tools in the machine for clipboard, resizing and files.
+- **Dell iDRAC**: switch on the VNC server in the iDRAC's web interface (under
+  Services), and choose "Dell iDRAC" as the system in Phosphor.
+- **Serial**: most USB serial adapters (FTDI, Silicon Labs CP210x, WCH CH34x,
+  Prolific) work with the drivers built into macOS and Linux; Windows usually
+  installs the driver through Windows Update.
+
+## Keyboard shortcuts
+
+| | macOS | Windows and Linux |
+| --- | --- | --- |
+| New connection | ⌘N | Ctrl+N |
+| Find a connection, or quick connect | ⌘F or ⌘K | Ctrl+F or Ctrl+K |
+| Session log | ⌘Y | Ctrl+H |
+| Settings | ⌘, | Ctrl+, |
+| Zoom in, out, fit (graphical sessions) | ⌥⌘+ ⌥⌘− ⌥⌘0, or pinch | Ctrl+Alt++ Ctrl+Alt+− Ctrl+Alt+0 |
+| Copy and paste (terminal) | ⌘C ⌘V | Ctrl+Shift+C Ctrl+Shift+V |
+| Text size (terminal) | ⌘+ ⌘− | Ctrl+Shift++ Ctrl+Shift+− |
 
 ## Status and roadmap
 
 | Area | State |
 | --- | --- |
 | Connection list, groups, favourites, search, quick connect, session log | ✅ |
-| RDP: security, graphics pipeline, window-sized desktop, certificates, clipboard (text and pictures) | ✅ |
-| RDP: files through the clipboard and by dragging, both ways | ✅ new, needs testing against Windows |
-| VNC: Files panel over SSH | ✅ new |
-| SPICE: drag files into the machine (with the guest agent) | ✅ new, needs testing |
+| Nearby computers (Bonjour/mDNS), system presets and detection | ✅ |
+| RDP: security, graphics pipeline, window-sized desktop, certificates, clipboard | ✅ |
+| RDP: files through the clipboard and by dragging, both ways | ✅ |
 | RDP: GNOME remote login, RD Gateway, sound, microphone, shared folder | ✅ built, needs testing against more servers |
-| VNC: quality, encodings, scaling, view-only, clipboard, sign-in methods above | ✅ |
-| VNC: RSA-AES sign-in (RealVNC Server, wayvnc, TigerVNC) and server-key trust | ✅ |
-| VNC: choice of sign-in method, Dell iDRAC | ✅ new, needs testing against more servers |
-| Nearby computers (Bonjour/mDNS), system presets and detection | ✅ new |
-| SPICE: display, keyboard and mouse, password, TLS, `.vv` files (Proxmox) | ✅ new |
-| SPICE: screen follows the window, clipboard (with the guest agent) | ✅ new, needs testing against more machines |
-| Zoom for every graphical session, amber or green accent | ✅ new |
+| VNC: quality, encodings, scaling, view-only, clipboard, all sign-in methods above | ✅ |
+| VNC: Files panel over SSH | ✅ |
+| VNC: Dell iDRAC, choice of sign-in method | ✅ needs testing against more servers |
+| SPICE: display, keyboard and mouse, password, TLS, `.vv` files (Proxmox) | ✅ |
+| SPICE: screen follows the window, clipboard, dragging files in | ✅ needs testing against more machines |
+| SSH terminal, sign-in, `~/.ssh/config`, host keys, SFTP file browser | ✅ |
+| Zoom for every graphical session, amber or green accent | ✅ |
+| Connect through a jump host | ✅ next version (0.1.6) |
+| Serial consoles | ✅ next version (0.1.6) |
+| Builds for macOS, Windows (installer and portable) and Linux (AppImage) | ✅ |
 | VNC over TLS ("SSL Encryption" on a Dell iDRAC, x11vnc `-ssl`) | 🔜 |
-| Windows and Linux versions: tested as thoroughly as macOS | 🔜 in progress |
-| SSH terminal, sign-in, `~/.ssh/config`, host keys | ✅ |
-| SFTP file browser | ✅ |
-| Session recording | 🔜 |
-| Builds for macOS, Windows (installer) and Linux (AppImage) | ✅ |
+| Wake-on-LAN, import from other clients, Telnet, Mosh | 🔜 |
+| Session recording, tabs and split views, syncing connections | 🔜 |
 | Signed and notarized downloads | 🔜 |
 
 What comes next, and in which version, is in the [roadmap](ROADMAP.md).
@@ -189,7 +292,7 @@ What comes next, and in which version, is in the [roadmap](ROADMAP.md).
 ## Building from source
 
 Phosphor is C++17 and Qt 6 (Qt Quick), built with CMake. It needs Qt 6.5 or
-later, FreeRDP 3, LibVNCServer (its client library), libssh 0.11 or later,
+later (with Qt SerialPort), FreeRDP 3, LibVNCServer (its client library), libssh 0.11 or later,
 libvterm 0.3, QtKeychain and spice-client-glib (the GTK-free half of
 spice-gtk, which `scripts/build-spice.sh` builds).
 
@@ -231,7 +334,7 @@ commands from the macOS section.
 Use the **UCRT64** shell of [MSYS2](https://www.msys2.org):
 
 ```bash
-pacman -S --needed zip mingw-w64-ucrt-x86_64-{toolchain,cmake,ninja,pkgconf,qt6-base,qt6-declarative,qt6-svg,qt6-tools,freerdp,libvncserver,libssh,libvterm,qtkeychain,spice-gtk,nsis}
+pacman -S --needed zip mingw-w64-ucrt-x86_64-{toolchain,cmake,ninja,pkgconf,qt6-base,qt6-declarative,qt6-svg,qt6-serialport,qt6-tools,freerdp,libvncserver,libssh,libvterm,qtkeychain,spice-gtk,nsis}
 scripts/package-windows.sh    # -> dist/Phosphor-<version>-windows-x64-setup.exe and -portable.zip
 ```
 
@@ -275,6 +378,14 @@ tests/vnc_auth_test.sh
 # it (a .vv file, TLS with its own certificate authority, through a proxy)
 tests/spice_test.sh
 
+# Connect through a jump host: SSH to a computer only the jump host can reach
+# (tests/jump_test.cpp shows the two Docker containers it needs)
+cmake --build build --target phosphor-jump-test
+
+# Serial console against a pseudo-terminal, no hardware needed (macOS, Linux)
+cmake --build build --target phosphor-serial-test
+build/phosphor-serial-test
+
 # Nearby: the mDNS message code, then a 5-second look at your network
 cmake --build build --target phosphor-nearby-test
 build/phosphor-nearby-test
@@ -291,8 +402,10 @@ described in [packaging/macos/SIGNING.md](packaging/macos/SIGNING.md).
 ## Project layout
 
 ```
-src/core/       connection store, history, keychain, quick-connect parser, .rdp files
-src/sessions/   Session base class; VNC (libvncclient), RDP (FreeRDP) and SSH (libssh) sessions; remote screen view
+src/core/       connection store, history, keychain, quick-connect parser, .rdp and .vv files,
+                Nearby (mDNS), reachability, serial port list
+src/sessions/   Session base class; VNC (libvncclient), RDP (FreeRDP), SPICE (spice-client-glib),
+                SSH (libssh) and serial (Qt SerialPort) sessions; jump-host tunnels; remote screen view
 src/terminal/   terminal screen (libvterm), scrollback, selection and the terminal view
 src/sftp/       SFTP transfers on the SSH thread, remote folder model, transfer list
 qml/            the interface (one theme file: qml/PTheme.qml)
@@ -317,6 +430,7 @@ Phosphor is free software under the [GNU General Public License v3.0 or later](L
 
 It's built on [Qt](https://www.qt.io), [FreeRDP](https://www.freerdp.com),
 [LibVNCServer](https://libvnc.github.io), [libssh](https://www.libssh.org),
-[libvterm](https://www.leonerd.org.uk/code/libvterm/) and
+[libvterm](https://www.leonerd.org.uk/code/libvterm/),
+[spice-gtk](https://gitlab.freedesktop.org/spice/spice-gtk) and
 [QtKeychain](https://github.com/frankosterfeld/qtkeychain). Thank you to
 everyone who works on them.

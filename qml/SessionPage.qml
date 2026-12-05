@@ -62,15 +62,18 @@ Rectangle {
     color: "#08090A"
 
     readonly property string status: session ? session.status : ""
-    readonly property bool isTerminal: session !== null && session.proto === "ssh"
+    readonly property bool isTerminal: session !== null && PTheme.isTextProto(session.proto)
     property bool filesShown: false
     // VNC: the Files panel runs over its own SSH connection to the same computer.
-    readonly property bool hasFiles: isTerminal || (session !== null && session.proto === "vnc")
+    readonly property bool hasFiles: session !== null && (session.proto === "ssh" || session.proto === "vnc")
     readonly property var filesConn: !isTerminal && session ? session.filesSession : null
-    // Whoever is asking to sign in: the session, or the Files panel's SSH connection.
+    // Whoever is asking to sign in: the session, the jump host it goes
+    // through, or the Files panel's SSH connection.
+    readonly property var tunnelConn: session ? session.tunnelSession : null
+    readonly property bool tunnelAsking: tunnelConn !== null && tunnelConn.status === "authenticating"
     readonly property bool filesAsking: filesConn !== null && filesConn.status === "authenticating"
-    readonly property var asker: filesAsking ? filesConn : session
-    readonly property string askStatus: filesAsking ? "authenticating" : status
+    readonly property var asker: tunnelAsking ? tunnelConn : filesAsking ? filesConn : session
+    readonly property string askStatus: (tunnelAsking || filesAsking) ? "authenticating" : status
     property real filesWidth: 420
     // An SSH session that has shown output keeps it on screen after it ends.
     readonly property bool keepTerminal: isTerminal && session.frameWidth > 0
@@ -407,6 +410,15 @@ Rectangle {
             MenuItem { text: qsTr("Select all"); onTriggered: term.selectAll() }
             MenuSeparator {}
             MenuItem { text: qsTr("Clear scrollback"); onTriggered: term.clearScrollback() }
+            // Serial: some equipment (Cisco ROMMON, a boot loader) listens for a break.
+            MenuItem {
+                readonly property bool serial: page.session !== null && page.session.proto === "serial"
+                visible: serial
+                height: serial ? implicitHeight : 0
+                text: qsTr("Send Break")
+                enabled: page.status === "connected"
+                onTriggered: page.session.sendBreak()
+            }
             onClosed: term.forceActiveFocus()
         }
 
@@ -528,7 +540,7 @@ Rectangle {
         anchors.verticalCenterOffset: header.height / 2
         spacing: 14
         width: Math.min(460, parent.width - 40)
-        visible: page.status !== "connected" && page.status !== "authenticating" && !page.keepTerminal
+        visible: page.status !== "connected" && page.askStatus !== "authenticating" && !page.keepTerminal
 
         BusyIndicator {
             anchors.horizontalCenter: parent.horizontalCenter

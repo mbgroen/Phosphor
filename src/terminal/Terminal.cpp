@@ -3,6 +3,8 @@
 #include "core/Preferences.h"
 
 #include <QFontMetricsF>
+#include <QImage>
+#include <QtMath>
 #include <QPainter>
 #include <QPainterPath>
 
@@ -582,4 +584,29 @@ void Terminal::paint(QPainter *p, const Style &style) const
             }
         }
     }
+}
+
+QFont Terminal::monoFont(int pixelSize)
+{
+#if defined(Q_OS_MACOS)
+    QFont f(QStringLiteral("Menlo"));
+#elif defined(Q_OS_WIN)
+    QFont f(QStringLiteral("Consolas"));
+#else
+    QFont f(QStringLiteral("DejaVu Sans Mono"));
+#endif
+    f.setPixelSize(pixelSize > 0 ? pixelSize : 13);
+    return f;
+}
+
+QImage Terminal::snapshot() const
+{
+    Style style = makeStyle(monoFont(10));
+    style.cursorOn = false;
+    QImage img(qCeil(cols() * style.cellWidth), qCeil(rows() * style.cellHeight), QImage::Format_RGB32);
+    img.fill(background());
+    QPainter p(&img);
+    p.setRenderHint(QPainter::TextAntialiasing);
+    paint(&p, style);
+    return img;
 }

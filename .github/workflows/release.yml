@@ -169,7 +169,7 @@ jobs:
             zip
           pacboy: >-
             toolchain:p cmake:p ninja:p pkgconf:p
-            qt6-base:p qt6-declarative:p qt6-svg:p qt6-tools:p
+            qt6-base:p qt6-declarative:p qt6-svg:p qt6-serialport:p qt6-tools:p
             freerdp:p libvncserver:p libssh:p libvterm:p qtkeychain:p nsis:p spice-gtk:p
       - name: Build and package
         run: scripts/package-windows.sh

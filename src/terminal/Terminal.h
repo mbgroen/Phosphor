@@ -80,6 +80,10 @@ public:
     };
     static Style makeStyle(const QFont &font);
     void paint(QPainter *p, const Style &style) const;
+    // The platform's monospaced font (Menlo, Consolas, DejaVu Sans Mono).
+    static QFont monoFont(int pixelSize);
+    // A small picture of the screen, for the sidebar and the connection card.
+    QImage snapshot() const;
     QColor background() const { return QColor::fromRgb(m_defaultBg); }
 
 signals:

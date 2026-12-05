@@ -11,7 +11,7 @@ something or to say what matters most to you.
   certificate and proxy). Screen follows the window and the clipboard is
   shared when the guest agent runs.
 - **Zoom, for every graphical session (VNC, RDP and SPICE).** Fit, 50% to
-  300%, ⌃⌥+ and ⌃⌥− (Ctrl+Alt on Windows and Linux), pinch on a trackpad,
+  300%, ⌥⌘+ and ⌥⌘− (Ctrl+Alt on Windows and Linux), pinch on a trackpad,
   remembered for each connection. Makes a large remote monitor readable on a
   laptop. RDP that follows the window asks the remote computer to scale
   itself instead, so text stays sharp.
@@ -39,20 +39,29 @@ something or to say what matters most to you.
   the sidebar once something is starred.
 - **Clear "Recently used"**, and the session log moved behind it (⌘Y).
 
+## 0.1.6 (next)
+
+- **Connect through a jump host.** Any connection (VNC, RDP, SSH or SPICE)
+  can go through a saved SSH connection: Advanced → Connect through. The
+  computer's name is looked up on the far side, its identity is still checked
+  under its own name, and the jump host's password and host key are asked in
+  the usual sign-in card.
+- **Serial console.** Routers, switches, a Raspberry Pi on a USB serial cable,
+  a server's serial port. Pick the adapter from a list (it's found again
+  after moving to another USB socket), or type `serial` in quick connect.
+  115200 8N1 by default; data bits, parity, stop bits and flow control are
+  under Advanced. Send Break is in the terminal menu.
+
 ## Later
 
 ### Getting there
 
-- **SSH jump hosts and tunnels.** Reach a machine through a bastion host, and
-  carry VNC or RDP over SSH with one setting.
 - **Wake-on-LAN.** A Wake button on the card of a computer that's offline.
 - **Import from other clients.** Connections from Remmina, RealVNC Viewer,
   Microsoft's Windows App (`.rdp` files) and `~/.ssh/config`.
 
 ### More protocols
 
-- **Serial console.** Routers, switches, a Raspberry Pi on a USB serial cable,
-  a server's serial port.
 - **Telnet.** For older network equipment, with a clear "not encrypted" note.
 - **Mosh.** SSH that survives a change of network and a sleeping laptop.
 - **VNC over TLS** ("SSL Encryption" on a Dell iDRAC, x11vnc `-ssl`).

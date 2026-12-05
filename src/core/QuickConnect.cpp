@@ -1,9 +1,50 @@
 #include "QuickConnect.h"
+#include "SerialPorts.h"
+
+#include <QRegularExpression>
+
+namespace {
+
+// "serial", "serial COM3 9600", "/dev/ttyUSB0", "COM3", "cu.usbserial-110 9600".
+QVariantMap parseSerial(const QString &text)
+{
+    QStringList words = text.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    const bool named = !words.isEmpty() && words.first().compare(QLatin1String("serial"), Qt::CaseInsensitive) == 0;
+    if (named) words.removeFirst();
+    QString port = words.value(0);
+    static const QRegularExpression looksLikePort(
+        QStringLiteral("^(/dev/\\S+|COM\\d+|cu\\.(usb|SLAB|wch)\\S*|tty(USB|ACM|AMA|S)\\d+)$"), QRegularExpression::CaseInsensitiveOption);
+    if (!named && !looksLikePort.match(port).hasMatch()) return {};
+    if (words.size() > 2) return {};
+    int baud = 0;
+    if (words.size() == 2) {
+        bool ok = false;
+        baud = words.at(1).toInt(&ok);
+        if (!ok || baud <= 0) return {};
+    }
+    QString usbId, name;
+    if (port.isEmpty()) { // just "serial": the first USB adapter
+        const QVariantList ports = SerialPorts().list();
+        if (ports.isEmpty()) return {};
+        const QVariantMap first = ports.first().toMap();
+        port = first.value("port").toString();
+        usbId = first.value("usbId").toString();
+        name = first.value("name").toString();
+    }
+    if (port.startsWith(QLatin1String("/dev/"))) port = port.mid(5);
+    QVariantMap serial{{"usbId", usbId}};
+    if (baud > 0) serial["baud"] = baud;
+    return {{"name", name.isEmpty() ? port : name}, {"proto", "serial"}, {"host", port}, {"port", 0},
+            {"username", QString()}, {"domain", QString()}, {"serial", serial}};
+}
+
+} // namespace
 
 QVariantMap QuickConnect::parse(const QString &input) const
 {
     QString text = input.trimmed();
     if (text.isEmpty()) return {};
+    if (const QVariantMap serial = parseSerial(text); !serial.isEmpty()) return serial;
 
     QString proto;
     const int scheme = text.indexOf(QStringLiteral("://"));

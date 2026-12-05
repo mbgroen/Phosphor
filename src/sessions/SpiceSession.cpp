@@ -80,6 +80,7 @@ bool SpiceClientSession::option(const char *key, bool fallback) const
 void SpiceClientSession::start()
 {
     m_stopping = false;
+    if (holdForTunnel()) return;
     setStatus(Status::Connecting, tr("Connecting to %1…").arg(host()));
     SpiceLoop::run([this] { open(); });
 }
@@ -132,9 +133,10 @@ void SpiceClientSession::open()
 
     const QVariantMap spice = m_connection.value("spice").toMap();
     const QString address = spice.value("address").toString();
-    const QByteArray hostBytes = (address.isEmpty() ? host() : address).toUtf8();
-    const int port = m_connection.value("port").toInt() > 0 ? m_connection.value("port").toInt() : 5900;
-    const int tlsPort = spice.value("tlsPort").toInt();
+    const QByteArray hostBytes = throughTunnel() ? connectHost() : (address.isEmpty() ? host() : address).toUtf8();
+    // Through a jump host the tunnel forwards the port first, then the TLS port.
+    const int port = connectPort(0, m_connection.value("port").toInt() > 0 ? m_connection.value("port").toInt() : 5900);
+    const int tlsPort = spice.value("tlsPort").toInt() > 0 ? connectPort(1, spice.value("tlsPort").toInt()) : 0;
     const QByteArray portText = QByteArray::number(port);
     g_object_set(m_spice, "host", hostBytes.constData(), nullptr);
     // A .vv file can name only a TLS port.

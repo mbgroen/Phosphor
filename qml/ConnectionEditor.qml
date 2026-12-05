@@ -76,7 +76,7 @@ Popup {
     }
 
     function save(connectNow) {
-        if (!conn.host || conn.host.trim() === "") { hostField.forceActiveFocus(); return }
+        if (!conn.host || conn.host.trim() === "") { (conn.proto === "serial" ? portBox : hostField).forceActiveFocus(); return }
         const id = Store.save(conn)
         if (password !== "") Credentials.setPassword(id, password)
         else if (forgetPassword) Credentials.removePassword(id)
@@ -105,7 +105,8 @@ Popup {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 0
                 Repeater {
-                    model: [{ k: "vnc", t: "VNC" }, { k: "rdp", t: "RDP" }, { k: "ssh", t: "SSH" }, { k: "spice", t: "SPICE" }]
+                    model: [{ k: "vnc", t: "VNC" }, { k: "rdp", t: "RDP" }, { k: "ssh", t: "SSH" }, { k: "spice", t: "SPICE" },
+                            { k: "serial", t: qsTr("Serial") }]
                     Rectangle {
                         required property var modelData
                         required property int index
@@ -138,7 +139,7 @@ Popup {
             background: Rectangle { color: "transparent"; Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: PTheme.border } }
             Repeater {
                 model: [qsTr("General"),
-                        editor.conn.proto === "ssh" ? qsTr("Terminal") : qsTr("Display"),
+                        PTheme.isTextProto(editor.conn.proto) ? qsTr("Terminal") : qsTr("Display"),
                         editor.conn.proto === "rdp" ? qsTr("Devices & gateway") : qsTr("Advanced")]
                 TabButton {
                     required property string modelData
@@ -190,8 +191,81 @@ Popup {
                             onTextEdited: editor.set("name", text)
                         }
                     }
+                    // Serial: the port and its speed instead of an address
                     FormRow {
                         width: parent.width - 44
+                        visible: editor.conn.proto === "serial"
+                        label: qsTr("Port")
+                        hint: portBox.ports.length === 0
+                              ? qsTr("No serial cable found. Plug in the USB serial adapter, then click Refresh, or type the port (COM3, /dev/ttyUSB0).")
+                              : qsTr("Phosphor finds this adapter again if it's plugged into another USB socket.")
+                        Row {
+                            width: parent.width
+                            spacing: 8
+                            ComboBox {
+                                id: portBox
+                                property var ports: []
+                                function refresh() { ports = SerialPorts.list() }
+                                width: parent.width - refreshPorts.width - 8
+                                editable: true
+                                model: ports
+                                textRole: "port"
+                                editText: editor.conn.host || ""
+                                Component.onCompleted: refresh()
+                                onVisibleChanged: if (visible) refresh()
+                                delegate: ItemDelegate {
+                                    required property var modelData
+                                    width: portBox.width
+                                    contentItem: Column {
+                                        Text { text: modelData.name; color: PTheme.text; font.pixelSize: PTheme.fontBody }
+                                        Text { text: modelData.detail; color: PTheme.textTertiary; font.pixelSize: PTheme.fontSmall; font.family: PTheme.monoFamily }
+                                    }
+                                }
+                                onActivated: (i) => {
+                                    const p = ports[i]
+                                    const c = Object.assign({}, editor.conn)
+                                    c.host = p.port
+                                    c.serial = Object.assign({}, c.serial || {}, { usbId: p.usbId })
+                                    if (!c.name || c.name === editor.conn.host) c.name = p.name
+                                    editor.conn = c
+                                }
+                                onEditTextChanged: if (editText !== (editor.conn.host || "")) {
+                                    // Typed by hand: no adapter to follow.
+                                    const c = Object.assign({}, editor.conn)
+                                    c.host = editText.trim().replace(/^\/dev\//, "")
+                                    c.serial = Object.assign({}, c.serial || {}, { usbId: "" })
+                                    editor.conn = c
+                                }
+                            }
+                            PButton {
+                                id: refreshPorts
+                                kind: "secondary"
+                                text: qsTr("Refresh")
+                                anchors.verticalCenter: portBox.verticalCenter
+                                onClicked: portBox.refresh()
+                            }
+                        }
+                    }
+                    FormRow {
+                        width: parent.width - 44
+                        visible: editor.conn.proto === "serial"
+                        label: qsTr("Speed")
+                        hint: qsTr("Most current equipment, a Raspberry Pi included, uses 115200. Cisco and older network equipment use 9600.")
+                        ComboBox {
+                            width: 160
+                            editable: true
+                            model: ["1200", "2400", "4800", "9600", "19200", "38400", "57600", "115200", "230400", "460800", "921600"]
+                            editText: String(editor.opt("serial", "baud") || 115200)
+                            validator: IntValidator { bottom: 50; top: 4000000 }
+                            onEditTextChanged: {
+                                const v = parseInt(editText)
+                                if (v > 0 && v !== editor.opt("serial", "baud")) editor.setOpt("serial", "baud", v)
+                            }
+                        }
+                    }
+                    FormRow {
+                        width: parent.width - 44
+                        visible: editor.conn.proto !== "serial"
                         label: qsTr("Address")
                         hint: editor.conn.proto === "vnc" ? qsTr("Host name or IP. For VNC display :1 use port 5901.")
                               : editor.conn.proto === "spice" ? qsTr("The computer running the virtual machine, and the SPICE port of its display. For Proxmox, open the console's .vv file instead (Import).")
@@ -219,7 +293,7 @@ Popup {
                     }
                     FormRow {
                         width: parent.width - 44
-                        visible: editor.conn.proto !== "spice"
+                        visible: editor.conn.proto !== "spice" && editor.conn.proto !== "serial"
                         label: qsTr("User name")
                         hint: editor.conn.proto === "vnc" ? qsTr("Only needed for servers that sign in with a user account (macOS, VeNCrypt, RealVNC system auth).") : ""
                         PTextField {
@@ -241,6 +315,7 @@ Popup {
                     }
                     FormRow {
                         width: parent.width - 44
+                        visible: editor.conn.proto !== "serial"
                         label: qsTr("Password")
                         hint: editor.password !== ""
                               ? (editor.hasSavedPassword ? qsTr("Replaces the saved password when you save.")
@@ -286,6 +361,7 @@ Popup {
                     }
                     FormRow {
                         width: parent.width - 44
+                        visible: editor.conn.proto !== "serial"
                         label: qsTr("System")
                         hint: Systems.tip(editor.conn.os || "unknown", editor.conn.proto || "vnc")
                               || qsTr("Phosphor fills this in when it recognises the computer. Choosing one applies settings that suit it; you can still change them.")
@@ -410,7 +486,7 @@ Popup {
 
                     // SSH
                     Column {
-                        visible: editor.conn.proto === "ssh"
+                        visible: PTheme.isTextProto(editor.conn.proto)
                         width: parent.width - 44
                         spacing: 12
                         FormRow {
@@ -434,6 +510,31 @@ Popup {
                     padding: 22
                     spacing: 12
                     width: parent.width
+
+                    FormRow {
+                        id: viaRow
+                        width: parent.width - 44
+                        visible: editor.conn.proto !== "serial"
+                        label: qsTr("Connect through")
+                        // Saved SSH connections, except this one.
+                        readonly property var jumps: Store.listOf("ssh").filter(j => j.id !== editor.conn.id)
+                        readonly property var options: [{ k: "", t: qsTr("Directly") }].concat(
+                            jumps.map(j => ({ k: j.id, t: j.name && j.name !== j.host ? j.name + " (" + j.host + ")" : j.host })))
+                        hint: editor.conn.via
+                              ? qsTr("Phosphor signs in to that computer with SSH first, and reaches this one from there.")
+                              : jumps.length === 0
+                              ? qsTr("To reach a computer that's only reachable from another one (a jump host), save an SSH connection to that one first.")
+                              : qsTr("For a computer that's only reachable from another one (a jump host).")
+                        ComboBox {
+                            width: Math.min(320, parent ? parent.width : 320)
+                            model: viaRow.options
+                            textRole: "t"
+                            valueRole: "k"
+                            enabled: viaRow.jumps.length > 0 || !!editor.conn.via
+                            currentIndex: Math.max(0, indexOfValue(editor.conn.via || ""))
+                            onActivated: editor.set("via", currentValue)
+                        }
+                    }
 
                     Column {
                         visible: editor.conn.proto === "vnc"
@@ -563,6 +664,54 @@ Popup {
                                 placeholderText: qsTr("None")
                                 onTextEdited: editor.setOpt("spice", "proxy", text.trim())
                             }
+                        }
+                    }
+
+                    // Serial line settings
+                    Column {
+                        visible: editor.conn.proto === "serial"
+                        width: parent.width - 44
+                        spacing: 12
+                        Text {
+                            width: parent.width
+                            wrapMode: Text.Wrap
+                            text: qsTr("Almost all equipment uses 8 data bits, no parity and 1 stop bit (8N1). Change these only if its manual says so.")
+                            color: PTheme.textSecondary
+                            font.pixelSize: PTheme.fontBody
+                        }
+                        FormRow {
+                            label: qsTr("Data bits")
+                            Choice {
+                                group: "serial"; key: "dataBits"
+                                options: [{ k: 8, t: "8" }, { k: 7, t: "7" }, { k: 6, t: "6" }, { k: 5, t: "5" }]
+                            }
+                        }
+                        FormRow {
+                            label: qsTr("Parity")
+                            Choice {
+                                group: "serial"; key: "parity"
+                                options: [{ k: "none", t: qsTr("None") }, { k: "even", t: qsTr("Even") }, { k: "odd", t: qsTr("Odd") },
+                                          { k: "mark", t: qsTr("Mark") }, { k: "space", t: qsTr("Space") }]
+                            }
+                        }
+                        FormRow {
+                            label: qsTr("Stop bits")
+                            Choice {
+                                group: "serial"; key: "stopBits"
+                                options: [{ k: 1, t: "1" }, { k: 2, t: "2" }]
+                            }
+                        }
+                        FormRow {
+                            label: qsTr("Flow control")
+                            Choice {
+                                group: "serial"; key: "flow"
+                                options: [{ k: "none", t: qsTr("None") }, { k: "hardware", t: qsTr("Hardware (RTS/CTS)") },
+                                          { k: "software", t: qsTr("Software (XON/XOFF)") }]
+                            }
+                        }
+                        FormRow {
+                            label: ""
+                            OptCheck { group: "serial"; key: "wake"; text: qsTr("Press Return after connecting, so a prompt appears") }
                         }
                     }
 

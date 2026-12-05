@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Quick QuickControls2 Svg Network)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Quick QuickControls2 Svg Network SerialPort)
 qt_standard_project_setup(REQUIRES 6.5)
 
 find_package(PkgConfig REQUIRED)
@@ -29,6 +29,7 @@ qt_add_executable(Phosphor
     ${PHOSPHOR_ICNS}
     src/main.cpp
     src/core/ConnectionStore.h src/core/ConnectionStore.cpp
+    src/core/SerialPorts.h src/core/SerialPorts.cpp
     src/core/ConnectionFilter.h src/core/ConnectionFilter.cpp
     src/core/NetworkBrowser.h src/core/NetworkBrowser.cpp
     src/core/OpenSsl.h src/core/OpenSsl.cpp
@@ -48,6 +49,8 @@ qt_add_executable(Phosphor
     src/sessions/VncRsaAes.h src/sessions/VncRsaAes.cpp
     src/sessions/RdpSession.h src/sessions/RdpSession.cpp
     src/sessions/SshSession.h src/sessions/SshSession.cpp
+    src/sessions/PortForwarder.h src/sessions/PortForwarder.cpp
+    src/sessions/SerialSession.h src/sessions/SerialSession.cpp
     src/sessions/SpiceLoop.h src/sessions/SpiceLoop.cpp
     src/sessions/SpiceSession.h src/sessions/SpiceSession.cpp
     src/terminal/Terminal.h src/terminal/Terminal.cpp
@@ -111,6 +114,7 @@ qt_add_qml_module(Phosphor
         icons/shield.svg
         icons/monitor.svg
         icons/terminal.svg
+        icons/serial.svg
         icons/vnc.svg
         icons/collapse.svg
         icons/expand.svg
@@ -183,6 +187,7 @@ target_link_libraries(Phosphor PRIVATE
     Qt6::QuickControls2
     Qt6::Svg
     Qt6::Network
+    Qt6::SerialPort
     PkgConfig::VNCCLIENT
     PkgConfig::LIBCRYPTO
     PkgConfig::SPICE
@@ -207,6 +212,7 @@ add_executable(phosphor-sftp-test EXCLUDE_FROM_ALL
     tests/sftp_test.cpp
     src/sessions/Session.h src/sessions/Session.cpp
     src/sessions/SshSession.h src/sessions/SshSession.cpp
+    src/sessions/PortForwarder.h src/sessions/PortForwarder.cpp
     src/terminal/Terminal.h src/terminal/Terminal.cpp src/core/Preferences.h src/core/Preferences.cpp
     src/sftp/SftpWorker.h src/sftp/SftpWorker.cpp
     src/sftp/FileBrowser.h src/sftp/FileBrowser.cpp
@@ -215,12 +221,39 @@ add_executable(phosphor-sftp-test EXCLUDE_FROM_ALL
 target_include_directories(phosphor-sftp-test PRIVATE src)
 target_link_libraries(phosphor-sftp-test PRIVATE Qt6::Gui PkgConfig::LIBSSH PkgConfig::VTERM)
 
+# "Connect through" a jump host, end to end: cmake --build build --target phosphor-jump-test
+# (tests/jump_test.cpp shows the Docker setup)
+add_executable(phosphor-jump-test EXCLUDE_FROM_ALL
+    tests/jump_test.cpp
+    src/sessions/Session.h src/sessions/Session.cpp
+    src/sessions/SshSession.h src/sessions/SshSession.cpp
+    src/sessions/PortForwarder.h src/sessions/PortForwarder.cpp
+    src/terminal/Terminal.h src/terminal/Terminal.cpp src/core/Preferences.h src/core/Preferences.cpp
+    src/sftp/SftpWorker.h src/sftp/SftpWorker.cpp
+    src/sftp/FileBrowser.h src/sftp/FileBrowser.cpp
+    src/sftp/TransferList.h src/sftp/TransferList.cpp
+)
+target_include_directories(phosphor-jump-test PRIVATE src)
+target_link_libraries(phosphor-jump-test PRIVATE Qt6::Gui PkgConfig::LIBSSH PkgConfig::VTERM)
+
+# A serial console against a pseudo-terminal: cmake --build build --target phosphor-serial-test
+add_executable(phosphor-serial-test EXCLUDE_FROM_ALL
+    tests/serial_test.cpp
+    src/sessions/Session.h src/sessions/Session.cpp
+    src/sessions/SerialSession.h src/sessions/SerialSession.cpp
+    src/core/SerialPorts.h src/core/SerialPorts.cpp
+    src/terminal/Terminal.h src/terminal/Terminal.cpp src/core/Preferences.h src/core/Preferences.cpp
+)
+target_include_directories(phosphor-serial-test PRIVATE src)
+target_link_libraries(phosphor-serial-test PRIVATE Qt6::Gui Qt6::SerialPort PkgConfig::VTERM)
+
 # Cancelling an SSH connection is instant: cmake --build build --target phosphor-ssh-cancel-test
 # (tests/vnc_auth_test.sh runs it against a silent server and an unreachable address)
 add_executable(phosphor-ssh-cancel-test EXCLUDE_FROM_ALL
     tests/ssh_cancel_test.cpp
     src/sessions/Session.h src/sessions/Session.cpp
     src/sessions/SshSession.h src/sessions/SshSession.cpp
+    src/sessions/PortForwarder.h src/sessions/PortForwarder.cpp
     src/terminal/Terminal.h src/terminal/Terminal.cpp src/core/Preferences.h src/core/Preferences.cpp
     src/sftp/SftpWorker.h src/sftp/SftpWorker.cpp
     src/sftp/FileBrowser.h src/sftp/FileBrowser.cpp

@@ -44,6 +44,9 @@ class Session : public QObject
     // A second, files-only connection beside this one (SFTP for a VNC
     // session), once the user opens its Files panel.
     Q_PROPERTY(Session *filesSession READ filesSession NOTIFY filesSessionChanged)
+    // The SSH connection this one goes through ("Connect through" a jump
+    // host), while it's being set up or asks something; null without one.
+    Q_PROPERTY(Session *tunnelSession READ tunnelSession CONSTANT)
 
 public:
     enum class Status { Connecting, Authenticating, Connected, Failed, Closed, Unsupported };
@@ -126,10 +129,23 @@ public:
     // The view lost focus (the user switched to another app or session).
     virtual void viewDeactivated() {}
 
-    // Text sessions (SSH) have a terminal instead of a framebuffer.
+    // Text sessions (SSH, serial) have a terminal instead of a framebuffer.
     virtual Terminal *terminal() const { return nullptr; }
+    // From the terminal view: its size in character cells.
+    virtual void setTerminalSize(int rows, int cols) { Q_UNUSED(rows) Q_UNUSED(cols) }
+    // Serial: hold the line low for a moment (a "break"), which some
+    // equipment uses to enter its boot monitor.
+    Q_INVOKABLE virtual void sendBreak() {}
     virtual QObject *filesObject() const { return nullptr; }
     Session *filesSession() const { return m_filesSession; }
+    // Connect through `tunnel`, an SSH session that forwards to this one's
+    // computer (set before start()). It's started when this one starts.
+    void setTunnel(Session *tunnel) { m_tunnel = tunnel; }
+    Session *tunnelSession() const { return m_tunnel; }
+    // A reason this session can't start (its jump host was deleted, say).
+    void setStartError(const QString &error) { m_startError = error; }
+    // A tunnel: its local ports, one per forwarded target, once connected.
+    virtual QList<int> forwardedPorts() const { return {}; }
     void setFilesSession(Session *s) { m_filesSession = s; emit filesSessionChanged(); }
     // A picture of the session for the sidebar and the connection card.
     virtual QImage snapshotImage()
@@ -185,6 +201,24 @@ protected:
     QVariantMap m_certificate;
     QString m_askKind = QStringLiteral("password");
     QPointer<Session> m_filesSession;
+
+    // Through a jump host: call at the start of start(). True means wait:
+    // the tunnel is still connecting, and start() runs again once it's up.
+    bool holdForTunnel();
+    // Where to connect: the tunnel's local end, or the computer itself.
+    QByteArray connectHost() const;
+    // The local port for the tunnel's `index`th target, or `port` without a tunnel.
+    int connectPort(int index, int port) const;
+    bool throughTunnel() const { return !m_tunnelPorts.isEmpty(); }
+    // "The jump host couldn't reach this computer", for the error messages.
+    QString unreachableThroughTunnel() const;
+    QPointer<Session> m_tunnel;
+    QList<int> m_tunnelPorts;
+private:
+    bool m_waitingForTunnel = false;
+    bool m_tunnelStarted = false;
+    bool m_tunnelHooked = false;
+    QString m_startError;
 };
 
 // Placeholder for protocols that are not wired up yet.

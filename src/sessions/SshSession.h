@@ -32,6 +32,7 @@ public:
     void stop() override;
     void reconnect() override;
     bool needsUsername() const override { return m_askKind == QLatin1String("password"); }
+    QList<int> forwardedPorts() const override { return m_forwardedPorts; }
 
     void provideCredentials(const QString &username, const QString &password, bool remember) override;
     void cancelCredentials() override;
@@ -47,7 +48,7 @@ public:
     QImage snapshotImage() override;
 
     // From the terminal view: the size in character cells.
-    void setTerminalSize(int rows, int cols);
+    void setTerminalSize(int rows, int cols) override;
 
     // libssh's passphrase callback (protocol thread)
     int askPassphrase(const char *prompt, char *buf, size_t len);
@@ -85,6 +86,7 @@ private:
     bool m_promptCancelled = false;
     int m_certDecision = 0;
     QString m_username;        // as configured or typed
+    QList<int> m_forwardedPorts; // a tunnel: its local ports, once connected
     QString m_password;        // saved or typed
     QString m_answer;          // passphrase or keyboard-interactive answer
     bool m_passwordRejected = false;

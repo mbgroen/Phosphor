@@ -225,6 +225,7 @@ Rectangle {
                         { k: "rdp", t: "RDP", n: Store.protoCounts.rdp },
                         { k: "ssh", t: "SSH", n: Store.protoCounts.ssh },
                     ].concat(Store.protoCounts.spice > 0 ? [{ k: "spice", t: "SPICE", n: Store.protoCounts.spice }] : [])
+                     .concat(Store.protoCounts.serial > 0 ? [{ k: "serial", t: qsTr("Serial"), n: Store.protoCounts.serial }] : [])
                     Chip {
                         required property var modelData
                         text: modelData.t
@@ -357,6 +358,7 @@ Rectangle {
                 Preset { proto: "rdp"; title: qsTr("Windows or GNOME"); detail: qsTr("RDP · your own desktop"); prefill: ({ os: "windows" }) }
                 Preset { proto: "ssh"; title: qsTr("Server"); detail: qsTr("SSH · terminal"); prefill: ({ os: "linux" }) }
                 Preset { proto: "spice"; title: qsTr("Virtual machine"); detail: qsTr("SPICE · Proxmox, libvirt"); prefill: ({ os: "linux" }) }
+                Preset { proto: "serial"; title: qsTr("Console cable"); detail: qsTr("Serial · routers, Raspberry Pi"); prefill: ({}) }
             }
         }
 
