@@ -55,7 +55,7 @@ jobs:
         run: |
           brew update --quiet
           brew install --quiet qt cmake ninja pkg-config libvncserver qtkeychain freerdp libssh libvterm \
-            glib json-glib gstreamer pixman jpeg-turbo opus lz4 spice-protocol openssl@4
+            glib json-glib gstreamer pixman jpeg-turbo opus lz4 spice-protocol openssl@4 libsodium
       - name: Build spice-client-glib
         run: |
           PKG_CONFIG_PATH="$(brew --prefix openssl@4)/lib/pkgconfig" scripts/build-spice.sh "$RUNNER_TEMP/spice"
@@ -176,7 +176,7 @@ jobs:
           pacboy: >-
             toolchain:p cmake:p ninja:p pkgconf:p
             qt6-base:p qt6-declarative:p qt6-svg:p qt6-serialport:p qt6-tools:p
-            freerdp:p libvncserver:p libssh:p libvterm:p qtkeychain:p nsis:p spice-gtk:p
+            freerdp:p libvncserver:p libssh:p libvterm:p libsodium:p qtkeychain:p nsis:p spice-gtk:p
       - name: Build and package
         run: scripts/package-windows.sh
       - name: Test the RSA-AES encryption and relay

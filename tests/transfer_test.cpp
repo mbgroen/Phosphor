@@ -15,6 +15,8 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QUrl>
+#include <QElapsedTimer>
+#include <QRegularExpression>
 
 #include <QCoreApplication>
 #include <QDir>
@@ -83,6 +85,9 @@ int main(int argc, char **argv)
         check(!file.contains("secret"), "passwords not readable in the file");
         const QVariantMap sealed = QJsonDocument::fromJson(file).object().value("passwords").toObject().toVariantMap();
         check(sealed.value("cipher").toString() == "aes-256-gcm", "AES-256-GCM");
+        check(sealed.value("kdf").toString() == "argon2id" && sealed.value("passes").toInt() == 3
+                  && sealed.value("memoryKiB").toInt() == 65536,
+              "key from Argon2id, 3 passes over 64 MiB");
         QHash<QString, QString> out;
         check(!ConnectionTransfer::decryptPasswords(sealed, QStringLiteral("wrong"), &out), "wrong passphrase refused");
         check(ConnectionTransfer::decryptPasswords(sealed, QStringLiteral("correct horse"), &out), "right passphrase accepted");
@@ -98,6 +103,46 @@ int main(int argc, char **argv)
         check(QJsonDocument::fromJson(again).object().value("passwords").toObject().value("salt")
                   != QJsonDocument::fromJson(file).object().value("passwords").toObject().value("salt"),
               "fresh salt each time");
+    }
+
+    // Files from 0.1.7 (PBKDF2) still open; a file can't ask for absurd work.
+    {
+        const QByteArray old = ConnectionTransfer::encode({jump}, passwords, QStringLiteral("correct horse"), true);
+        const QVariantMap sealed = QJsonDocument::fromJson(old).object().value("passwords").toObject().toVariantMap();
+        check(sealed.value("kdf").toString() == "pbkdf2-sha256", "0.1.7 file written with PBKDF2");
+        QHash<QString, QString> out;
+        check(ConnectionTransfer::decryptPasswords(sealed, QStringLiteral("correct horse"), &out) && out == passwords,
+              "0.1.7 file still opens");
+        check(!ConnectionTransfer::decryptPasswords(sealed, QStringLiteral("wrong"), &out), "0.1.7 file, wrong password refused");
+
+        QVariantMap greedy = QJsonDocument::fromJson(ConnectionTransfer::encode({jump}, passwords, QStringLiteral("correct horse")))
+                                 .object().value("passwords").toObject().toVariantMap();
+        greedy["memoryKiB"] = 64.0 * 1024 * 1024;   // 64 GiB
+        QElapsedTimer t;
+        t.start();
+        check(!ConnectionTransfer::decryptPasswords(greedy, QStringLiteral("correct horse"), &out) && t.elapsed() < 100,
+              "a file asking for 64 GiB is refused at once");
+        greedy["memoryKiB"] = 65536.0;
+        greedy["passes"] = 1000.0;
+        check(!ConnectionTransfer::decryptPasswords(greedy, QStringLiteral("correct horse"), &out), "a file asking for 1000 passes is refused");
+        greedy["kdf"] = "md5";
+        check(!ConnectionTransfer::decryptPasswords(greedy, QStringLiteral("correct horse"), &out), "an unknown key derivation is refused");
+    }
+
+    // Suggested passwords and the strength hint.
+    {
+        ConnectionTransfer t(nullptr, nullptr);
+        const QString a = t.suggestPassword(), b = t.suggestPassword();
+        check(QRegularExpression("^[a-hj-km-np-z2-9]{4}(-[a-hj-km-np-z2-9]{4}){4}$").match(a).hasMatch(), "suggestion looks like xxxx-xxxx-xxxx-xxxx-xxxx");
+        check(a != b, "a new suggestion every time");
+        check(t.passwordStrength(a) == 3, "a suggestion is strong");
+        check(t.passwordStrength("short pass") == 0, "under 12 characters: too short");
+        check(t.passwordStrength("aaaaaaaaaaaaaaaa") == 1, "the same letter again: weak");
+        check(t.passwordStrength("abcdefghijklmnop") == 1, "a run of letters: weak");
+        check(t.passwordStrength("lighthouse ferry") == 2, "two lower-case words: fair");
+        check(t.passwordStrength("harbour lighthouse") == 2, "two longer words: still fair");
+        check(t.passwordStrength("Tr7#kq9!Lm2x") == 2, "12 random characters: fair");
+        check(t.passwordStrength("correct horse battery staple") == 3, "four words: strong");
     }
 
     // Importing: duplicates, replace, keep both, jump host links, passwords.
@@ -120,7 +165,7 @@ int main(int argc, char **argv)
         QTemporaryDir dir;
         const QString path = dir.filePath("Lab.phr");
         QFile f(path);
-        f.open(QIODevice::WriteOnly);
+        if (!f.open(QIODevice::WriteOnly)) return 1;
         f.write(ConnectionTransfer::encode({jump, rdp, ssh, ssh2}, {{"s1", "build pw"}}, QStringLiteral("correct horse")));
         f.close();
 
@@ -158,7 +203,7 @@ int main(int argc, char **argv)
 
         // Not a connections file.
         QFile bad(dir.filePath("bad.phr"));
-        bad.open(QIODevice::WriteOnly);
+        if (!bad.open(QIODevice::WriteOnly)) return 1;
         bad.write("{\"hello\": 1}");
         bad.close();
         check(!transfer.readFile(QUrl::fromLocalFile(bad.fileName())).value("error").toString().isEmpty(), "other files refused");

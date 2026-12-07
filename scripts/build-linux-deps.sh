@@ -32,7 +32,7 @@ $SUDO apt-get update
 if dpkg -s libunwind-14-dev > /dev/null 2>&1; then $SUDO apt-get remove -y libunwind-14-dev; fi
 $SUDO apt-get install -y --no-install-recommends \
     build-essential cmake ninja-build pkg-config libtool-bin curl ca-certificates file git python3-pip python3-venv \
-    libssl-dev zlib1g-dev libjpeg-turbo8-dev libpng-dev liblzo2-dev libgcrypt20-dev \
+    libssl-dev libsodium-dev zlib1g-dev libjpeg-turbo8-dev libpng-dev liblzo2-dev libgcrypt20-dev \
     libavcodec-dev libavutil-dev libswscale-dev libswresample-dev \
     libpulse-dev libasound2-dev libsecret-1-dev libglib2.0-dev libkrb5-dev libcjson-dev libusb-1.0-0-dev \
     libgl-dev libegl-dev libxkbcommon-dev libxkbcommon-x11-dev libfontconfig1-dev libfreetype-dev \

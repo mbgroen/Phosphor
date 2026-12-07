@@ -26,8 +26,11 @@ Popup {
         return out
     }
     readonly property int passwordCount: allIds.length ? Transfer.savedPasswordCount(allIds) : 0
+    readonly property int minLength: Transfer.minPasswordLength()
+    readonly property int strength: Transfer.passwordStrength(pass1.text)
+    property bool showPasswords: false
     readonly property bool passwordsReady: !withPasswords
-                                           || (pass1.text.length >= 8 && pass1.text === pass2.text)
+                                           || (pass1.text.length >= minLength && pass1.text === pass2.text)
 
     modal: true
     dim: true
@@ -61,6 +64,7 @@ Popup {
         withPasswords = false
         pass1.text = ""
         pass2.text = ""
+        showPasswords = false
         list.positionViewAtBeginning()
         open()
     }
@@ -252,7 +256,7 @@ Popup {
                     Text {
                         width: parent.width
                         wrapMode: Text.WordWrap
-                        text: qsTr("The passwords are encrypted with a password you choose here. Whoever imports the file needs it; without it, the connections are added without passwords.")
+                        text: qsTr("The passwords are encrypted with a password you choose here. Whoever imports the file needs it, so send it to them separately, not with the file. Without it, the connections are added without passwords.")
                         font.pixelSize: PTheme.fontSmall + 1
                         color: PTheme.textSecondary
                     }
@@ -262,23 +266,91 @@ Popup {
                         PTextField {
                             id: pass1
                             width: (parent.width - 8) / 2
-                            echoMode: TextInput.Password
+                            echoMode: sheet.showPasswords ? TextInput.Normal : TextInput.Password
+                            mono: sheet.showPasswords
                             placeholderText: qsTr("Password for this file")
                         }
                         PTextField {
                             id: pass2
                             width: (parent.width - 8) / 2
-                            echoMode: TextInput.Password
+                            echoMode: sheet.showPasswords ? TextInput.Normal : TextInput.Password
+                            mono: sheet.showPasswords
                             placeholderText: qsTr("Repeat it")
                         }
                     }
+                    // How strong: three bars and a word, under the first field
+                    Row {
+                        visible: pass1.text.length > 0
+                        spacing: 8
+                        Row {
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 3
+                            Repeater {
+                                model: 3
+                                Rectangle {
+                                    required property int index
+                                    width: 28; height: 4; radius: 2
+                                    color: index < sheet.strength
+                                           ? (sheet.strength === 1 ? PTheme.warning : sheet.strength === 2 ? PTheme.accent : PTheme.success)
+                                           : PTheme.border
+                                }
+                            }
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: sheet.strength === 0 ? qsTr("Too short: use at least %1 characters.").arg(sheet.minLength)
+                                : sheet.strength === 1 ? qsTr("Weak: easy to guess. Make it longer, or use a suggested one.")
+                                : sheet.strength === 2 ? qsTr("Fair. A few more words or characters make it strong.")
+                                : qsTr("Strong")
+                            font.pixelSize: PTheme.fontSmall + 1
+                            color: sheet.strength <= 1 ? PTheme.warning : PTheme.textSecondary
+                        }
+                    }
                     Text {
-                        text: pass1.text.length > 0 && pass1.text.length < 8 ? qsTr("Use at least 8 characters.")
-                            : pass2.text.length > 0 && pass1.text !== pass2.text ? qsTr("The two passwords aren't the same.")
-                            : ""
+                        text: pass2.text.length > 0 && pass1.text !== pass2.text ? qsTr("The two passwords aren't the same.") : ""
                         visible: text !== ""
                         font.pixelSize: PTheme.fontSmall + 1
                         color: PTheme.warning
+                    }
+                    Row {
+                        spacing: 14
+                        PButton {
+                            kind: "link"
+                            text: qsTr("Suggest a strong password")
+                            onClicked: {
+                                const pw = Transfer.suggestPassword()
+                                pass1.text = pw
+                                pass2.text = pw
+                                sheet.showPasswords = true
+                                copied.visible = false
+                            }
+                        }
+                        PButton {
+                            kind: "link"
+                            text: sheet.showPasswords ? qsTr("Hide") : qsTr("Show")
+                            onClicked: sheet.showPasswords = !sheet.showPasswords
+                        }
+                        PButton {
+                            kind: "link"
+                            visible: sheet.showPasswords && pass1.text.length > 0
+                            text: qsTr("Copy")
+                            onClicked: {
+                                pass1.selectAll()
+                                pass1.copy()
+                                pass1.deselect()
+                                copied.visible = true
+                                copiedTimer.restart()
+                            }
+                        }
+                        Text {
+                            id: copied
+                            visible: false
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: qsTr("Copied")
+                            font.pixelSize: PTheme.fontSmall + 1
+                            color: PTheme.textSecondary
+                            Timer { id: copiedTimer; interval: 6000; onTriggered: copied.visible = false }
+                        }
                     }
                 }
             }

@@ -15,6 +15,8 @@ pkg_check_modules(FREERDP REQUIRED IMPORTED_TARGET freerdp3 freerdp-client3 winp
 pkg_check_modules(LIBSSH REQUIRED IMPORTED_TARGET libssh)
 pkg_check_modules(VTERM REQUIRED IMPORTED_TARGET vterm)
 pkg_check_modules(LIBCRYPTO REQUIRED IMPORTED_TARGET libcrypto libssl)
+# Argon2id for the password of exported .phr files.
+pkg_check_modules(SODIUM REQUIRED IMPORTED_TARGET libsodium)
 # SPICE: spice-client-glib, built without GTK (scripts/build-spice.sh; MSYS2's
 # spice-gtk package on Windows).
 pkg_check_modules(SPICE REQUIRED IMPORTED_TARGET spice-client-glib-2.0)
@@ -194,6 +196,7 @@ target_link_libraries(Phosphor PRIVATE
     Qt6::SerialPort
     PkgConfig::VNCCLIENT
     PkgConfig::LIBCRYPTO
+    PkgConfig::SODIUM
     PkgConfig::SPICE
     PkgConfig::FREERDP
     PkgConfig::LIBSSH
@@ -250,7 +253,7 @@ add_executable(phosphor-transfer-test EXCLUDE_FROM_ALL
     src/core/RdpFile.h src/core/RdpFile.cpp
 )
 target_include_directories(phosphor-transfer-test PRIVATE src)
-target_link_libraries(phosphor-transfer-test PRIVATE Qt6::Quick PkgConfig::LIBCRYPTO Qt6Keychain::Qt6Keychain)
+target_link_libraries(phosphor-transfer-test PRIVATE Qt6::Quick PkgConfig::LIBCRYPTO PkgConfig::SODIUM Qt6Keychain::Qt6Keychain)
 if(APPLE)
     target_link_libraries(phosphor-transfer-test PRIVATE "-framework Security" "-framework CoreFoundation")
 endif()
