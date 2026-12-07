@@ -25,7 +25,7 @@ jobs:
     outputs:
       version: ${{ steps.v.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: v
         name: Read version from CMakeLists.txt
         run: |
@@ -44,7 +44,7 @@ jobs:
     needs: version
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install dependencies
         run: |
           brew update --quiet
@@ -96,7 +96,7 @@ jobs:
             echo "::error::The app loaded libraries from Homebrew."; exit 1
           fi
           echo "Loaded $(grep -c 'Phosphor.app' dyld.txt) libraries from the bundle"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: phosphor-macos
           path: dist/*.dmg
@@ -107,10 +107,10 @@ jobs:
     needs: version
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Cache dependencies
         id: deps
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: /opt/phosphor-deps
           key: linux-deps-${{ runner.arch }}-${{ hashFiles('scripts/build-linux-deps.sh', 'scripts/build-spice.sh') }}
@@ -146,7 +146,7 @@ jobs:
           fi
           # timeout's 124 means it was still running: good
           [ "${status:-0}" = 124 ] || { echo "::error::The AppImage exited early (${status:-0})."; exit 1; }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: phosphor-linux
           path: dist/*.AppImage
@@ -160,7 +160,7 @@ jobs:
       run:
         shell: msys2 {0}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: msys2/setup-msys2@v2
         with:
           msystem: UCRT64
@@ -191,7 +191,7 @@ jobs:
             echo "Deployed QML modules:"; find qml -name qmldir | sort
             echo "::error::Phosphor.exe exited early (${status:-0})."; exit 1
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: phosphor-windows
           path: |
@@ -205,7 +205,7 @@ jobs:
     needs: [macos, linux, windows]
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
