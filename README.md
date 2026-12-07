@@ -186,9 +186,11 @@ your system asks once whether you trust them:
   card menu. Tick the groups and connections that go in the file; the jump
   hosts they go through come along by themselves. The file ends in `.phr`.
 - **Saved passwords stay out**, unless you include them under Advanced. They
-  are then encrypted (AES-256-GCM) with a password you choose, and whoever
-  imports the file needs it. Things that only make sense on your computer,
-  such as a shared folder or when you last connected, are left out.
+  are then encrypted (AES-256-GCM, with the key made from your password by
+  Argon2id) with a password you choose, and whoever imports the file needs
+  it. It has to be at least 12 characters; a hint shows how strong it is,
+  and Phosphor can suggest a strong one. Things that only make sense on your
+  computer, such as a shared folder or when you last connected, are left out.
 - **Import** by opening the file (double-click it, drop it on the list, or
   Settings › Connections › Import…). You see what's in it first: new
   connections are ticked, and for one that's already here you choose to
@@ -312,7 +314,7 @@ spice-gtk, which `scripts/build-spice.sh` builds).
 
 ```bash
 brew install qt cmake ninja pkg-config libvncserver qtkeychain freerdp libssh libvterm \
-    glib json-glib gstreamer pixman jpeg-turbo opus lz4 spice-protocol openssl@4
+    glib json-glib gstreamer pixman jpeg-turbo opus lz4 spice-protocol openssl@4 libsodium
 PKG_CONFIG_PATH="$(brew --prefix openssl@4)/lib/pkgconfig" scripts/build-spice.sh "$PWD/build-deps/spice"
 export PKG_CONFIG_PATH="$PWD/build-deps/spice/lib/pkgconfig:$(brew --prefix openssl@4)/lib/pkgconfig"
 cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH="$(brew --prefix qt);$(brew --prefix qtkeychain)"
@@ -346,7 +348,7 @@ commands from the macOS section.
 Use the **UCRT64** shell of [MSYS2](https://www.msys2.org):
 
 ```bash
-pacman -S --needed zip mingw-w64-ucrt-x86_64-{toolchain,cmake,ninja,pkgconf,qt6-base,qt6-declarative,qt6-svg,qt6-serialport,qt6-tools,freerdp,libvncserver,libssh,libvterm,qtkeychain,spice-gtk,nsis}
+pacman -S --needed zip mingw-w64-ucrt-x86_64-{toolchain,cmake,ninja,pkgconf,qt6-base,qt6-declarative,qt6-svg,qt6-serialport,qt6-tools,freerdp,libvncserver,libssh,libvterm,libsodium,qtkeychain,spice-gtk,nsis}
 scripts/package-windows.sh    # -> dist/Phosphor-<version>-windows-x64-setup.exe and -portable.zip
 ```
 
