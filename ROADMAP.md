@@ -64,6 +64,15 @@ something or to say what matters most to you.
 - **Every preset on the home screen can be clicked**, also when the window is
   narrow (some tiles only answered near one edge).
 
+## 0.1.8 (next)
+
+- **Stronger protection for passwords in export files.** The password that
+  protects saved passwords in a `.phr` file is turned into a key with
+  Argon2id instead of PBKDF2, which makes guessing it far slower and more
+  costly. Files from 0.1.7 still open.
+- **Help choosing a strong file password.** At least 12 characters, a
+  strength hint as you type, and a strong password suggested for you.
+
 ## Later
 
 ### Getting there
