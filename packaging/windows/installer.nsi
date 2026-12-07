@@ -109,6 +109,11 @@ Section "${APP}" SecApp
   ReadRegStr $0 HKCR ".vv" ""
   StrCmp $0 "" 0 +2
     WriteRegStr HKLM "Software\Classes\.vv" "" "Phosphor.vv"
+  ; Connection files (.phr) are Phosphor's own.
+  WriteRegStr HKLM "Software\Classes\Phosphor.connections" "" "Phosphor connections"
+  WriteRegStr HKLM "Software\Classes\Phosphor.connections\DefaultIcon" "" "$INSTDIR\Phosphor.exe,0"
+  WriteRegStr HKLM "Software\Classes\Phosphor.connections\shell\open\command" "" '"$INSTDIR\Phosphor.exe" "%1"'
+  WriteRegStr HKLM "Software\Classes\.phr" "" "Phosphor.connections"
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 SectionEnd
 
@@ -130,6 +135,8 @@ Section "Uninstall"
   DeleteRegKey HKLM "${UNINSTALL_KEY}"
   DeleteRegKey HKLM "Software\${APP}"
   DeleteRegKey HKLM "Software\Classes\Phosphor.vv"
+  DeleteRegKey HKLM "Software\Classes\Phosphor.connections"
+  DeleteRegKey HKLM "Software\Classes\.phr"
   DeleteRegValue HKLM "Software\Classes\.vv\OpenWithProgids" "Phosphor.vv"
   ReadRegStr $0 HKLM "Software\Classes\.vv" ""
   StrCmp $0 "Phosphor.vv" 0 +2

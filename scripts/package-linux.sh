@@ -23,6 +23,7 @@ cmake --build build-linux -j "$(nproc)"
 rm -rf "$APPDIR"
 DESTDIR="$PWD/$APPDIR" cmake --install build-linux
 install -Dm644 packaging/linux/phosphor.desktop "$APPDIR/usr/share/applications/phosphor.desktop"
+install -Dm644 packaging/linux/phosphor-mime.xml "$APPDIR/usr/share/mime/packages/phosphor.xml"
 for size in 48 128 256 512; do
     install -Dm644 "packaging/png/phosphor-$size.png" "$APPDIR/usr/share/icons/hicolor/${size}x${size}/apps/phosphor.png"
 done

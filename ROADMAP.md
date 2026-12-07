@@ -52,6 +52,18 @@ something or to say what matters most to you.
   115200 8N1 by default; data bits, parity, stop bits and flow control are
   under Advanced. Send Break is in the terminal menu.
 
+## 0.1.7 (next)
+
+- **Export and import connections.** Take your connections to another
+  computer, or share some with someone, in one `.phr` file. Choose groups or
+  single connections; jump hosts come along. Saved passwords only if you ask,
+  encrypted with a password you choose. Importing shows what's new and what's
+  already here (replace it or keep both). Open the file by double-clicking
+  it, dropping it on the list, or from Settings.
+- **Amber is gone.** Phosphor green only, in light and dark.
+- **Every preset on the home screen can be clicked**, also when the window is
+  narrow (some tiles only answered near one edge).
+
 ## Later
 
 ### Getting there

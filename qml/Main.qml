@@ -172,6 +172,8 @@ ApplicationWindow {
             onOpenSession: (sid) => window.showSession(sid)
             onEditConnection: (id) => editor.edit(id)
             onShowHistory: window.select("history")
+            onExportConnections: (ids) => exportSheet.start(ids)
+            onImportConnections: (file) => importSheet.openFile(file)
             onNewConnection: (proto, prefill) => {
                 const p = Object.assign({}, prefill || {})
                 if (window.selection.startsWith("group:")) p.group = window.selection.substring(6)
@@ -218,7 +220,66 @@ ApplicationWindow {
         }
     }
 
-    SettingsPanel { id: settings }
+    SettingsPanel {
+        id: settings
+        onExportRequested: { settings.close(); exportSheet.start([]) }
+        onImportRequested: { settings.close(); importDialog.open() }
+    }
+
+    // ---- Moving connections between computers (.phr files) ----
+    ExportSheet {
+        id: exportSheet
+        onFinished: (message) => toast.show(message)
+        onFailed: (message) => { openError.text = message; openError.open() }
+    }
+    ImportSheet {
+        id: importSheet
+        onFinished: (message) => { window.goHome(); toast.show(message) }
+        onFailed: (message) => { openError.text = message; openError.open() }
+    }
+    FileDialog {
+        id: importDialog
+        title: qsTr("Import connections")
+        nameFilters: [qsTr("Phosphor connections (*.phr)")]
+        onAccepted: importSheet.openFile(selectedFile)
+    }
+    Connections {
+        target: Transfer
+        // A .phr file opened from Finder, Explorer or the command line.
+        function onFileOpened(file) {
+            window.raise()
+            window.requestActivate()
+            importSheet.openFile(file)
+        }
+    }
+
+    // A short confirmation at the bottom of the window.
+    Rectangle {
+        id: toast
+        property string message
+        function show(text) { message = text; opacity = 1; toastTimer.restart() }
+        z: 10
+        opacity: 0
+        visible: opacity > 0
+        anchors.horizontalCenter: content.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 28
+        width: Math.min(toastText.implicitWidth + 32, content.width - 40)
+        height: 38
+        radius: 19
+        color: PTheme.dark ? "#2A3336" : "#1F2628"
+        Behavior on opacity { NumberAnimation { duration: 180 } }
+        Text {
+            id: toastText
+            anchors.centerIn: parent
+            width: Math.min(implicitWidth, parent.width - 32)
+            elide: Text.ElideMiddle
+            text: toast.message
+            font.pixelSize: PTheme.fontBody
+            color: "#FFFFFF"
+        }
+        Timer { id: toastTimer; interval: 3500; onTriggered: toast.opacity = 0 }
+    }
 
     Shortcut {
         sequences: [StandardKey.New]

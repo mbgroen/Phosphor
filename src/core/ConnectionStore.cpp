@@ -354,6 +354,23 @@ QVariantList ConnectionStore::listOf(const QString &proto) const
     return out;
 }
 
+QVariantList ConnectionStore::summary() const
+{
+    QList<QVariantMap> all(m_items.cbegin(), m_items.cend());
+    std::sort(all.begin(), all.end(), [](const QVariantMap &a, const QVariantMap &b) {
+        const QString ga = a.value("group").toString().trimmed(), gb = b.value("group").toString().trimmed();
+        if (ga.isEmpty() != gb.isEmpty()) return gb.isEmpty();
+        if (const int c = ga.localeAwareCompare(gb)) return c < 0;
+        return a.value("name").toString().localeAwareCompare(b.value("name").toString()) < 0;
+    });
+    QVariantList out;
+    for (const QVariantMap &c : all)
+        out.append(QVariantMap{{"id", c.value("id")}, {"name", c.value("name")}, {"proto", c.value("proto")},
+                               {"host", c.value("host")}, {"group", c.value("group").toString().trimmed()},
+                               {"via", c.value("via")}});
+    return out;
+}
+
 QString ConnectionStore::duplicate(const QString &id)
 {
     QVariantMap c = get(id);

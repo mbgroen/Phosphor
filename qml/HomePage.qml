@@ -11,6 +11,24 @@ Rectangle {
     signal editConnection(string connectionId)
     signal newConnection(string proto, var prefill)
     signal showHistory()
+    signal exportConnections(var ids)
+    signal importConnections(url file)
+
+    // A file dropped on the list: connections (.phr), a Remote Desktop
+    // file (.rdp) or a virtual machine console (.vv).
+    function openFile(file) {
+        const name = String(file).toLowerCase()
+        if (name.endsWith(".phr")) {
+            page.importConnections(file)
+        } else if (name.endsWith(".vv")) {
+            // A console file carries a one-time password: open it now.
+            const sid = Sessions.openConsoleFile(file)
+            if (sid) page.openSession(sid)
+            else { fileError.text = Sessions.lastError(); fileError.open() }
+        } else if (name.endsWith(".rdp")) {
+            Store.importRdpFile(file)
+        }
+    }
 
     color: PTheme.window
 
@@ -93,7 +111,7 @@ Rectangle {
                 }
                 IconButton {
                     iconName: "import"
-                    tip: qsTr("Import a .rdp file, or open a virtual machine console (.vv)")
+                    tip: qsTr("Import connections (.phr) or a .rdp file, or open a virtual machine console (.vv)")
                     onClicked: importDialog.open()
                 }
                 // Cards / list
@@ -320,13 +338,22 @@ Rectangle {
         }
     }
 
+    DropArea {
+        anchors.fill: parent
+        keys: ["text/uri-list"]
+        onEntered: (drag) => drag.accept(Qt.CopyAction)
+        onDropped: (drop) => { for (const u of drop.urls) page.openFile(u) }
+    }
+
     // ---- Empty states ----
     Column {
         visible: ConnectionList.count === 0
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: top.bottom
         anchors.topMargin: Math.max(30, (page.height - top.height) / 2 - 170)
-        width: Math.min(640, parent.width - 60)
+        // Wide enough for the five starting points side by side: anything
+        // outside it can be seen but not clicked.
+        width: Math.min(5 * 190 + 4 * 12, parent.width - 60)
         spacing: 12
 
         // First run: nothing saved yet
@@ -343,7 +370,8 @@ Rectangle {
                 color: PTheme.text
             }
             Text {
-                width: parent.width
+                width: Math.min(parent.width, 600)
+                anchors.horizontalCenter: parent.horizontalCenter
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
                 text: qsTr("Type an address in the bar above to connect right away, or pick a starting point to save a connection with the right settings.")
@@ -351,9 +379,13 @@ Rectangle {
                 color: PTheme.textSecondary
             }
             Item { width: 1; height: 8 }
-            Row {
+            // Wraps onto a second line when the window is too narrow for all five.
+            Grid {
                 anchors.horizontalCenter: parent.horizontalCenter
                 spacing: 12
+                // As many as fit, spread evenly over the lines (3 + 2 rather than 4 + 1).
+                readonly property int fit: Math.max(1, Math.min(5, Math.floor((parent.width + spacing) / (190 + spacing))))
+                columns: Math.ceil(5 / Math.ceil(5 / fit))
                 Preset { proto: "vnc"; title: qsTr("Any VNC server"); detail: qsTr("VNC · screen sharing"); prefill: ({}) }
                 Preset { proto: "rdp"; title: qsTr("Windows or GNOME"); detail: qsTr("RDP · your own desktop"); prefill: ({ os: "windows" }) }
                 Preset { proto: "ssh"; title: qsTr("Server"); detail: qsTr("SSH · terminal"); prefill: ({ os: "linux" }) }
@@ -509,6 +541,7 @@ Rectangle {
             text: menu.favorite ? qsTr("Remove from favorites") : qsTr("Add to favorites")
             onTriggered: Store.toggleFavorite(menu.connectionId)
         }
+        MenuItem { text: qsTr("Export…"); onTriggered: page.exportConnections([menu.connectionId]) }
         MenuItem {
             text: qsTr("Export .rdp…")
             enabled: Store.get(menu.connectionId).proto === "rdp"
@@ -524,18 +557,10 @@ Rectangle {
     FileDialog {
         id: importDialog
         title: qsTr("Import or open a file")
-        nameFilters: [qsTr("Remote Desktop and console files (*.rdp *.vv)"), qsTr("Remote Desktop files (*.rdp)"),
+        nameFilters: [qsTr("Connections, Remote Desktop and console files (*.phr *.rdp *.vv)"),
+                      qsTr("Phosphor connections (*.phr)"), qsTr("Remote Desktop files (*.rdp)"),
                       qsTr("Virtual machine consoles (*.vv)")]
-        onAccepted: {
-            if (String(selectedFile).toLowerCase().endsWith(".vv")) {
-                // A console file carries a one-time password: open it now.
-                const sid = Sessions.openConsoleFile(selectedFile)
-                if (sid) page.openSession(sid)
-                else { fileError.text = Sessions.lastError(); fileError.open() }
-            } else {
-                Store.importRdpFile(selectedFile)
-            }
-        }
+        onAccepted: page.openFile(selectedFile)
     }
 
     FileDialog {

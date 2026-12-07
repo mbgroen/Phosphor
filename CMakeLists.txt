@@ -30,6 +30,7 @@ qt_add_executable(Phosphor
     src/main.cpp
     src/core/ConnectionStore.h src/core/ConnectionStore.cpp
     src/core/SerialPorts.h src/core/SerialPorts.cpp
+    src/core/ConnectionTransfer.h src/core/ConnectionTransfer.cpp
     src/core/ConnectionFilter.h src/core/ConnectionFilter.cpp
     src/core/NetworkBrowser.h src/core/NetworkBrowser.cpp
     src/core/OpenSsl.h src/core/OpenSsl.cpp
@@ -97,6 +98,9 @@ qt_add_qml_module(Phosphor
         qml/NearbyPage.qml
         qml/FormRow.qml
         qml/FilesPanel.qml
+        qml/ExportSheet.qml
+        qml/ImportSheet.qml
+        qml/TickBox.qml
     RESOURCES
         icons/app.svg
         icons/nearby.svg
@@ -235,6 +239,21 @@ add_executable(phosphor-jump-test EXCLUDE_FROM_ALL
 )
 target_include_directories(phosphor-jump-test PRIVATE src)
 target_link_libraries(phosphor-jump-test PRIVATE Qt6::Gui PkgConfig::LIBSSH PkgConfig::VTERM)
+
+# Export and import files: cmake --build build --target phosphor-transfer-test
+add_executable(phosphor-transfer-test EXCLUDE_FROM_ALL
+    tests/transfer_test.cpp
+    src/core/ConnectionTransfer.h src/core/ConnectionTransfer.cpp
+    src/core/ConnectionStore.h src/core/ConnectionStore.cpp
+    src/core/Credentials.h src/core/Credentials.cpp
+    src/core/PreviewCache.h src/core/PreviewCache.cpp
+    src/core/RdpFile.h src/core/RdpFile.cpp
+)
+target_include_directories(phosphor-transfer-test PRIVATE src)
+target_link_libraries(phosphor-transfer-test PRIVATE Qt6::Quick PkgConfig::LIBCRYPTO Qt6Keychain::Qt6Keychain)
+if(APPLE)
+    target_link_libraries(phosphor-transfer-test PRIVATE "-framework Security" "-framework CoreFoundation")
+endif()
 
 # A serial console against a pseudo-terminal: cmake --build build --target phosphor-serial-test
 add_executable(phosphor-serial-test EXCLUDE_FROM_ALL

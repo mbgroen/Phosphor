@@ -11,6 +11,7 @@
 #include "core/Preferences.h"
 #include "core/ConnectionFilter.h"
 #include "core/ConnectionStore.h"
+#include "core/ConnectionTransfer.h"
 #include "core/Credentials.h"
 #include "core/HistoryStore.h"
 #include "core/NetworkBrowser.h"
@@ -25,24 +26,27 @@
 
 namespace {
 
-// Console files (.vv) opened from Finder: macOS hands them over as events,
-// also at launch. Windows and Linux pass them on the command line.
+// Console files (.vv) and connection files (.phr) opened from Finder:
+// macOS hands them over as events, also at launch. Windows and Linux pass
+// them on the command line.
 class FileOpener : public QObject
 {
 public:
-    explicit FileOpener(SessionManager *sessions) : m_sessions(sessions) {}
+    FileOpener(SessionManager *sessions, ConnectionTransfer *transfer) : m_sessions(sessions), m_transfer(transfer) {}
     // Until the window exists there's nothing to show a session in.
     void setReady()
     {
         m_ready = true;
-        for (const QString &path : std::as_const(m_pending)) m_sessions->openExternalFile(path);
-        m_pending.clear();
+        const QStringList pending = std::exchange(m_pending, {});
+        for (const QString &path : pending) open(path);
     }
     void open(const QString &path)
     {
-        if (!path.endsWith(QLatin1String(".vv"), Qt::CaseInsensitive)) return;
-        if (m_ready) m_sessions->openExternalFile(path);
-        else m_pending << path;
+        const bool console = path.endsWith(QLatin1String(".vv"), Qt::CaseInsensitive);
+        if (!console && !path.endsWith(QLatin1String(".phr"), Qt::CaseInsensitive)) return;
+        if (!m_ready) m_pending << path;
+        else if (console) m_sessions->openExternalFile(path);
+        else m_transfer->openExternal(path);
     }
 
 protected:
@@ -57,6 +61,7 @@ protected:
 
 private:
     SessionManager *m_sessions;
+    ConnectionTransfer *m_transfer;
     QStringList m_pending;
     bool m_ready = false;
 };
@@ -101,7 +106,8 @@ int main(int argc, char *argv[])
     SshKeys sshKeys;
     SerialPorts serialPorts;
     filter.setSourceModel(&connections);
-    FileOpener opener(&sessions);
+    ConnectionTransfer transfer(&connections, &credentials);
+    FileOpener opener(&sessions, &transfer);
     app.installEventFilter(&opener);
     for (const QString &arg : QCoreApplication::arguments().mid(1)) // Linux desktops may pass file:// URLs
         opener.open(arg.startsWith(QLatin1String("file:")) ? QUrl(arg).toLocalFile() : arg);
@@ -124,6 +130,7 @@ int main(int argc, char *argv[])
     ctx->setContextProperty(QStringLiteral("Reachability"), &reachability);
     ctx->setContextProperty(QStringLiteral("Nearby"), &nearby);
     ctx->setContextProperty(QStringLiteral("SerialPorts"), &serialPorts);
+    ctx->setContextProperty(QStringLiteral("Transfer"), &transfer);
     ctx->setContextProperty(QStringLiteral("AppVersion"), QStringLiteral(PHOSPHOR_VERSION));
 
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &sessions, &SessionManager::closeAll);

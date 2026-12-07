@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Connection files exported from Phosphor (Settings > Connections). -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-phosphor-connections">
+    <comment>Phosphor connections</comment>
+    <sub-class-of type="application/json"/>
+    <glob pattern="*.phr"/>
+  </mime-type>
+</mime-info>

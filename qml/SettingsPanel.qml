@@ -1,9 +1,11 @@
 import QtQuick
 import QtQuick.Controls.Basic
 
-// Settings: appearance, screen previews and about.
+// Settings: appearance, moving connections, screen previews and about.
 Popup {
     id: panel
+    signal importRequested()
+    signal exportRequested()
     modal: true
     dim: true
     anchors.centerIn: Overlay.overlay
@@ -90,54 +92,6 @@ Popup {
                         }
                     }
                 }
-                // Accent colour
-                Row {
-                    id: accents
-                    width: parent.width
-                    spacing: 8
-                    topPadding: 4
-                    Repeater {
-                        model: [{ k: "green", t: qsTr("Phosphor green"), d: "#2BD3A2", l: "#0E9873" },
-                                { k: "amber", t: qsTr("Amber"), d: "#FFB000", l: "#A35C00" }]
-                        Rectangle {
-                            id: accentTile
-                            required property var modelData
-                            readonly property bool on: Prefs.accent === modelData.k
-                            width: (accents.width - 8) / 2
-                            height: 36
-                            radius: PTheme.radius
-                            color: PTheme.surfaceRaised
-                            border.color: on ? PTheme.accent : PTheme.border
-                            border.width: on ? 2 : 1
-                            Row {
-                                anchors.centerIn: parent
-                                spacing: 8
-                                Rectangle {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: 14; height: 14; radius: 7
-                                    color: PTheme.dark ? accentTile.modelData.d : accentTile.modelData.l
-                                }
-                                Text {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: accentTile.modelData.t
-                                    font.pixelSize: PTheme.fontBody
-                                    font.weight: accentTile.on ? Font.DemiBold : Font.Normal
-                                    color: accentTile.on ? PTheme.accent : PTheme.text
-                                }
-                            }
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: Prefs.accent = accentTile.modelData.k
-                            }
-                            Accessible.role: Accessible.RadioButton
-                            Accessible.name: modelData.t
-                            Accessible.checked: on
-                            Accessible.onPressAction: Prefs.accent = modelData.k
-                            Accessible.onToggleAction: Prefs.accent = modelData.k
-                        }
-                    }
-                }
                 Gradient {
                     id: sysGrad
                     orientation: Gradient.Horizontal
@@ -145,6 +99,26 @@ Popup {
                     GradientStop { position: 0.5; color: "#F4F7F6" }
                     GradientStop { position: 0.501; color: "#121618" }
                     GradientStop { position: 1.0; color: "#121618" }
+                }
+            }
+
+            // Moving connections to another computer
+            Column {
+                width: parent.width
+                spacing: 6
+                Label2 { text: qsTr("Connections") }
+                Text {
+                    width: parent.width
+                    wrapMode: Text.WordWrap
+                    text: qsTr("Copy connections to another computer, or share them: export them to a file, then import it there. Passwords are left out unless you protect them with a password.")
+                    font.pixelSize: PTheme.fontBody
+                    color: PTheme.textSecondary
+                }
+                Row {
+                    topPadding: 4
+                    spacing: 8
+                    PButton { iconName: "upload"; text: qsTr("Export…"); enabled: Store.count > 0; onClicked: panel.exportRequested() }
+                    PButton { iconName: "download"; text: qsTr("Import…"); onClicked: panel.importRequested() }
                 }
             }
 
@@ -216,7 +190,7 @@ Popup {
                     Text {
                         width: parent.width
                         wrapMode: Text.WordWrap
-                        text: qsTr("Free, open-source remote desktop for VNC, RDP and SSH. GNU GPL v3. Built with Qt, libvncclient, FreeRDP and libssh.")
+                        text: qsTr("Free, open-source remote desktop for VNC, RDP, SPICE, SSH and serial. GNU GPL v3. Built with Qt, FreeRDP, libvncclient, spice-gtk and libssh.")
                         font.pixelSize: PTheme.fontSmall + 1
                         color: PTheme.textSecondary
                     }

@@ -180,6 +180,21 @@ your system asks once whether you trust them:
 
 <img src="docs/screenshots/host-key.png" width="820" alt="Asked before trusting a server's host key on the first connection, through a jump host">
 
+### Take your connections to another computer
+
+- **Export** from Settings › Connections, or a single connection from its
+  card menu. Tick the groups and connections that go in the file; the jump
+  hosts they go through come along by themselves. The file ends in `.phr`.
+- **Saved passwords stay out**, unless you include them under Advanced. They
+  are then encrypted (AES-256-GCM) with a password you choose, and whoever
+  imports the file needs it. Things that only make sense on your computer,
+  such as a shared folder or when you last connected, are left out.
+- **Import** by opening the file (double-click it, drop it on the list, or
+  Settings › Connections › Import…). You see what's in it first: new
+  connections are ticked, and for one that's already here you choose to
+  replace it or keep both. Groups are merged and jump-host links still point
+  at the right computer.
+
 ### One place for everything
 
 - **Nearby**: the Macs, Raspberry Pis, PCs and servers on your network that
@@ -202,7 +217,7 @@ your system asks once whether you trust them:
   session log with duration and outcome.
 - **Zoom** any graphical session (fit, or 50% to 300%), remembered for each
   connection.
-- Light and dark appearance, following your system, in phosphor green or amber.
+- Light and dark appearance, following your system.
 
 ## What works with what
 
@@ -274,9 +289,10 @@ Most computers need remote access switched on once.
 | SPICE: display, keyboard and mouse, password, TLS, `.vv` files (Proxmox) | ✅ |
 | SPICE: screen follows the window, clipboard, dragging files in | ✅ needs testing against more machines |
 | SSH terminal, sign-in, `~/.ssh/config`, host keys, SFTP file browser | ✅ |
-| Zoom for every graphical session, amber or green accent | ✅ |
+| Zoom for every graphical session | ✅ |
 | Connect through a jump host | ✅ new in 0.1.6 |
 | Serial consoles | ✅ new in 0.1.6 |
+| Export and import connections (`.phr` files) | ✅ new in 0.1.7 |
 | Builds for macOS, Windows (installer and portable) and Linux (AppImage) | ✅ |
 | VNC over TLS ("SSL Encryption" on a Dell iDRAC, x11vnc `-ssl`) | 🔜 |
 | Wake-on-LAN, import from other clients, Telnet, Mosh | 🔜 |
@@ -390,6 +406,11 @@ build/phosphor-nearby-test
 # password storage (under a test name in the keychain)
 cmake --build build --target phosphor-openssl-test phosphor-sshkeys-test phosphor-credentials-test
 build/phosphor-openssl-test && build/phosphor-sshkeys-test && build/phosphor-credentials-test
+
+# Export and import: what goes in a .phr file, the password encryption,
+# and importing into a test store (your own list is never touched)
+cmake --build build --target phosphor-transfer-test
+build/phosphor-transfer-test
 ```
 
 Signing the macOS app so the Keychain keeps trusting it across updates is

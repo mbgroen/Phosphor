@@ -2,11 +2,11 @@
 Type=Application
 Name=Phosphor
 GenericName=Remote Desktop Client
-Comment=Connect to computers over VNC, RDP, SSH and SPICE
+Comment=Connect to computers over VNC, RDP, SPICE, SSH and serial
 Exec=Phosphor %U
 Icon=phosphor
 Terminal=false
 Categories=Network;RemoteAccess;
 Keywords=vnc;rdp;ssh;sftp;spice;proxmox;remote;desktop;terminal;
-MimeType=application/x-virt-viewer;
+MimeType=application/x-virt-viewer;application/x-phosphor-connections;
 StartupWMClass=Phosphor
