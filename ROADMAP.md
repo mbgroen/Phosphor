@@ -52,7 +52,7 @@ something or to say what matters most to you.
   115200 8N1 by default; data bits, parity, stop bits and flow control are
   under Advanced. Send Break is in the terminal menu.
 
-## 0.1.7 (next)
+## 0.1.7 (released)
 
 - **Export and import connections.** Take your connections to another
   computer, or share some with someone, in one `.phr` file. Choose groups or
