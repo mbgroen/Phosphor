@@ -4,19 +4,25 @@
 #   them to that release. The tag must match the version in CMakeLists.txt.
 # - "Run workflow" on the Actions tab builds them without a release; the
 #   files are then kept as workflow artifacts for a week.
+# - Every pull request into main is built and tested the same way, so a
+#   change can be merged knowing all three still build and start. A new push
+#   to the pull request cancels the build of the one before.
 name: Build and release
 
 on:
   release:
     types: [published]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
+# Read-only by default; only attaching files to a release may write.
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   version:
@@ -203,6 +209,8 @@ jobs:
     name: Attach to release
     if: github.event_name == 'release'
     needs: [macos, linux, windows]
+    permissions:
+      contents: write
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v8
