@@ -64,7 +64,7 @@ something or to say what matters most to you.
 - **Every preset on the home screen can be clicked**, also when the window is
   narrow (some tiles only answered near one edge).
 
-## 0.1.8 (next)
+## 0.1.8 (released)
 
 - **Stronger protection for passwords in export files.** The password that
   protects saved passwords in a `.phr` file is turned into a key with
