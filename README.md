@@ -295,6 +295,7 @@ Most computers need remote access switched on once.
 | Connect through a jump host | ✅ new in 0.1.6 |
 | Serial consoles | ✅ new in 0.1.6 |
 | Export and import connections (`.phr` files) | ✅ new in 0.1.7 |
+| Export files: passwords protected with Argon2id, strength hint, suggested password | ✅ new in 0.1.8 |
 | Builds for macOS, Windows (installer and portable) and Linux (AppImage) | ✅ |
 | VNC over TLS ("SSL Encryption" on a Dell iDRAC, x11vnc `-ssl`) | 🔜 |
 | Wake-on-LAN, import from other clients, Telnet, Mosh | 🔜 |
