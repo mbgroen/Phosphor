@@ -194,6 +194,11 @@ Popup {
                         font.pixelSize: PTheme.fontSmall + 1
                         color: PTheme.textSecondary
                     }
+                    PButton {
+                        kind: "link"
+                        text: qsTr("Support Phosphor on GitHub Sponsors")
+                        onClicked: Qt.openUrlExternally("https://github.com/sponsors/mbgroen")
+                    }
                 }
             }
         }
