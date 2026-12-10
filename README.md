@@ -444,6 +444,12 @@ which kind of server you connect to (for example "Windows 11 RDP", "RealVNC
 Server 7", "OpenSSH 9.6"), and what you expected to happen. For larger
 changes, open an issue first so we can agree on the approach.
 
+## Support Phosphor
+
+Phosphor is free and stays free. If it saves you time and you'd like to give
+something back, you can [sponsor it on GitHub](https://github.com/sponsors/mbgroen).
+Bug reports, ideas and pull requests help just as much.
+
 ## License
 
 Phosphor is free software under the [GNU General Public License v3.0 or later](LICENSE).
