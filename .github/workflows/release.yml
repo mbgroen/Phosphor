@@ -107,6 +107,7 @@ jobs:
           name: phosphor-macos
           path: dist/*.dmg
           if-no-files-found: error
+          retention-days: 1
 
   linux:
     name: Linux (x86_64 AppImage)
@@ -157,6 +158,7 @@ jobs:
           name: phosphor-linux
           path: dist/*.AppImage
           if-no-files-found: error
+          retention-days: 1
 
   windows:
     name: Windows (x64 installer)
@@ -204,6 +206,7 @@ jobs:
             dist/*.exe
             dist/*.zip
           if-no-files-found: error
+          retention-days: 1
 
   publish:
     name: Attach to release
