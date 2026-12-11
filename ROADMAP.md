@@ -82,6 +82,12 @@ something or to say what matters most to you.
 - **The Screen previews switch fits the Settings window** (it stuck out past
   the right edge).
 
+## 0.1.10 (next)
+
+- **The VNC remote screen can follow the window**, as RDP already does: a
+  new choice under Display › Scaling, for servers that allow it such as
+  TigerVNC.
+
 ## Later
 
 ### Getting there
@@ -98,9 +104,10 @@ something or to say what matters most to you.
 
 ### Sessions
 
-- **Remote resolution that follows the window** for VNC servers that allow
-  it (TigerVNC, wayvnc, RealVNC Server), as RDP already does. macOS Screen
-  Sharing doesn't let a VNC client change it; use zoom there.
+- **Remote resolution that follows the window on more VNC servers.** Phosphor
+  does it for TigerVNC; wayvnc (Raspberry Pi) numbers its screen in a way
+  the VNC library Phosphor uses doesn't accept yet. macOS Screen Sharing
+  doesn't let a VNC client change it; use zoom there.
 - **SPICE:** sound, USB devices, shared folders, several monitors, and
   trusting a self-signed TLS certificate (as for VNC's VeNCrypt).
 - **RDP:** several monitors, printer redirection, and more testing of sound,
