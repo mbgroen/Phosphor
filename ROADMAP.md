@@ -169,7 +169,7 @@ Two small fixes in the session toolbar:
   says so and offers **Show Offline Computers Too**.
 - **New screenshots** in the README, and a picture of the recording player.
 
-## 0.5.0 (next)
+## 0.5.0 (released)
 
 - **Groups you arrange by hand.** Drag connections onto a group in the
   sidebar, or use **Move to Group** in a connection's menu. Make a group with
