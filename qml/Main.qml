@@ -243,6 +243,7 @@ ApplicationWindow {
                 readonly property int splitIndex: window.splitShown ? window.splitIds.indexOf(sessionId) : -1
                 x: splitIndex === 1 ? splitDivider.x + splitDivider.width : 0
                 showSidebarButton: splitIndex !== 1
+                showFullScreenButton: splitIndex !== 0
                 width: splitIndex === 0 ? splitDivider.x
                      : splitIndex === 1 ? content.width - x : content.width
                 height: content.height

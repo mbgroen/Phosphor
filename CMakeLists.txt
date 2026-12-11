@@ -140,6 +140,7 @@ qt_add_qml_module(Phosphor
         icons/expand.svg
         icons/close.svg
         icons/keyboard.svg
+        icons/ctrl-alt-del.svg
         icons/eye.svg
         icons/fit.svg
         icons/servers.svg
