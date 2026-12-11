@@ -1000,6 +1000,22 @@ Rectangle {
                 font.pixelSize: PTheme.fontBody
                 color: recordNotice.error !== "" ? "#FF8A80" : "#FFFFFF"
             }
+            // Terminal recordings play in Phosphor itself.
+            Text {
+                visible: recordNotice.error === "" && recordNotice.path.toLowerCase().endsWith(".cast")
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("Play")
+                font.pixelSize: PTheme.fontBody
+                font.underline: playMouse.containsMouse
+                color: PTheme.glow
+                MouseArea {
+                    id: playMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: { Recordings.open(recordNotice.path); recordNotice.opacity = 0 }
+                }
+            }
             Text {
                 visible: recordNotice.error === ""
                 anchors.verticalCenter: parent.verticalCenter
