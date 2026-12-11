@@ -56,6 +56,7 @@ public:
     void sendClipboardFiles(const QStringList &paths) override;
     void dropFiles(const QStringList &paths) override;
     void viewDeactivated() override;
+    void setCurrentDisplay(int index) override;
 
     // FreeRDP callbacks (static trampolines in the .cpp), on the protocol thread
     bool onPreConnect(rdp_freerdp *instance);
@@ -71,6 +72,7 @@ public:
     void onChannelConnected(const char *name, void *iface);
     void onChannelDisconnected(const char *name, void *iface);
     void onPointer(const QImage &image, int hotX, int hotY); // null image = default arrow
+    void onRemoteMonitors(const QVector<QRect> &monitors);    // the server's layout, in desktop pixels
 
     // Clipboard channel (cliprdr), called by FreeRDP's channel code
     unsigned onClipMonitorReady();
@@ -100,6 +102,8 @@ private:
     QSize desiredSize(int *scale) const;
     QString describeError(quint32 error, QString *outcome) const;
     void copyFrame(const QRect &dirty);
+    int wantedMonitors() const;
+    QRect shownMonitor(int desktopWidth, int desktopHeight); // protocol thread, under m_frameMutex
     bool clipboardEnabled() const;
     void announceClipboard(); // protocol thread: tell the server what we have
 
@@ -127,12 +131,19 @@ private:
     mutable QMutex m_viewMutex;
     QSize m_viewport;      // device pixels
     qreal m_dpr = 1.0;
-    QSize m_requested;     // last size asked of the server
+    QSize m_requested;     // last size asked of the server (of each monitor)
+    int m_previousWidth = 0; // ... and the width asked before that
     int m_requestedScale = 0; // ... and display scale
     qreal m_zoomScale = 1;    // the session's zoom, for the RDP thread (guarded by m_viewMutex)
     void zoomChanged() override;
     qint64 m_viewportChangedAt = 0;
     s_disp_client_context *m_disp = nullptr;
+    // Several monitors: the window shows one of them, cut from the desktop.
+    QVector<QRect> m_serverMonitors;      // as the server last described them (m_frameMutex)
+    int m_shownCount = 1;                 // monitors told to the UI (m_frameMutex)
+    std::atomic_int m_wantDisplay{0};     // the one the user picked
+    std::atomic_bool m_redrawAll{false};  // picked another: copy all of it on the protocol thread
+    std::atomic_int m_offsetX{0}, m_offsetY{0}; // where the shown monitor sits on the desktop
     bool m_dispReady = false;
 
     // clipboard: what we offer the server, and what we asked it for

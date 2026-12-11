@@ -44,7 +44,7 @@ QVariantMap defaultRdp()
         {"audio", true},
         {"microphone", false},
         {"sharedFolder", ""},
-        {"multiMonitor", false},
+        {"monitors", 1},       // 1-4 remote monitors side by side; the window shows one
         {"gateway", ""},
         {"gatewayUser", ""},
         {"ignoreCert", false},
@@ -295,7 +295,13 @@ QVariantMap ConnectionStore::normalized(QVariantMap c) const
     if (c.value("name").toString().trimmed().isEmpty())
         c["name"] = c.value("host");
     c["vnc"] = mergeDefaults(defaultVnc(), c.value("vnc"));
-    c["rdp"] = mergeDefaults(defaultRdp(), c.value("rdp"));
+    {
+        // Before 0.1.10 "Use all monitors" was a switch that did nothing;
+        // it's dropped, so a connection keeps working as it did (one monitor).
+        QVariantMap rdp = c.value("rdp").toMap();
+        rdp.remove("multiMonitor");
+        c["rdp"] = mergeDefaults(defaultRdp(), rdp);
+    }
     c["ssh"] = mergeDefaults(defaultSsh(), c.value("ssh"));
     c["spice"] = mergeDefaults(defaultSpice(), c.value("spice"));
     if (proto == QLatin1String("serial")) c["serial"] = mergeDefaults(defaultSerial(), c.value("serial"));

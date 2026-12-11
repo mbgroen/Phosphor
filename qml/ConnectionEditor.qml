@@ -449,11 +449,18 @@ Popup {
                             }
                         }
                         FormRow {
+                            label: qsTr("Monitors")
+                            hint: qsTr("The remote computer gets this many monitors, side by side, each the size of the window. The window shows one at a time; switch in the toolbar.")
+                            Choice {
+                                group: "rdp"; key: "monitors"
+                                options: [{ k: 1, t: qsTr("One") }, { k: 2, t: qsTr("Two") }, { k: 3, t: qsTr("Three") }, { k: 4, t: qsTr("Four") }]
+                            }
+                        }
+                        FormRow {
                             label: qsTr("Display")
                             Column {
                                 spacing: 4
                                 OptCheck { group: "rdp"; key: "retina"; text: qsTr("Use full Retina / HiDPI resolution") }
-                                OptCheck { group: "rdp"; key: "multiMonitor"; text: qsTr("Use all monitors") }
                                 OptCheck { group: "rdp"; key: "gfx"; text: qsTr("Graphics pipeline (H.264) — needed for GNOME") }
                             }
                         }
