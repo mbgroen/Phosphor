@@ -14,6 +14,9 @@ Popup {
     property string password: ""
     // Remove the saved password when the connection is saved.
     property bool forgetPassword: false
+    // Typing the name of a new group instead of picking one.
+    property bool typingGroup: false
+    property string groupBeforeTyping: ""
     readonly property bool hasSavedPassword: !isNew && !forgetPassword && Credentials.revision >= 0
                                              && Credentials.hasSavedPassword(conn.id || "")
     signal saved(string connectionId, bool connectNow)
@@ -37,6 +40,7 @@ Popup {
         isNew = false
         password = ""
         forgetPassword = false
+        typingGroup = false
         tabs.currentIndex = 0
         open()
     }
@@ -47,6 +51,7 @@ Popup {
         isNew = true
         password = ""
         forgetPassword = false
+        typingGroup = false
         tabs.currentIndex = 0
         open()
     }
@@ -351,17 +356,46 @@ Popup {
                     FormRow {
                         width: parent.width - 44
                         label: qsTr("Group")
+                        // Click anywhere on it to pick a group; "New group…"
+                        // turns it into a field for the new name.
                         ComboBox {
                             id: groupBox
+                            visible: !editor.typingGroup
                             width: parent.width
-                            editable: true
-                            model: Store.groups.map(g => g.name)
-                            editText: editor.conn.group || ""
-                            onEditTextChanged: if (editText !== (editor.conn.group || "")) editor.set("group", editText)
-                            // Picking from the list: Qt only copies the item into
-                            // the text when the index changes, and the first item
-                            // already counts as current, so choosing it did nothing.
-                            onActivated: (index) => editor.set("group", textAt(index))
+                            readonly property var names: Store.groups.map(g => g.name)
+                            model: [qsTr("No group")].concat(names).concat([qsTr("New group…")])
+                            currentIndex: editor.conn.group ? Math.max(0, names.indexOf(editor.conn.group) + 1) : 0
+                            onActivated: (index) => {
+                                if (index === count - 1) {
+                                    editor.groupBeforeTyping = editor.conn.group || ""
+                                    editor.typingGroup = true
+                                    newGroupField.text = ""
+                                    newGroupField.forceActiveFocus()
+                                } else {
+                                    editor.set("group", index === 0 ? "" : names[index - 1])
+                                }
+                            }
+                        }
+                        Row {
+                            visible: editor.typingGroup
+                            width: parent.width
+                            spacing: 8
+                            PTextField {
+                                id: newGroupField
+                                width: parent.width - cancelGroup.width - 8
+                                placeholderText: qsTr("Name of the new group")
+                                onTextEdited: editor.set("group", text.trim())
+                            }
+                            PButton {
+                                id: cancelGroup
+                                kind: "secondary"
+                                text: qsTr("Cancel")
+                                anchors.verticalCenter: newGroupField.verticalCenter
+                                onClicked: {
+                                    editor.set("group", editor.groupBeforeTyping)
+                                    editor.typingGroup = false
+                                }
+                            }
                         }
                     }
                     FormRow {

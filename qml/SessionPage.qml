@@ -286,20 +286,6 @@ Rectangle {
             }
             ToolIcon {
                 visible: page.isTerminal
-                iconName: "copy"
-                tip: Qt.platform.os === "osx" ? qsTr("Copy (⌘C)") : qsTr("Copy (Ctrl+Shift+C)")
-                enabled: term.hasSelection
-                onClicked: { term.copy(); term.forceActiveFocus() }
-            }
-            ToolIcon {
-                visible: page.isTerminal
-                iconName: "paste"
-                tip: Qt.platform.os === "osx" ? qsTr("Paste (⌘V)") : qsTr("Paste (Ctrl+Shift+V)")
-                enabled: page.status === "connected"
-                onClicked: { term.paste(); term.forceActiveFocus() }
-            }
-            ToolIcon {
-                visible: page.isTerminal
                 iconName: "textsize"
                 tip: (Qt.platform.os === "osx" ? qsTr("Text size: %1 px (⌘+ / ⌘−)") : qsTr("Text size: %1 px (Ctrl+Shift++ / Ctrl+Shift+−)")).arg(term.fontSize)
                 onClicked: { term.fontSize = term.fontSize >= 20 ? 11 : term.fontSize + 2; term.forceActiveFocus() }

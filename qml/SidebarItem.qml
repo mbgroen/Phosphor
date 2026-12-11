@@ -1,21 +1,32 @@
 import QtQuick
 
 Rectangle {
-    id: item
+    id: sideItem
     property string iconName
     property string label
     property int count: -1
     property bool selected: false
+    // Something is being dragged over it that it can take.
+    property bool dropHighlight: false
+    // Typing a new name in place (groups).
+    property bool editing: false
     signal clicked()
+    signal doubleClicked()
+    signal rightClicked(real x, real y)
+    signal renamed(string text)
+    signal editCancelled()
 
     width: parent ? parent.width : 200
     height: 32
     radius: PTheme.radius
-    color: selected ? PTheme.sidebarSelected : (mouse.containsMouse ? Qt.alpha(PTheme.sidebarSelected, 0.55) : "transparent")
+    color: dropHighlight ? PTheme.accentSoft
+           : selected ? PTheme.sidebarSelected : (mouse.containsMouse ? Qt.alpha(PTheme.sidebarSelected, 0.55) : "transparent")
+    border.width: dropHighlight ? 1.5 : 0
+    border.color: PTheme.accent
 
     // Glow bar on the selected item
     Rectangle {
-        visible: item.selected
+        visible: sideItem.selected
         x: 0
         anchors.verticalCenter: parent.verticalCenter
         width: 3; height: 16; radius: 1.5
@@ -28,37 +39,66 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         spacing: 10
         PIcon {
-            name: item.iconName
+            name: sideItem.iconName
             size: 17
-            color: item.selected ? PTheme.accent : PTheme.textSecondary
+            color: sideItem.selected ? PTheme.accent : PTheme.textSecondary
             anchors.verticalCenter: parent.verticalCenter
         }
         Text {
-            text: item.label
+            visible: !sideItem.editing
+            text: sideItem.label
             font.pixelSize: PTheme.fontBody + 1
-            font.weight: item.selected ? Font.DemiBold : Font.Normal
+            font.weight: sideItem.selected ? Font.DemiBold : Font.Normal
             color: PTheme.text
             elide: Text.ElideRight
-            width: item.width - 80
+            width: sideItem.width - 80
             anchors.verticalCenter: parent.verticalCenter
         }
     }
 
     Text {
-        visible: item.count >= 0
+        visible: sideItem.count >= 0
         anchors.right: parent.right
         anchors.rightMargin: 10
         anchors.verticalCenter: parent.verticalCenter
-        text: item.count
+        text: sideItem.count
         font.pixelSize: PTheme.fontSmall + 1
         font.family: PTheme.monoFamily
-        color: item.selected ? PTheme.accent : PTheme.textTertiary
+        color: sideItem.selected ? PTheme.accent : PTheme.textTertiary
     }
 
     MouseArea {
         id: mouse
         anchors.fill: parent
         hoverEnabled: true
-        onClicked: item.clicked()
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        onClicked: (m) => m.button === Qt.RightButton ? sideItem.rightClicked(m.x, m.y) : sideItem.clicked()
+        onDoubleClicked: (m) => { if (m.button === Qt.LeftButton) sideItem.doubleClicked() }
+    }
+
+    // The name as a field while renaming: Return or clicking elsewhere keeps
+    // it, Escape leaves the old name.
+    Loader {
+        active: sideItem.editing
+        x: 37
+        anchors.verticalCenter: parent.verticalCenter
+        width: sideItem.width - 37 - 6
+        sourceComponent: PTextField {
+            id: field
+            implicitHeight: 26
+            leftPadding: 6
+            property bool done: false
+            text: sideItem.label
+            Component.onCompleted: { forceActiveFocus(); selectAll() }
+            function finish(keep) {
+                if (done) return
+                done = true
+                keep ? sideItem.renamed(text) : sideItem.editCancelled()
+            }
+            Keys.onReturnPressed: finish(true)
+            Keys.onEnterPressed: finish(true)
+            Keys.onEscapePressed: finish(false)
+            onActiveFocusChanged: if (!activeFocus) finish(true)
+        }
     }
 }

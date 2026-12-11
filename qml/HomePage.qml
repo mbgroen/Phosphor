@@ -13,6 +13,8 @@ Rectangle {
     signal showHistory()
     signal exportConnections(var ids)
     signal importConnections(url file)
+    // A group was just made for a connection; its name is typed in the sidebar.
+    signal renameGroupRequested(string name)
 
     // A file dropped on the list: connections (.phr), a Remote Desktop
     // file (.rdp) or a virtual machine console (.vv).
@@ -60,10 +62,31 @@ Rectangle {
         if (ConnectionList.count > 0) { const id = ConnectionList.idAt(0); command.text = ""; connect(id) }
         else connectTyped()
     }
+    // After the menu has closed: moving changes the list of groups, which
+    // rebuilds the submenu's items while it's still closing otherwise.
+    // group null = a new group, named in the sidebar.
+    function moveLater(connectionId, group) {
+        Qt.callLater(() => {
+            if (group === null) {
+                const g = Store.addGroup()
+                Store.moveToGroup(connectionId, g)
+                page.renameGroupRequested(g)
+            } else {
+                Store.moveToGroup(connectionId, group)
+            }
+        })
+    }
     function showMenu(connectionId, favorite, item, x, y) {
-        menu.connectionId = connectionId
-        menu.favorite = favorite
-        menu.popup(item, x, y)
+        connectionMenu.connectionId = connectionId
+        connectionMenu.favorite = favorite
+        connectionMenu.group = Store.get(connectionId).group || ""
+        // Tick the group it's in. Set here rather than bound: ticking an
+        // item (by clicking it, or through accessibility) replaces a binding.
+        for (let i = 0; i < moveMenu.count; ++i) {
+            const it = moveMenu.itemAt(i)
+            if (it && it.groupName !== undefined) it.checked = it.groupName === connectionMenu.group
+        }
+        connectionMenu.popup(item, x, y)
     }
 
     Column {
@@ -625,26 +648,58 @@ Rectangle {
     }
 
     Menu {
-        id: menu
+        id: connectionMenu
         property string connectionId
         property bool favorite
-        MenuItem { text: qsTr("Connect"); onTriggered: page.connect(menu.connectionId) }
-        MenuItem { text: qsTr("Edit…"); onTriggered: page.editConnection(menu.connectionId) }
-        MenuItem { text: qsTr("Duplicate"); onTriggered: Store.duplicate(menu.connectionId) }
-        MenuItem {
-            text: menu.favorite ? qsTr("Remove from favorites") : qsTr("Add to favorites")
-            onTriggered: Store.toggleFavorite(menu.connectionId)
+        property string group
+        MenuItem { text: qsTr("Connect"); onTriggered: page.connect(connectionMenu.connectionId) }
+        MenuItem { text: qsTr("Edit…"); onTriggered: page.editConnection(connectionMenu.connectionId) }
+        MenuItem { text: qsTr("Duplicate"); onTriggered: Store.duplicate(connectionMenu.connectionId) }
+        // The same as dragging it onto a group in the sidebar.
+        Menu {
+            id: moveMenu
+            title: qsTr("Move to Group")
+            Instantiator {
+                model: Store.groups
+                delegate: MenuItem {
+                    required property var modelData
+                    readonly property string groupName: modelData.name
+                    text: modelData.name
+                    // The group it's in now is ticked (see showMenu); choosing it again does nothing.
+                    checkable: true
+                    onTriggered: page.moveLater(connectionMenu.connectionId, groupName)
+                }
+                onObjectAdded: (index, object) => moveMenu.insertItem(index, object)
+                onObjectRemoved: (index, object) => moveMenu.removeItem(object)
+            }
+            MenuSeparator {}
+            MenuItem {
+                readonly property string groupName: ""
+                text: qsTr("No group")
+                checkable: true
+                onTriggered: page.moveLater(connectionMenu.connectionId, "")
+            }
+            MenuItem {
+                readonly property string groupName: "\u0000new" // never a group's name
+                text: qsTr("New Group…")
+                checkable: true // lines its text up with the others; never ticked
+                onTriggered: page.moveLater(connectionMenu.connectionId, null)
+            }
         }
-        MenuItem { text: qsTr("Export…"); onTriggered: page.exportConnections([menu.connectionId]) }
+        MenuItem {
+            text: connectionMenu.favorite ? qsTr("Remove from favorites") : qsTr("Add to favorites")
+            onTriggered: Store.toggleFavorite(connectionMenu.connectionId)
+        }
+        MenuItem { text: qsTr("Export…"); onTriggered: page.exportConnections([connectionMenu.connectionId]) }
         MenuItem {
             text: qsTr("Export .rdp…")
-            enabled: Store.get(menu.connectionId).proto === "rdp"
-            onTriggered: { exportDialog.connectionId = menu.connectionId; exportDialog.open() }
+            enabled: Store.get(connectionMenu.connectionId).proto === "rdp"
+            onTriggered: { exportDialog.connectionId = connectionMenu.connectionId; exportDialog.open() }
         }
         MenuSeparator {}
         MenuItem {
             text: qsTr("Delete…")
-            onTriggered: { deleteConfirm.connectionId = menu.connectionId; deleteConfirm.open() }
+            onTriggered: { deleteConfirm.connectionId = connectionMenu.connectionId; deleteConfirm.open() }
         }
     }
 

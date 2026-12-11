@@ -100,6 +100,7 @@ qt_add_qml_module(Phosphor
         qml/PTheme.qml
         qml/Sidebar.qml
         qml/SidebarItem.qml
+        qml/ConnectionDrag.qml
         qml/HomePage.qml
         qml/ConnectionCard.qml
         qml/ConnectionRow.qml
@@ -157,8 +158,6 @@ qt_add_qml_module(Phosphor
         icons/pencil.svg
         icons/sidebar.svg
         icons/scanlines.svg
-        icons/copy.svg
-        icons/paste.svg
         icons/textsize.svg
         icons/file.svg
         icons/up.svg
@@ -300,6 +299,16 @@ add_executable(phosphor-sync-test EXCLUDE_FROM_ALL
 )
 target_include_directories(phosphor-sync-test PRIVATE src)
 target_link_libraries(phosphor-sync-test PRIVATE Qt6::Quick)
+
+# Groups: make, rename, move into, delete: cmake --build build --target phosphor-groups-test
+add_executable(phosphor-groups-test EXCLUDE_FROM_ALL
+    tests/groups_test.cpp
+    src/core/ConnectionStore.h src/core/ConnectionStore.cpp
+    src/core/PreviewCache.h src/core/PreviewCache.cpp
+    src/core/RdpFile.h src/core/RdpFile.cpp
+)
+target_include_directories(phosphor-groups-test PRIVATE src)
+target_link_libraries(phosphor-groups-test PRIVATE Qt6::Quick)
 
 # A serial console against a pseudo-terminal: cmake --build build --target phosphor-serial-test
 add_executable(phosphor-serial-test EXCLUDE_FROM_ALL

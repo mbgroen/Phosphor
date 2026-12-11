@@ -226,9 +226,18 @@ Item {
             id: mouse
             anchors.fill: screen
             hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
+            cursorShape: drag.active ? Qt.ClosedHandCursor : Qt.PointingHandCursor
             acceptedButtons: Qt.LeftButton | Qt.RightButton
-            onClicked: (m) => m.button === Qt.RightButton ? card.menuRequested(screen, m.x, m.y) : card.activated()
+            // Drag it onto a group in the sidebar.
+            drag.target: ghost
+            drag.threshold: 8
+            preventStealing: true
+            property bool dragged: false
+            drag.onActiveChanged: if (drag.active) { dragged = true; ghost.begin() }
+            onPressed: (m) => { dragged = false; ghost.place(mouse, m.x, m.y) }
+            onReleased: ghost.finish(true)
+            onCanceled: ghost.finish(false)
+            onClicked: (m) => { if (dragged) return; m.button === Qt.RightButton ? card.menuRequested(screen, m.x, m.y) : card.activated() }
         }
         // Favorite: above the picture's click area, so it stars instead of connecting
         Rectangle {
@@ -256,11 +265,27 @@ Item {
         }
 
         MouseArea {
+            id: infoMouse
             anchors.fill: info
             anchors.rightMargin: 40
             acceptedButtons: Qt.LeftButton | Qt.RightButton
-            onClicked: (m) => { if (m.button === Qt.RightButton) card.menuRequested(info, m.x, m.y) }
+            drag.target: ghost
+            drag.threshold: 8
+            preventStealing: true
+            property bool dragged: false
+            drag.onActiveChanged: if (drag.active) { dragged = true; ghost.begin() }
+            onPressed: (m) => { dragged = false; ghost.place(infoMouse, m.x, m.y) }
+            onReleased: ghost.finish(true)
+            onCanceled: ghost.finish(false)
+            onClicked: (m) => { if (!dragged && m.button === Qt.RightButton) card.menuRequested(info, m.x, m.y) }
             onDoubleClicked: card.activated()
         }
+    }
+
+    ConnectionDrag {
+        id: ghost
+        connectionId: card.connectionId
+        name: card.name
+        proto: card.proto
     }
 }

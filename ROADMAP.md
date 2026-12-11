@@ -169,6 +169,19 @@ Two small fixes in the session toolbar:
   says so and offers **Show Offline Computers Too**.
 - **New screenshots** in the README, and a picture of the recording player.
 
+## 0.5.0 (next)
+
+- **Groups you arrange by hand.** Drag connections onto a group in the
+  sidebar, or use **Move to Group** in a connection's menu. Make a group with
+  the **+** next to GROUPS, rename it in place (double-click, or right-click ›
+  Rename) and all its connections follow, or delete it and keep its
+  connections. A group you empty stays until you delete it.
+- **Group field that just opens.** In the connection editor, clicking
+  anywhere on Group shows the list; **New group…** lets you type a new name,
+  so a typo no longer makes a group by accident.
+- **Terminal toolbar without Copy and Paste.** They're in the right-click
+  menu and on the usual keys.
+
 ## Later
 
 ### Getting there
