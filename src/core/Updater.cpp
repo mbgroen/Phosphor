@@ -26,9 +26,9 @@ namespace {
 
 // The public half of the key that signs each release's SHA256SUMS.txt
 // (64 hex digits, Ed25519). The private half is a secret of the release
-// workflow and never leaves it. Empty: Phosphor only says there's a new
-// version and links to it.
-constexpr char kReleaseKey[] = "";
+// workflow and never leaves it (packaging/UPDATES.md). Without a key,
+// Phosphor would only say there's a new version and link to it.
+constexpr char kReleaseKey[] = "c0b896f2797e20da73afbd04317a2277f93c5eee81486f0be36cf8e41c4533e6";
 
 constexpr char kLatestRelease[] = "https://api.github.com/repos/mbgroen/Phosphor/releases/latest";
 constexpr int kCheckEveryHours = 24;
