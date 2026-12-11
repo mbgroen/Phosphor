@@ -6,4 +6,10 @@
     <sub-class-of type="application/json"/>
     <glob pattern="*.phr"/>
   </mime-type>
+  <!-- Terminal recordings (asciicast), from Phosphor or asciinema. -->
+  <mime-type type="application/x-asciicast">
+    <comment>Terminal recording</comment>
+    <sub-class-of type="application/json"/>
+    <glob pattern="*.cast"/>
+  </mime-type>
 </mime-info>

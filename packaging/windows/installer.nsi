@@ -109,6 +109,14 @@ Section "${APP}" SecApp
   ReadRegStr $0 HKCR ".vv" ""
   StrCmp $0 "" 0 +2
     WriteRegStr HKLM "Software\Classes\.vv" "" "Phosphor.vv"
+  ; Terminal recordings (.cast, asciinema): the same, Phosphor plays them.
+  WriteRegStr HKLM "Software\Classes\Phosphor.cast" "" "Terminal recording"
+  WriteRegStr HKLM "Software\Classes\Phosphor.cast\DefaultIcon" "" "$INSTDIR\Phosphor.exe,0"
+  WriteRegStr HKLM "Software\Classes\Phosphor.cast\shell\open\command" "" '"$INSTDIR\Phosphor.exe" "%1"'
+  WriteRegStr HKLM "Software\Classes\.cast\OpenWithProgids" "Phosphor.cast" ""
+  ReadRegStr $0 HKCR ".cast" ""
+  StrCmp $0 "" 0 +2
+    WriteRegStr HKLM "Software\Classes\.cast" "" "Phosphor.cast"
   ; Connection files (.phr) are Phosphor's own.
   WriteRegStr HKLM "Software\Classes\Phosphor.connections" "" "Phosphor connections"
   WriteRegStr HKLM "Software\Classes\Phosphor.connections\DefaultIcon" "" "$INSTDIR\Phosphor.exe,0"
@@ -141,4 +149,9 @@ Section "Uninstall"
   ReadRegStr $0 HKLM "Software\Classes\.vv" ""
   StrCmp $0 "Phosphor.vv" 0 +2
     DeleteRegValue HKLM "Software\Classes\.vv" ""
+  DeleteRegKey HKLM "Software\Classes\Phosphor.cast"
+  DeleteRegValue HKLM "Software\Classes\.cast\OpenWithProgids" "Phosphor.cast"
+  ReadRegStr $0 HKLM "Software\Classes\.cast" ""
+  StrCmp $0 "Phosphor.cast" 0 +2
+    DeleteRegValue HKLM "Software\Classes\.cast" ""
 SectionEnd

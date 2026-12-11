@@ -13,6 +13,10 @@ class TerminalView : public QQuickPaintedItem
 {
     Q_OBJECT
     Q_PROPERTY(Session *session READ session WRITE setSession NOTIFY sessionChanged)
+    // Instead of a session: a terminal to show as it is, such as a recording
+    // being played (CastPlayer). Its size isn't changed to fit; it's scaled
+    // down when the view is smaller. Text can be selected and copied.
+    Q_PROPERTY(QObject *playback READ playback WRITE setPlayback NOTIFY sessionChanged)
     Q_PROPERTY(int fontSize READ fontSize WRITE setFontSize NOTIFY fontSizeChanged)
     Q_PROPERTY(bool optionAsMeta READ optionAsMeta WRITE setOptionAsMeta NOTIFY optionsChanged)
     Q_PROPERTY(bool hasSelection READ hasSelection NOTIFY selectionChanged)
@@ -25,6 +29,8 @@ public:
 
     Session *session() const { return m_session; }
     void setSession(Session *s);
+    QObject *playback() const;
+    void setPlayback(QObject *terminal);
     int fontSize() const { return m_fontSize; }
     void setFontSize(int size);
     bool optionAsMeta() const { return m_optionAsMeta; }
@@ -72,9 +78,12 @@ private:
     QPoint cellAt(const QPointF &pos) const; // x = col, y = row; col may equal cols
     int termMods(Qt::KeyboardModifiers m) const;
     void resetBlink();
+    void attach(Terminal *term);
+    qreal viewScale() const; // below 1 when a played-back screen doesn't fit
 
     QPointer<Session> m_session;
     QPointer<Terminal> m_term;
+    bool m_playback = false;
     int m_fontSize = 13;
     bool m_optionAsMeta = false;
     Terminal::Style m_style;
