@@ -20,7 +20,7 @@ QVariantMap defaultVnc()
     return {
         {"quality", "automatic"},      // automatic | high | medium | low
         {"colorDepth", 24},            // 24 | 16 | 8
-        {"scaling", "fit"},            // fit | actual
+        {"scaling", "fit"},            // fit | resize (the remote desktop follows the window) | actual
         {"viewOnly", false},
         {"shareSession", true},
         {"clipboard", true},

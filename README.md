@@ -118,6 +118,9 @@ your system asks once whether you trust them:
   and remembered once you trust it.
 - Picture quality presets, encodings and compression, scaling, view-only mode,
   shared sessions, the remote cursor drawn locally, and a shared clipboard.
+- **The remote screen can follow the window** (Display › Scaling › Resize the
+  remote screen to the window) on servers that allow it, such as TigerVNC.
+  Other servers are scaled to fit.
 - **Files** beside the screen, over SSH to the same computer (Remote Login on
   a Mac): VNC itself has no standard way to move files. Phosphor uses your
   saved SSH connection to that computer, or the VNC account.
@@ -389,6 +392,7 @@ cmake --build build --target phosphor-rdp-clipboard-test
 tests/rdp_clipboard_test.sh
 
 # VNC sign-in: every RSA-AES type against TigerVNC and wayvnc in Docker,
+# resizing the remote desktop to the window,
 # plus the AES-EAX test vectors and the encrypted relay
 docker build -t phosphor-vnc-test tests/vnc
 docker build -t phosphor-wayvnc-test tests/wayvnc
