@@ -194,6 +194,47 @@ Rectangle {
                     }
                 }
             }
+            // Several monitors (SPICE): which one the window shows.
+            Rectangle {
+                id: monitorButton
+                visible: page.session !== null && page.session.displayCount > 1
+                enabled: page.status === "connected"
+                opacity: enabled ? 1 : 0.4
+                width: monitorLabel.implicitWidth + 20; height: 30
+                anchors.verticalCenter: parent.verticalCenter
+                radius: 6
+                color: monitorMenu.opened ? Qt.alpha(PTheme.accent, 0.16) : (monitorMouse.containsMouse ? "#1C2427" : "transparent")
+                Text {
+                    id: monitorLabel
+                    anchors.centerIn: parent
+                    text: page.session ? qsTr("Monitor %1").arg(page.session.currentDisplay + 1) : ""
+                    font.pixelSize: PTheme.fontSmall + 1
+                    font.family: PTheme.monoFamily
+                    color: "#A7B4B0"
+                }
+                MouseArea {
+                    id: monitorMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onClicked: monitorMenu.popup(monitorButton, 0, monitorButton.height + 4)
+                }
+                ToolTip.visible: monitorMouse.containsMouse && !monitorMenu.opened
+                ToolTip.delay: 500
+                ToolTip.text: qsTr("Which of the virtual machine's monitors to show")
+                Menu {
+                    id: monitorMenu
+                    Repeater {
+                        model: page.session ? page.session.displayCount : 0
+                        MenuItem {
+                            required property int index
+                            text: qsTr("Monitor %1").arg(index + 1)
+                            checkable: true
+                            checked: page.session && page.session.currentDisplay === index
+                            onTriggered: page.session.currentDisplay = index
+                        }
+                    }
+                }
+            }
             ToolIcon {
                 iconName: "eye"
                 tip: page.session && page.session.viewOnly ? qsTr("View only: on (click to control)") : qsTr("View only: off")

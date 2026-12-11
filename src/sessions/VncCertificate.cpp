@@ -119,7 +119,12 @@ void describe(X509 *cert, Info *out)
     X509_digest(cert, EVP_sha256(), md, &mdLen);
     out->fingerprint = QByteArray(reinterpret_cast<char *>(md), int(mdLen)).toHex(':').toUpper();
 
+    out->publicKey.clear();
     if (EVP_PKEY *key = X509_get0_pubkey(cert)) {
+        unsigned char *der = nullptr;
+        const int derLen = i2d_PUBKEY(key, &der);
+        if (derLen > 0) out->publicKey = QByteArray(reinterpret_cast<char *>(der), derLen);
+        OPENSSL_free(der);
         const int bits = EVP_PKEY_get_bits(key);
         const int id = EVP_PKEY_get_base_id(key);
         const QString type = id == EVP_PKEY_RSA ? QStringLiteral("RSA")
@@ -130,7 +135,45 @@ void describe(X509 *cert, Info *out)
     }
 }
 
+// TLS on `s`, without checking anything: only to see the certificate.
+bool readCertificate(Socket s, const std::atomic_bool &stop, QElapsedTimer &clock, Info *out)
+{
+    SSL_CTX *ctx = SSL_CTX_new(TLS_client_method());
+    SSL *ssl = ctx ? SSL_new(ctx) : nullptr;
+    bool got = false;
+    if (ssl) {
+        SSL_set_verify(ssl, SSL_VERIFY_NONE, nullptr);
+        SSL_set_fd(ssl, int(s));
+        for (;;) {
+            const int r = SSL_connect(ssl);
+            if (r == 1) break;
+            const int e = SSL_get_error(ssl, r);
+            if ((e != SSL_ERROR_WANT_READ && e != SSL_ERROR_WANT_WRITE)
+                || !waitFor(s, e == SSL_ERROR_WANT_WRITE, stop, clock))
+                break;
+        }
+        if (X509 *cert = SSL_get1_peer_certificate(ssl)) {
+            describe(cert, out);
+            X509_free(cert);
+            got = true;
+        }
+        SSL_free(ssl);
+    }
+    if (ctx) SSL_CTX_free(ctx);
+    ERR_clear_error();
+    return got;
+}
+
 } // namespace
+
+bool fetchTls(qintptr socket, const std::atomic_bool &stop, Info *out, QString *error)
+{
+    QElapsedTimer clock;
+    clock.start();
+    if (readCertificate(Socket(socket), stop, clock, out)) return true;
+    if (!stop) *error = tr("The server stopped answering while Phosphor read its certificate.");
+    return false;
+}
 
 bool fetch(qintptr socket, const std::atomic_bool &stop, Info *out, QString *error)
 {
@@ -182,30 +225,7 @@ bool fetch(qintptr socket, const std::atomic_bool &stop, Info *out, QString *err
     unsigned char accepted = 0;
     if (!readExact(s, reinterpret_cast<char *>(&accepted), 1, stop, clock) || accepted != 1) return lost();
 
-    // TLS, without checking anything: only to see the certificate.
-    SSL_CTX *ctx = SSL_CTX_new(TLS_client_method());
-    SSL *ssl = ctx ? SSL_new(ctx) : nullptr;
-    bool got = false;
-    if (ssl) {
-        SSL_set_verify(ssl, SSL_VERIFY_NONE, nullptr);
-        SSL_set_fd(ssl, int(s));
-        for (;;) {
-            const int r = SSL_connect(ssl);
-            if (r == 1) break;
-            const int e = SSL_get_error(ssl, r);
-            if ((e != SSL_ERROR_WANT_READ && e != SSL_ERROR_WANT_WRITE)
-                || !waitFor(s, e == SSL_ERROR_WANT_WRITE, stop, clock))
-                break;
-        }
-        if (X509 *cert = SSL_get1_peer_certificate(ssl)) {
-            describe(cert, out);
-            X509_free(cert);
-            got = true;
-        }
-        SSL_free(ssl);
-    }
-    if (ctx) SSL_CTX_free(ctx);
-    ERR_clear_error();
+    const bool got = readCertificate(s, stop, clock, out);
     if (!got) return lost();
     return true;
 }

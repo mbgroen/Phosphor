@@ -55,10 +55,11 @@ jobs:
         run: |
           brew update --quiet
           brew install --quiet qt cmake ninja pkg-config libvncserver qtkeychain freerdp libssh libvterm \
-            glib json-glib gstreamer pixman jpeg-turbo opus lz4 spice-protocol openssl@4 libsodium
+            glib json-glib gstreamer pixman jpeg-turbo opus lz4 spice-protocol openssl@4 libsodium \
+            libsoup libxml2 gettext
       - name: Build spice-client-glib
         run: |
-          PKG_CONFIG_PATH="$(brew --prefix openssl@4)/lib/pkgconfig" scripts/build-spice.sh "$RUNNER_TEMP/spice"
+          PKG_CONFIG_PATH="$(brew --prefix openssl@4)/lib/pkgconfig:$(brew --prefix libxml2)/lib/pkgconfig" scripts/build-spice.sh "$RUNNER_TEMP/spice"
           echo "PHOSPHOR_SPICE_PREFIX=$RUNNER_TEMP/spice" >> "$GITHUB_ENV"
       - name: Load the signing certificate
         # The same certificate for every release, so the Keychain keeps
@@ -177,7 +178,7 @@ jobs:
             zip
           pacboy: >-
             toolchain:p cmake:p ninja:p pkgconf:p
-            qt6-base:p qt6-declarative:p qt6-svg:p qt6-serialport:p qt6-tools:p
+            qt6-base:p qt6-declarative:p qt6-svg:p qt6-serialport:p qt6-multimedia:p qt6-tools:p
             freerdp:p libvncserver:p libssh:p libvterm:p libsodium:p qtkeychain:p nsis:p spice-gtk:p
       - name: Build and package
         run: scripts/package-windows.sh

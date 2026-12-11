@@ -140,7 +140,8 @@ Popup {
             Repeater {
                 model: [qsTr("General"),
                         PTheme.isTextProto(editor.conn.proto) ? qsTr("Terminal") : qsTr("Display"),
-                        editor.conn.proto === "rdp" ? qsTr("Devices & gateway") : qsTr("Advanced")]
+                        editor.conn.proto === "rdp" ? qsTr("Devices & gateway")
+                        : editor.conn.proto === "spice" ? qsTr("Devices & security") : qsTr("Advanced")]
                 TabButton {
                     required property string modelData
                     required property int index
@@ -647,8 +648,62 @@ Popup {
                         width: parent.width - 44
                         spacing: 12
                         FormRow {
+                            label: qsTr("Devices")
+                            Column {
+                                spacing: 4
+                                OptCheck { group: "spice"; key: "audio"; text: qsTr("Play the virtual machine's sound on this computer") }
+                                OptCheck { group: "spice"; key: "microphone"; text: qsTr("Use this computer's microphone") }
+                            }
+                        }
+                        FormRow {
+                            label: qsTr("Monitors")
+                            hint: qsTr("The virtual machine needs as many displays (heads) and the SPICE guest agent. The window shows one monitor at a time; switch in the toolbar.")
+                            Choice {
+                                group: "spice"; key: "monitors"
+                                options: [{ k: 1, t: qsTr("One") }, { k: 2, t: qsTr("Two") }, { k: 3, t: qsTr("Three") }, { k: 4, t: qsTr("Four") }]
+                            }
+                        }
+                        FormRow {
+                            label: qsTr("Shared folder")
+                            hint: qsTr("A folder on this computer the virtual machine can open. Needs spice-webdavd in the virtual machine (part of the Windows guest tools).")
+                            Column {
+                                spacing: 6
+                                width: parent.width
+                                Row {
+                                    spacing: 8
+                                    width: parent.width
+                                    PTextField {
+                                        id: spiceFolder
+                                        width: parent.width - spiceFolderButton.width - 8
+                                        mono: true
+                                        text: editor.opt("spice", "sharedFolder") || ""
+                                        placeholderText: qsTr("None")
+                                        onTextEdited: editor.setOpt("spice", "sharedFolder", text.trim())
+                                    }
+                                    PButton {
+                                        id: spiceFolderButton
+                                        text: qsTr("Choose…")
+                                        onClicked: spiceFolderDialog.open()
+                                    }
+                                }
+                                OptCheck {
+                                    visible: !!editor.opt("spice", "sharedFolder")
+                                    group: "spice"; key: "sharedReadOnly"; text: qsTr("Read only")
+                                }
+                            }
+                            FolderDialog {
+                                id: spiceFolderDialog
+                                title: qsTr("Folder to share with the virtual machine")
+                                onAccepted: {
+                                    let path = decodeURIComponent(selectedFolder.toString().replace(/^file:\/\//, ""))
+                                    if (/^\/[A-Za-z]:\//.test(path)) path = path.substring(1) // Windows: /C:/…
+                                    editor.setOpt("spice", "sharedFolder", path)
+                                }
+                            }
+                        }
+                        FormRow {
                             label: qsTr("TLS port")
-                            hint: qsTr("For a display that encrypts with TLS (QEMU's tls-port). Its certificate must come from an authority this computer trusts.")
+                            hint: qsTr("For a display that encrypts with TLS (QEMU's tls-port). A certificate this computer doesn't know is shown to you to check the first time.")
                             PTextField {
                                 width: 90
                                 mono: true

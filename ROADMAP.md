@@ -82,6 +82,19 @@ something or to say what matters most to you.
 - **The Screen previews switch fits the Settings window** (it stuck out past
   the right edge).
 
+## 0.1.10 (next)
+
+- **SPICE: sound.** The virtual machine's sound plays on this computer, and
+  its microphone can be used (off unless you turn it on). Under Devices &
+  security.
+- **SPICE: several monitors.** Ask the virtual machine for up to four; the
+  toolbar switches which one the window shows.
+- **SPICE: a shared folder** the virtual machine opens as a drive (needs
+  spice-webdavd in it, which the Windows guest tools include).
+- **SPICE: self-signed certificates.** A TLS certificate this computer
+  doesn't know (libvirt, oVirt, QEMU set up by hand) is shown for you to
+  check, as for VNC and RDP, and remembered once you trust it.
+
 ## Later
 
 ### Getting there
@@ -101,8 +114,9 @@ something or to say what matters most to you.
 - **Remote resolution that follows the window** for VNC servers that allow
   it (TigerVNC, wayvnc, RealVNC Server), as RDP already does. macOS Screen
   Sharing doesn't let a VNC client change it; use zoom there.
-- **SPICE:** sound, USB devices, shared folders, several monitors, and
-  trusting a self-signed TLS certificate (as for VNC's VeNCrypt).
+- **SPICE: USB devices** (a USB stick or security key in the virtual
+  machine). Needs a driver on Windows and extra permissions on macOS, so it
+  waits until that can be made painless.
 - **RDP:** several monitors, printer redirection, and more testing of sound,
   microphone, shared folders and RD Gateway against different servers.
 - **Session recording:** VNC and RDP to video, SSH to asciinema.

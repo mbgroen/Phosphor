@@ -23,12 +23,16 @@ struct Info
     QString issuer;
     QString fingerprint;  // SHA-256, AA:BB:...
     QString keyType;      // "EC, 384 bits", "RSA, 2048 bits"
+    QByteArray publicKey; // the server's public key (DER SubjectPublicKeyInfo)
 };
 
 // Talks VNC and VeNCrypt over `socket` (connected, non-blocking) up to the
 // TLS handshake and reads the server's certificate. Leaves the connection
 // unusable; the caller closes it. False with a reason in *error.
 bool fetch(qintptr socket, const std::atomic_bool &stop, Info *out, QString *error);
+
+// The same for a port that speaks TLS straight away (SPICE's tls-port).
+bool fetchTls(qintptr socket, const std::atomic_bool &stop, Info *out, QString *error);
 
 // Where a trusted certificate is kept, by host:port.
 QString fileFor(const QString &hostPort);
