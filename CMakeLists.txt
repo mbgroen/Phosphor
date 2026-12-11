@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(Phosphor VERSION 0.2.1 LANGUAGES C CXX)
+project(Phosphor VERSION 0.2.2 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -140,6 +140,7 @@ qt_add_qml_module(Phosphor
         icons/expand.svg
         icons/close.svg
         icons/keyboard.svg
+        icons/ctrl-alt-del.svg
         icons/eye.svg
         icons/fit.svg
         icons/servers.svg

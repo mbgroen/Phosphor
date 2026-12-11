@@ -85,7 +85,20 @@ features are added (0.2.0), and the third for fixes only (0.2.1).
 - **The Screen previews switch fits the Settings window** (it stuck out past
   the right edge).
 
-## 0.2.1
+## 0.2.2
+
+Two small fixes in the session toolbar:
+
+- **A clearer Ctrl+Alt+Del button.** Its icon was a keyboard, which looks
+  like the button for an on-screen keyboard, so it was easy to send
+  Ctrl+Alt+Del by mistake. It now shows three keys: Ctrl, with Del and Alt
+  below it.
+- **One full-screen button with two sessions side by side.** Each half
+  showed its own full-screen button, and in full screen both showed the
+  arrows to go back, while it's the whole window that goes full screen.
+  Now only the right half shows it, in the window's top-right corner.
+
+## 0.2.1 (released)
 
 - **Video recording on a Mac.** Recording a VNC, RDP or SPICE session to
   video didn't work on macOS: the Qt that Phosphor is built with can't
