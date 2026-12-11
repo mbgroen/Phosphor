@@ -69,6 +69,8 @@ public:
     void clearSelection();
     bool hasSelection() const { return m_selStart != m_selEnd; }
     QString selectedText() const;
+    // A row of the live screen as plain text (for a recording's first picture).
+    QString screenRowText(int row) const;
     void selectAll();
 
     // Drawing, shared by the view and the sidebar thumbnail.
@@ -88,6 +90,10 @@ public:
 
 signals:
     void output(const QByteArray &bytes);
+    // What the remote side sent, as it arrived, and a change of size
+    // (for recording a session).
+    void received(const QByteArray &bytes);
+    void sizeChanged();
     void changed();
     void titleChanged();
     void bell();

@@ -72,6 +72,7 @@ private:
     bool trustCertificate();
     void drainInput(_rfbClient *client);
     void maybeResize(_rfbClient *client);
+    bool useDesktopSizeOnly(_rfbClient *client);
     QString classifyFailure(QString *outcome) const;
     // Our own cancellable connect (see run()); the socket is shut down by
     // abortSocket() when the user cancels or closes the session.
@@ -94,6 +95,7 @@ private:
     qreal m_dpr = 1.0;
     qint64 m_viewportChangedAt = 0;
     QSize m_requested;            // the last size we asked for (protocol thread)
+    bool m_screenZero = false;    // wayvnc: resize with screen id 0, sizes come as DesktopSize
 
     // credentials handshake with the UI thread
     QMutex m_credMutex;

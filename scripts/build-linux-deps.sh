@@ -34,7 +34,7 @@ $SUDO apt-get install -y --no-install-recommends \
     build-essential cmake ninja-build pkg-config libtool-bin curl ca-certificates file git python3-pip python3-venv \
     libssl-dev libsodium-dev zlib1g-dev libjpeg-turbo8-dev libpng-dev liblzo2-dev libgcrypt20-dev \
     libavcodec-dev libavutil-dev libswscale-dev libswresample-dev \
-    libpulse-dev libasound2-dev libsecret-1-dev libglib2.0-dev libkrb5-dev libcjson-dev libusb-1.0-0-dev \
+    libpulse-dev libasound2-dev libcups2-dev libsecret-1-dev libglib2.0-dev libkrb5-dev libcjson-dev libusb-1.0-0-dev \
     libgl-dev libegl-dev libxkbcommon-dev libxkbcommon-x11-dev libfontconfig1-dev libfreetype-dev \
     libx11-xcb1 libxcb1 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
     libxcb-render-util0 libxcb-shape0 libxcb-xfixes0 libxcb-xinerama0 libxcb-xkb1 libxcb-glx0 \
@@ -98,7 +98,7 @@ cmake_build freerdp -DWITH_SERVER=OFF -DWITH_SAMPLE=OFF -DWITH_CLIENT=ON -DWITH_
     -DWITH_CLIENT_SDL2=OFF -DWITH_CLIENT_SDL3=OFF -DWITH_X11=OFF -DWITH_WAYLAND=OFF -DWITH_PROXY=OFF \
     -DWITH_SHADOW=OFF -DWITH_PLATFORM_SERVER=OFF -DWITH_MANPAGES=OFF -DBUILD_TESTING=OFF \
     -DWITH_FFMPEG=ON -DWITH_DSP_FFMPEG=ON -DWITH_SWSCALE=ON -DWITH_PULSE=ON -DWITH_ALSA=ON -DWITH_OSS=OFF \
-    -DWITH_CUPS=OFF -DWITH_PCSC=OFF -DWITH_FUSE=OFF -DWITH_KRB5=ON -DWITH_AAD=OFF -DWITH_WEBVIEW=OFF \
+    -DWITH_CUPS=ON -DWITH_PCSC=OFF -DWITH_FUSE=OFF -DWITH_KRB5=ON -DWITH_AAD=OFF -DWITH_WEBVIEW=OFF \
     -DCHANNEL_URBDRC=OFF -DWITH_SIMD=ON -DWITH_CJSON_REQUIRED=OFF -DWITH_INTERNAL_RC4=ON -DWITH_INTERNAL_MD4=ON \
     -DWITH_INTERNAL_MD5=ON -DWITH_UNICODE_BUILTIN=ON
 

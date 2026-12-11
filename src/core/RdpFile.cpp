@@ -50,7 +50,7 @@ QVariantMap read(const QString &path)
         {"gateway", kv.value(QStringLiteral("gatewayhostname"))},
         {"audio", kv.value(QStringLiteral("audiomode"), QStringLiteral("0")) == QLatin1String("0")},
         {"clipboard", kv.value(QStringLiteral("redirectclipboard"), QStringLiteral("1")) != QLatin1String("0")},
-        {"multiMonitor", kv.value(QStringLiteral("use multimon")) == QLatin1String("1")},
+        {"printers", kv.value(QStringLiteral("redirectprinters")) == QLatin1String("1")},
     };
     if (kv.value(QStringLiteral("screen mode id")) == QLatin1String("2"))
         rdp["resolution"] = QStringLiteral("fullscreen");
@@ -72,8 +72,9 @@ bool write(const QVariantMap &c, const QString &path)
         QStringLiteral("full address:s:%1%2").arg(c.value("host").toString(), port > 0 ? QStringLiteral(":%1").arg(port) : QString()),
         QStringLiteral("username:s:%1").arg(user),
         QStringLiteral("screen mode id:i:%1").arg(rdp.value("resolution") == QLatin1String("fullscreen") ? 2 : 1),
-        QStringLiteral("use multimon:i:%1").arg(rdp.value("multiMonitor").toBool() ? 1 : 0),
+        QStringLiteral("use multimon:i:%1").arg(rdp.value("monitors").toInt() > 1 ? 1 : 0),
         QStringLiteral("redirectclipboard:i:%1").arg(rdp.value("clipboard").toBool() ? 1 : 0),
+        QStringLiteral("redirectprinters:i:%1").arg(rdp.value("printers").toBool() ? 1 : 0),
         QStringLiteral("audiomode:i:%1").arg(rdp.value("audio").toBool() ? 0 : 2),
         QStringLiteral("enablecredsspsupport:i:%1").arg(rdp.value("security") == QLatin1String("tls") || rdp.value("security") == QLatin1String("rdp") ? 0 : 1),
         QStringLiteral("dynamic resolution:i:1"),

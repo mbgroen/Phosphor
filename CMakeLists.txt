@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Quick QuickControls2 Svg Network SerialPort Multimedia)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 Svg Network SerialPort Multimedia)
 qt_standard_project_setup(REQUIRES 6.5)
 
 find_package(PkgConfig REQUIRED)
@@ -65,6 +65,7 @@ qt_add_executable(Phosphor
     src/terminal/TerminalView.h src/terminal/TerminalView.cpp
     src/sessions/SessionManager.h src/sessions/SessionManager.cpp
     src/sessions/RemoteView.h src/sessions/RemoteView.cpp
+    src/sessions/SessionRecorder.h src/sessions/SessionRecorder.cpp
     src/sessions/KeyMap.h src/sessions/KeyMap.cpp
 )
 
@@ -107,6 +108,7 @@ qt_add_qml_module(Phosphor
         qml/TickBox.qml
     RESOURCES
         icons/app.svg
+        icons/record.svg
         icons/nearby.svg
         icons/grid.svg
         icons/star.svg
@@ -340,6 +342,16 @@ add_executable(phosphor-spice-test EXCLUDE_FROM_ALL
 )
 target_include_directories(phosphor-spice-test PRIVATE src)
 target_link_libraries(phosphor-spice-test PRIVATE Qt6::Gui Qt6::Multimedia PkgConfig::SPICE PkgConfig::FREERDP PkgConfig::LIBCRYPTO)
+
+# Session recording with stand-in sessions: cmake --build build --target phosphor-recording-test
+add_executable(phosphor-recording-test EXCLUDE_FROM_ALL
+    tests/recording_test.cpp
+    src/sessions/Session.h src/sessions/Session.cpp
+    src/sessions/SessionRecorder.h src/sessions/SessionRecorder.cpp
+    src/terminal/Terminal.h src/terminal/Terminal.cpp
+)
+target_include_directories(phosphor-recording-test PRIVATE src)
+target_link_libraries(phosphor-recording-test PRIVATE Qt6::Gui Qt6::Multimedia PkgConfig::VTERM)
 
 # Nearby computers over mDNS: cmake --build build --target phosphor-nearby-test
 add_executable(phosphor-nearby-test EXCLUDE_FROM_ALL

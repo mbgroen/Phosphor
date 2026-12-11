@@ -99,7 +99,9 @@ your system asks once whether you trust them:
 - **Shared clipboard** for text, pictures and files, both ways: copy files in
   Finder or Explorer and paste them in a folder on the remote computer, or
   the other way round. Or drag files onto the session window.
-- Sound, microphone, a shared local folder and Remote Desktop Gateway.
+- Sound, microphone, a shared local folder, this computer's printers and
+  Remote Desktop Gateway.
+- **Up to four monitors**, shown one at a time: switch in the toolbar.
 - Opens and saves `.rdp` files.
 
 ### Remote desktops: VNC
@@ -119,8 +121,8 @@ your system asks once whether you trust them:
 - Picture quality presets, encodings and compression, scaling, view-only mode,
   shared sessions, the remote cursor drawn locally, and a shared clipboard.
 - **The remote screen can follow the window** (Display › Scaling › Resize the
-  remote screen to the window) on servers that allow it, such as TigerVNC.
-  Other servers are scaled to fit.
+  remote screen to the window) on servers that allow it, such as TigerVNC
+  and wayvnc (Raspberry Pi OS). Other servers are scaled to fit.
 - **Files** beside the screen, over SSH to the same computer (Remote Login on
   a Mac): VNC itself has no standard way to move files. Phosphor uses your
   saved SSH connection to that computer, or the VNC account.
@@ -234,13 +236,16 @@ your system asks once whether you trust them:
   space differently.
 - **Zoom** any graphical session (fit, or 50% to 300%), remembered for each
   connection.
+- **Record a session** with the ● button: VNC, RDP and SPICE to a video
+  file, SSH and serial to an [asciinema](https://asciinema.org) recording.
+  Saved in your Movies (Videos) folder, under Phosphor.
 - Light and dark appearance, following your system.
 
 ## What works with what
 
 | | VNC | RDP | SPICE | SSH | Serial |
 | --- | :-: | :-: | :-: | :-: | :-: |
-| Remote screen follows the window | – ¹ | ✅ | ✅ ² | ✅ | – |
+| Remote screen follows the window | ✅ ¹ | ✅ | ✅ ² | ✅ | – |
 | Zoom (fit, 50–300%) | ✅ | ✅ | ✅ | text size | text size |
 | Shared clipboard: text | ✅ | ✅ | ✅ ² | ✅ | ✅ |
 | Shared clipboard: pictures and files | – | ✅ | – | – | – |
@@ -253,8 +258,8 @@ your system asks once whether you trust them:
 | Connect through a jump host | ✅ | ✅ | ✅ | ✅ | – |
 | Found by Nearby | ✅ | ✅ | – | ✅ | – |
 
-¹ VNC servers that allow it are on the [roadmap](ROADMAP.md); until then,
-zoom to fit. ² With the SPICE guest agent in the virtual machine. ³ Through
+¹ On VNC servers that allow it (TigerVNC, wayvnc); others are zoomed to
+fit. ² With the SPICE guest agent in the virtual machine. ³ Through
 the Files panel, over SSH to the same computer.
 
 ## Setting up the other computer
@@ -300,6 +305,7 @@ Most computers need remote access switched on once.
 | RDP: security, graphics pipeline, window-sized desktop, certificates, clipboard | ✅ |
 | RDP: files through the clipboard and by dragging, both ways | ✅ |
 | RDP: GNOME remote login, RD Gateway, sound, microphone, shared folder | ✅ built, needs testing against more servers |
+| RDP: several monitors, printers | ✅ new, needs testing against Windows |
 | VNC: quality, encodings, scaling, view-only, clipboard, all sign-in methods above | ✅ |
 | VNC: Files panel over SSH | ✅ |
 | VNC: Dell iDRAC, choice of sign-in method | ✅ needs testing against more servers |
@@ -316,7 +322,8 @@ Most computers need remote access switched on once.
 | Builds for macOS, Windows (installer and portable) and Linux (AppImage) | ✅ |
 | VNC over TLS ("SSL Encryption" on a Dell iDRAC, x11vnc `-ssl`) | 🔜 |
 | Wake-on-LAN, import from other clients, Telnet, Mosh | 🔜 |
-| Session recording, tabs and split views, syncing connections | 🔜 |
+| Side by side: two sessions next to each other | ✅ new |
+| Session recording: video, and asciinema for terminals | ✅ new |
 | Signed and notarized downloads | 🔜 |
 
 What comes next, and in which version, is in the [roadmap](ROADMAP.md).
@@ -416,6 +423,9 @@ tests/spice_test.sh
 # Connect through a jump host: SSH to a computer only the jump host can reach
 # (tests/jump_test.cpp shows the two Docker containers it needs)
 cmake --build build --target phosphor-jump-test
+
+# Session recording: a video and an asciinema file from stand-in sessions
+cmake --build build --target phosphor-recording-test && build/phosphor-recording-test
 
 # Serial console against a pseudo-terminal, no hardware needed (macOS, Linux)
 cmake --build build --target phosphor-serial-test

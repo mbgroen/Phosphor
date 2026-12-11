@@ -160,6 +160,7 @@ void Terminal::resize(int rows, int cols)
     m_rows = rows;
     m_cols = cols;
     vterm_set_size(m_vt, rows, cols);
+    emit sizeChanged();
     emit changed();
 }
 
@@ -167,6 +168,7 @@ void Terminal::feed(const QByteArray &data)
 {
     if (data.isEmpty()) return;
     vterm_input_write(m_vt, data.constData(), size_t(data.size()));
+    emit received(data);
     emit changed();
 }
 
@@ -481,6 +483,18 @@ QString Terminal::selectedText() const
         lines << text;
     }
     return lines.join(QLatin1Char('\n'));
+}
+
+QString Terminal::screenRowText(int row) const
+{
+    QString text;
+    for (int col = 0; col < m_cols; ++col) {
+        const Cell c = cellAt(m_pushed + row, col);
+        if (c.width == 0) continue;
+        text += c.ch ? QString::fromUcs4(&c.ch, 1) : QStringLiteral(" ");
+    }
+    while (text.endsWith(QLatin1Char(' '))) text.chop(1);
+    return text;
 }
 
 // ---- drawing ----

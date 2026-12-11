@@ -86,7 +86,7 @@ something or to say what matters most to you.
 
 - **The VNC remote screen can follow the window**, as RDP already does: a
   new choice under Display › Scaling, for servers that allow it such as
-  TigerVNC.
+  TigerVNC and wayvnc (Raspberry Pi OS).
 - **SPICE: sound.** The virtual machine's sound plays on this computer, and
   its microphone can be used (off unless you turn it on). Under Devices &
   security.
@@ -97,6 +97,23 @@ something or to say what matters most to you.
 - **SPICE: self-signed certificates.** A TLS certificate this computer
   doesn't know (libvirt, oVirt, QEMU set up by hand) is shown for you to
   check, as for VNC and RDP, and remembered once you trust it.
+
+- **Side by side.** The ⧉ button in a session's toolbar shows two live
+  sessions next to each other; the one you're working in is bright, the
+  other dimmed. Drag the line between them to share the space.
+- **The same connections on all your computers.** Settings › Connections ›
+  Keep in sync through a folder: choose one your computers share (iCloud
+  Drive, Dropbox, OneDrive, a network share). Passwords stay on each
+  computer.
+- **RDP: several monitors.** Ask the remote computer for up to four, side
+  by side; the toolbar switches which one the window shows. (xrdp keeps
+  reporting the first size it was given after the window changes.)
+- **RDP: printers.** Share this computer's printers with the remote
+  computer, under Devices.
+- **Record a session.** The ● button in the toolbar: VNC, RDP and SPICE to
+  a video file (MP4 where the system can write H.264), SSH and serial to an
+  asciinema file. Saved under Movies › Phosphor (Videos on Windows and
+  Linux), with a link to show it when it's done.
 
 ## Later
 
@@ -114,20 +131,12 @@ something or to say what matters most to you.
 
 ### Sessions
 
-- **Remote resolution that follows the window on more VNC servers.** Phosphor
-  does it for TigerVNC; wayvnc (Raspberry Pi) numbers its screen in a way
-  the VNC library Phosphor uses doesn't accept yet. macOS Screen Sharing
-  doesn't let a VNC client change it; use zoom there.
 - **SPICE: USB devices** (a USB stick or security key in the virtual
   machine). Needs a driver on Windows and extra permissions on macOS, so it
   waits until that can be made painless.
-- **RDP:** several monitors, printer redirection, and more testing of sound,
-  microphone, shared folders and RD Gateway against different servers.
-- **Session recording:** VNC and RDP to video, SSH to asciinema.
-- **Side by side:** two or more sessions in tabs or split views.
-- **Sync your connections** between computers through a folder you choose
-  (iCloud Drive, Dropbox, a network share). Passwords stay in each computer's
-  own credential store.
+- **RDP:** more testing of sound, microphone, shared folders, printers,
+  several monitors and RD Gateway against different servers.
+- **More than two sessions side by side**, or as tabs.
 
 ### Downloads
 

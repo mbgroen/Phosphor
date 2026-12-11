@@ -29,6 +29,8 @@
 #include <winpr/input.h>
 #include <winpr/synch.h>
 
+#include <algorithm>
+#include <climits>
 #include <cstdlib>
 #include <cstring>
 
@@ -93,6 +95,14 @@ int cbLogonErrorInfo(freerdp *, UINT32, UINT32) { return 1; }
 BOOL cbBeginPaint(rdpContext *c) { return self(c)->onBeginPaint() ? TRUE : FALSE; }
 BOOL cbEndPaint(rdpContext *c) { return self(c)->onEndPaint() ? TRUE : FALSE; }
 BOOL cbDesktopResize(rdpContext *c) { return self(c)->onDesktopResize() ? TRUE : FALSE; }
+BOOL cbRemoteMonitors(rdpContext *c, UINT32 count, const MONITOR_DEF *defs)
+{
+    QVector<QRect> rects;
+    for (UINT32 i = 0; i < count; ++i)
+        rects.append(QRect(QPoint(defs[i].left, defs[i].top), QPoint(defs[i].right, defs[i].bottom)));
+    self(c)->onRemoteMonitors(rects);
+    return TRUE;
+}
 
 void cbChannelConnected(void *ctx, const ChannelConnectedEventArgs *e)
 {
@@ -457,6 +467,8 @@ bool RdpSession::connectOnce(int attempt, quint32 *error)
         ResetEvent(m_wake);
         drainInput(context);
         maybeResize();
+        if (m_redrawAll.exchange(false) && context->gdi)
+            copyFrame(QRect(0, 0, int(context->gdi->width), int(context->gdi->height)));
         if (!freerdp_check_event_handles(context)) {
             if (!m_stop && !freerdp_shall_disconnect_context(context)) lost = true;
             break;
@@ -555,8 +567,32 @@ void RdpSession::configure(rdpContext *context)
     int scale = 100;
     const QSize size = desiredSize(&scale);
     m_requested = size;
-    freerdp_settings_set_uint32(s, FreeRDP_DesktopWidth, UINT32(size.width()));
+    m_previousWidth = size.width();
+    // Several monitors: each the size of the window, side by side, the
+    // first one primary. The desktop spans them all.
+    const int monitors = wantedMonitors();
+    freerdp_settings_set_uint32(s, FreeRDP_DesktopWidth, UINT32(size.width() * monitors));
     freerdp_settings_set_uint32(s, FreeRDP_DesktopHeight, UINT32(size.height()));
+    freerdp_settings_set_bool(s, FreeRDP_SupportMonitorLayoutPdu, TRUE);
+    if (monitors > 1) {
+        freerdp_settings_set_bool(s, FreeRDP_UseMultimon, TRUE);
+        freerdp_settings_set_bool(s, FreeRDP_ForceMultimon, TRUE);
+        freerdp_settings_set_bool(s, FreeRDP_HasMonitorAttributes, TRUE);
+        freerdp_settings_set_pointer_len(s, FreeRDP_MonitorDefArray, nullptr, size_t(monitors));
+        for (int i = 0; i < monitors; ++i) {
+            auto *m = static_cast<rdpMonitor *>(freerdp_settings_get_pointer_array_writable(s, FreeRDP_MonitorDefArray, size_t(i)));
+            if (!m) break;
+            m->x = i * size.width();
+            m->y = 0;
+            m->width = size.width();
+            m->height = size.height();
+            m->is_primary = i == 0 ? 1 : 0;
+            m->orig_screen = UINT32(i);
+            m->attributes.desktopScaleFactor = UINT32(scale);
+            m->attributes.deviceScaleFactor = 100;
+        }
+        freerdp_settings_set_uint32(s, FreeRDP_MonitorCount, UINT32(monitors));
+    }
     freerdp_settings_set_uint32(s, FreeRDP_DesktopScaleFactor, UINT32(scale));
     freerdp_settings_set_uint32(s, FreeRDP_DeviceScaleFactor, 100);
     freerdp_settings_set_uint32(s, FreeRDP_ColorDepth, 32);
@@ -600,6 +636,14 @@ void RdpSession::configure(rdpContext *context)
     freerdp_settings_set_bool(s, FreeRDP_RedirectClipboard, clipboardEnabled() ? TRUE : FALSE);
     freerdp_settings_set_bool(s, FreeRDP_AudioPlayback, rdp.value("audio", true).toBool() ? TRUE : FALSE);
     freerdp_settings_set_bool(s, FreeRDP_AudioCapture, rdp.value("microphone").toBool() ? TRUE : FALSE);
+
+    // Printers: every printer this computer knows, the default one marked
+    // as such; the remote session prints to them as to its own.
+    if (rdp.value("printers").toBool()) {
+        freerdp_settings_set_bool(s, FreeRDP_RedirectPrinters, TRUE);
+        const char *params[] = {"printer"};
+        freerdp_client_add_device_channel(s, 1, params);
+    }
 
     const QString folder = rdp.value("sharedFolder").toString();
     if (!folder.isEmpty() && QFileInfo(folder).isDir()) {
@@ -649,6 +693,7 @@ bool RdpSession::onPostConnect(freerdp *instance)
     update->BeginPaint = cbBeginPaint;
     update->EndPaint = cbEndPaint;
     update->DesktopResize = cbDesktopResize;
+    update->RemoteMonitors = cbRemoteMonitors;
 
     rdpGdi *gdi = instance->context->gdi;
     copyFrame(QRect(0, 0, int(gdi->width), int(gdi->height)));
@@ -743,6 +788,55 @@ bool RdpSession::onDesktopResize()
     return true;
 }
 
+int RdpSession::wantedMonitors() const
+{
+    return qBound(1, m_connection.value("rdp").toMap().value("monitors").toInt(), 4);
+}
+
+// The part of the remote desktop the window shows: the monitor the user
+// picked, from the server's own layout; or, from a server that doesn't send
+// one, from the layout we asked for, if the desktop has that size. Else
+// the whole desktop.
+QRect RdpSession::shownMonitor(int w, int h)
+{
+    const QRect desktop(0, 0, w, h);
+    QVector<QRect> monitors;
+    if (m_serverMonitors.size() > 1) {
+        // Monitor coordinates can be negative (left of the primary); the
+        // desktop picture starts at the top-left one.
+        int left = INT_MAX, top = INT_MAX;
+        for (const QRect &r : m_serverMonitors) { left = qMin(left, r.left()); top = qMin(top, r.top()); }
+        for (const QRect &r : m_serverMonitors) {
+            const QRect m = r.translated(-left, -top).intersected(desktop);
+            if (!m.isEmpty()) monitors.append(m);
+        }
+        std::sort(monitors.begin(), monitors.end(), [](const QRect &a, const QRect &b) {
+            return a.left() != b.left() ? a.left() < b.left() : a.top() < b.top();
+        });
+    } else {
+        const int n = wantedMonitors();
+        // The size just asked for, or (while the server catches up) the one before.
+        if (n > 1 && w % n == 0 && (w / n == m_requested.width() || w / n == m_previousWidth))
+            for (int i = 0; i < n; ++i) monitors.append(QRect(i * w / n, 0, w / n, h));
+    }
+    if (monitors.size() < 2) monitors = {desktop};
+
+    if (monitors.size() != m_shownCount) {
+        m_shownCount = int(monitors.size());
+        const int count = m_shownCount;
+        QMetaObject::invokeMethod(this, [this, count] {
+            m_displayCount = count;
+            if (m_currentDisplay >= count) {
+                m_currentDisplay = 0;
+                m_wantDisplay = 0;
+            }
+            emit displaysChanged();
+        }, Qt::QueuedConnection);
+    }
+    const int pick = m_wantDisplay.load();
+    return monitors.value(pick >= 0 && pick < monitors.size() ? pick : 0);
+}
+
 void RdpSession::copyFrame(const QRect &dirtyIn)
 {
     rdpContext *c = m_context.load();
@@ -750,12 +844,18 @@ void RdpSession::copyFrame(const QRect &dirtyIn)
     if (!gdi || !gdi->primary_buffer) return;
     const int w = int(gdi->width), h = int(gdi->height);
     bool resized = false;
-    QRect dirty = dirtyIn.intersected(QRect(0, 0, w, h));
+    QRect dirty;
+    QSize shownSize;
     {
         QMutexLocker lock(&m_frameMutex);
-        if (m_frame.width() != w || m_frame.height() != h) {
-            m_frame = QImage(w, h, QImage::Format_RGB32);
-            dirty = QRect(0, 0, w, h);
+        const QRect shown = shownMonitor(w, h);
+        m_offsetX = shown.left();
+        m_offsetY = shown.top();
+        dirty = dirtyIn.intersected(shown);
+        shownSize = shown.size();
+        if (m_frame.size() != shownSize) {
+            m_frame = QImage(shownSize, QImage::Format_RGB32);
+            dirty = shown;
             resized = true;
         }
         if (dirty.isEmpty()) return;
@@ -763,16 +863,36 @@ void RdpSession::copyFrame(const QRect &dirtyIn)
         const int bytes = dirty.width() * 4;
         for (int y = dirty.top(); y <= dirty.bottom(); ++y) {
             const uchar *src = gdi->primary_buffer + size_t(y) * gdi->stride + size_t(dirty.left()) * 4;
-            memcpy(m_frame.scanLine(y) + dirty.left() * 4, src, size_t(bytes));
+            memcpy(m_frame.scanLine(y - shown.top()) + (dirty.left() - shown.left()) * 4, src, size_t(bytes));
         }
+        dirty.translate(-shown.topLeft());
     }
     if (resized) {
-        QMetaObject::invokeMethod(this, [this, w, h] {
-            m_frameSize = QSize(w, h);
+        QMetaObject::invokeMethod(this, [this, shownSize] {
+            m_frameSize = shownSize;
             emit frameSizeChanged();
         }, Qt::QueuedConnection);
     }
     emit frameUpdated(dirty); // queued to the GUI thread by the receiver
+}
+
+void RdpSession::onRemoteMonitors(const QVector<QRect> &monitors)
+{
+    {
+        QMutexLocker lock(&m_frameMutex);
+        m_serverMonitors = monitors;
+    }
+    m_redrawAll = true;
+}
+
+void RdpSession::setCurrentDisplay(int index)
+{
+    if (index < 0 || index >= m_displayCount || index == m_currentDisplay) return;
+    m_currentDisplay = index;
+    m_wantDisplay = index;
+    m_redrawAll = true;
+    emit displaysChanged();
+    if (m_wake) SetEvent(m_wake);
 }
 
 void RdpSession::onPointer(const QImage &image, int hotX, int hotY)
@@ -961,7 +1081,8 @@ QString RdpSession::describeError(quint32 e, QString *outcome) const
 void RdpSession::pointerEvent(int x, int y, int mask)
 {
     if (m_viewOnly || m_status != Status::Connected) return;
-    const quint16 px = quint16(qMax(0, x)), py = quint16(qMax(0, y));
+    // In desktop coordinates: the shown monitor may not be the first.
+    const quint16 px = quint16(qMax(0, x + m_offsetX.load())), py = quint16(qMax(0, y + m_offsetY.load()));
     QMutexLocker lock(&m_inputMutex);
     auto push = [&](quint16 flags) {
         InputEvent e{InputEvent::Mouse};
@@ -1101,16 +1222,23 @@ void RdpSession::maybeResize()
     int scale = 100;
     const QSize want = desiredSize(&scale);
     if (want == m_requested && scale == m_requestedScale) return;
+    m_previousWidth = m_requested.width();
     m_requested = want;
     m_requestedScale = scale;
 
-    DISPLAY_CONTROL_MONITOR_LAYOUT layout{};
-    layout.Flags = DISPLAY_CONTROL_MONITOR_PRIMARY;
-    layout.Width = UINT32(want.width());
-    layout.Height = UINT32(want.height());
-    layout.DesktopScaleFactor = UINT32(scale);
-    layout.DeviceScaleFactor = 100;
-    m_disp->SendMonitorLayout(m_disp, 1, &layout);
+    const int monitors = wantedMonitors();
+    DISPLAY_CONTROL_MONITOR_LAYOUT layouts[4]{};
+    for (int i = 0; i < monitors; ++i) {
+        DISPLAY_CONTROL_MONITOR_LAYOUT &layout = layouts[i];
+        layout.Flags = i == 0 ? DISPLAY_CONTROL_MONITOR_PRIMARY : 0;
+        layout.Left = i * want.width();
+        layout.Top = 0;
+        layout.Width = UINT32(want.width());
+        layout.Height = UINT32(want.height());
+        layout.DesktopScaleFactor = UINT32(scale);
+        layout.DeviceScaleFactor = 100;
+    }
+    m_disp->SendMonitorLayout(m_disp, UINT32(monitors), layouts);
 }
 
 // ---- clipboard ----

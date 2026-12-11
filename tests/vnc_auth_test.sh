@@ -106,6 +106,12 @@ changed=$(env VNC_AUTH=vencrypt "$BIN" 127.0.0.1 5910 tester phosphor-test 2>/de
 case "$changed" in *changed=1*) echo "PASS changed certificate reported";; *) echo "FAIL changed certificate: '$changed'"; failures=$((failures + 1));; esac
 check "VeNCrypt, wrong password refused" "failed The server did not accept the user name or password." \
     env VNC_AUTH=vencrypt VNC_EXPECT_FAIL=1 "$BIN" 127.0.0.1 5910 tester wrong
+
+# The remote screen follows the window on wayvnc too (it numbers its screen
+# 0), through RSA-AES and through VeNCrypt's TLS.
+check "wayvnc resize through RSA-AES"   "resized 1000x700" env VNC_RESIZE=1000x700 "$BIN" 127.0.0.1 5910 tester phosphor-test
+check "wayvnc resize through VeNCrypt"  "resized 1100x640" \
+    env VNC_AUTH=vencrypt VNC_TRUST=always VNC_RESIZE=1100x640 "$BIN" 127.0.0.1 5910 tester phosphor-test
 rm -rf "$KEYS"
 
 echo
