@@ -21,6 +21,9 @@ Rectangle {
     property bool active: true
     // Only the left one of two shows the sidebar button.
     property bool showSidebarButton: true
+    // Side by side, only one half shows the full-screen button: it's the
+    // whole window that goes full screen.
+    property bool showFullScreenButton: true
     // The pane you're not working in is dimmed, so it's always clear where typing goes.
     readonly property real chromeOpacity: inSplit && !active ? 0.55 : 1
     // Narrow (side by side): Disconnect shrinks to its ✕.
@@ -303,7 +306,7 @@ Rectangle {
             }
             ToolIcon {
                 visible: !page.isTerminal
-                iconName: "keyboard"
+                iconName: "ctrl-alt-del"
                 tip: qsTr("Send Ctrl+Alt+Del")
                 enabled: page.status === "connected"
                 onClicked: page.session.sendCtrlAltDel()
@@ -390,6 +393,7 @@ Rectangle {
                 }
             }
             ToolIcon {
+                visible: page.showFullScreenButton
                 iconName: page.fullScreen ? "collapse" : "expand"
                 tip: page.fullScreen ? qsTr("Exit full screen") : qsTr("Full screen")
                 onClicked: page.toggleFullScreen()
