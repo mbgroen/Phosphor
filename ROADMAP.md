@@ -4,6 +4,9 @@ What's planned for Phosphor, roughly in order. Plans change; the
 [issues](https://github.com/mbgroen/Phosphor/issues) are the place to ask for
 something or to say what matters most to you.
 
+Version numbers: the first is the major version, the second goes up when
+features are added (0.2.0), and the third for fixes only (0.2.1).
+
 ## 0.1.4 (released)
 
 - **SPICE.** Open the consoles of Proxmox, libvirt/virt-manager and oVirt
@@ -82,7 +85,7 @@ something or to say what matters most to you.
 - **The Screen previews switch fits the Settings window** (it stuck out past
   the right edge).
 
-## 0.1.10 (released)
+## 0.2.0 (released)
 
 - **The VNC remote screen can follow the window**, as RDP already does: a
   new choice under Display › Scaling, for servers that allow it such as

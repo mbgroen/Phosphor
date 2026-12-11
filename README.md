@@ -305,25 +305,25 @@ Most computers need remote access switched on once.
 | RDP: security, graphics pipeline, window-sized desktop, certificates, clipboard | ✅ |
 | RDP: files through the clipboard and by dragging, both ways | ✅ |
 | RDP: GNOME remote login, RD Gateway, sound, microphone, shared folder | ✅ built, needs testing against more servers |
-| RDP: several monitors, printers | ✅ new in 0.1.10, needs testing against Windows |
+| RDP: several monitors, printers | ✅ new in 0.2.0, needs testing against Windows |
 | VNC: quality, encodings, scaling, view-only, clipboard, all sign-in methods above | ✅ |
 | VNC: Files panel over SSH | ✅ |
 | VNC: Dell iDRAC, choice of sign-in method | ✅ needs testing against more servers |
 | SPICE: display, keyboard and mouse, password, TLS, `.vv` files (Proxmox) | ✅ |
 | SPICE: screen follows the window, clipboard, dragging files in | ✅ needs testing against more machines |
-| SPICE: sound, microphone, several monitors, shared folder, self-signed certificates | ✅ new in 0.1.10, needs testing against more machines |
+| SPICE: sound, microphone, several monitors, shared folder, self-signed certificates | ✅ new in 0.2.0, needs testing against more machines |
 | SSH terminal, sign-in, `~/.ssh/config`, host keys, SFTP file browser | ✅ |
 | Zoom for every graphical session | ✅ |
 | Connect through a jump host | ✅ new in 0.1.6 |
 | Serial consoles | ✅ new in 0.1.6 |
 | Export and import connections (`.phr` files) | ✅ new in 0.1.7 |
 | Export files: passwords protected with Argon2id, strength hint, suggested password | ✅ new in 0.1.8 |
-| Connections kept in sync through a shared folder | ✅ new in 0.1.10, needs testing with more cloud folders |
+| Connections kept in sync through a shared folder | ✅ new in 0.2.0, needs testing with more cloud folders |
 | Builds for macOS, Windows (installer and portable) and Linux (AppImage) | ✅ |
 | VNC over TLS ("SSL Encryption" on a Dell iDRAC, x11vnc `-ssl`) | 🔜 |
 | Wake-on-LAN, import from other clients, Telnet, Mosh | 🔜 |
-| Side by side: two sessions next to each other | ✅ new in 0.1.10 |
-| Session recording: video, and asciinema for terminals | ✅ new in 0.1.10 |
+| Side by side: two sessions next to each other | ✅ new in 0.2.0 |
+| Session recording: video, and asciinema for terminals | ✅ new in 0.2.0 |
 | Signed and notarized downloads | 🔜 |
 
 What comes next, and in which version, is in the [roadmap](ROADMAP.md).
