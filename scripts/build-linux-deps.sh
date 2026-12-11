@@ -60,6 +60,10 @@ python3 -m venv "$PREFIX/tools"
 export PATH="$PREFIX/tools/bin:$PATH"
 "$PREFIX/tools/bin/aqt" install-qt "$QT_HOST" desktop "$QT_VERSION" "$QT_ARCH" -m qtserialport qtmultimedia -O "$SRC/qt"
 cp -a "$SRC/qt/$QT_VERSION/$QT_DIR/." "$PREFIX/"
+# Qt Multimedia brings its own FFmpeg (a newer one than the system's). Its
+# plugin needs only the versioned files; without the unversioned links,
+# FreeRDP keeps building against the system FFmpeg whose headers it sees.
+rm -f "$PREFIX"/lib/lib{avcodec,avformat,avutil,swresample,swscale}.so
 
 fetch() { # url, directory name
     curl -fsSL "$1" -o "$SRC/archive"
