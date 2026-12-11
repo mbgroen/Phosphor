@@ -121,8 +121,8 @@ your system asks once whether you trust them:
 - Picture quality presets, encodings and compression, scaling, view-only mode,
   shared sessions, the remote cursor drawn locally, and a shared clipboard.
 - **The remote screen can follow the window** (Display › Scaling › Resize the
-  remote screen to the window) on servers that allow it, such as TigerVNC.
-  Other servers are scaled to fit.
+  remote screen to the window) on servers that allow it, such as TigerVNC
+  and wayvnc (Raspberry Pi OS). Other servers are scaled to fit.
 - **Files** beside the screen, over SSH to the same computer (Remote Login on
   a Mac): VNC itself has no standard way to move files. Phosphor uses your
   saved SSH connection to that computer, or the VNC account.
@@ -245,7 +245,7 @@ your system asks once whether you trust them:
 
 | | VNC | RDP | SPICE | SSH | Serial |
 | --- | :-: | :-: | :-: | :-: | :-: |
-| Remote screen follows the window | – ¹ | ✅ | ✅ ² | ✅ | – |
+| Remote screen follows the window | ✅ ¹ | ✅ | ✅ ² | ✅ | – |
 | Zoom (fit, 50–300%) | ✅ | ✅ | ✅ | text size | text size |
 | Shared clipboard: text | ✅ | ✅ | ✅ ² | ✅ | ✅ |
 | Shared clipboard: pictures and files | – | ✅ | – | – | – |
@@ -258,8 +258,8 @@ your system asks once whether you trust them:
 | Connect through a jump host | ✅ | ✅ | ✅ | ✅ | – |
 | Found by Nearby | ✅ | ✅ | – | ✅ | – |
 
-¹ VNC servers that allow it are on the [roadmap](ROADMAP.md); until then,
-zoom to fit. ² With the SPICE guest agent in the virtual machine. ³ Through
+¹ On VNC servers that allow it (TigerVNC, wayvnc); others are zoomed to
+fit. ² With the SPICE guest agent in the virtual machine. ³ Through
 the Files panel, over SSH to the same computer.
 
 ## Setting up the other computer

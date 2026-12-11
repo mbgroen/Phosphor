@@ -390,7 +390,10 @@ void VncSession::run()
     }, Qt::QueuedConnection);
 
     bool lost = false;
-    while (!m_stop) {
+    m_screenZero = false;
+    if (m_resizeRemote && client->desktopName && qstrncmp(client->desktopName, "WayVNC", 6) == 0)
+        lost = !useDesktopSizeOnly(client);
+    while (!m_stop && !lost) {
         drainInput(client);
         maybeResize(client);
         // libvncclient reads ahead: a whole message may already be in its
@@ -742,7 +745,7 @@ void VncSession::maybeResize(rfbClient *client)
     // libvncclient keeps the server's screen layout once the server has sent
     // one (ExtendedDesktopSize). Servers that never do can't be resized:
     // their picture is scaled to fit instead.
-    if (client->screen.width == 0 || client->screen.height == 0) return;
+    if ((client->screen.width == 0 || client->screen.height == 0) && !m_screenZero) return;
     QSize viewport;
     qreal dpr = 1.0;
     qint64 changedAt = 0;
@@ -773,15 +776,91 @@ void VncSession::maybeResize(rfbClient *client)
     msg.height = rfbClientSwap16IfLE(uint16_t(want.height()));
     msg.numberOfScreens = 1;
     rfbExtDesktopScreen screen{};
-    screen.id = client->screen.id; // as the server sent it, already in its byte order
+    screen.id = m_screenZero ? 0 : client->screen.id; // as the server sent it, already in its byte order
     screen.x = 0;
     screen.y = 0;
     screen.width = msg.width;
     screen.height = msg.height;
     screen.flags = 0;
     rfbClientLog("Asking for a %dx%d desktop\n", want.width(), want.height());
-    if (WriteToRFBServer(client, reinterpret_cast<char *>(&msg), sz_rfbSetDesktopSizeMsg))
-        WriteToRFBServer(client, reinterpret_cast<char *>(&screen), sz_rfbExtDesktopScreen);
+    // In one piece: wayvnc misreads the message when it arrives split over
+    // two TLS records (VeNCrypt), and loses track of the connection.
+    char buf[sz_rfbSetDesktopSizeMsg + sz_rfbExtDesktopScreen];
+    std::memcpy(buf, &msg, sz_rfbSetDesktopSizeMsg);
+    std::memcpy(buf + sz_rfbSetDesktopSizeMsg, &screen, sz_rfbExtDesktopScreen);
+    WriteToRFBServer(client, buf, sizeof buf);
+}
+
+// wayvnc can follow the window, but numbers its one screen 0. libvncclient
+// 0.9.15 (fixed after it, not yet released) takes a screen numbered 0 for
+// no screen at all: it never learns the layout, and ignores the new size
+// when the desktop changes. So for wayvnc, send the encodings again
+// without ExtendedDesktopSize: wayvnc then reports a new size the older
+// way (DesktopSize), which libvncclient does follow, and still accepts
+// SetDesktopSize for screen 0. The same list libvncclient sends, minus that.
+bool VncSession::useDesktopSizeOnly(rfbClient *client)
+{
+    std::vector<uint32_t> encs;
+    auto add = [&](uint32_t e) { encs.push_back(rfbClientSwap32IfLE(e)); };
+    bool compress = false, quality = false, lastRect = false;
+    const bool compressOk = client->appData.compressLevel >= 0 && client->appData.compressLevel <= 9;
+    const QList<QByteArray> names = QByteArray(client->appData.encodingsString).toLower().split(' ');
+    for (const QByteArray &name : names) {
+        if (name == "raw") add(rfbEncodingRaw);
+        else if (name == "copyrect") add(rfbEncodingCopyRect);
+#if defined(LIBVNCSERVER_HAVE_LIBZ) && defined(LIBVNCSERVER_HAVE_LIBJPEG)
+        else if (name == "tight") {
+            add(rfbEncodingTight);
+            lastRect = true;
+            compress |= compressOk;
+            quality |= bool(client->appData.enableJPEG);
+        }
+#endif
+        else if (name == "hextile") add(rfbEncodingHextile);
+#ifdef LIBVNCSERVER_HAVE_LIBZ
+        else if (name == "zlib") { add(rfbEncodingZlib); compress |= compressOk; }
+        else if (name == "zlibhex") { add(rfbEncodingZlibHex); compress |= compressOk; }
+        else if (name == "trle") add(rfbEncodingTRLE);
+        else if (name == "zrle") add(rfbEncodingZRLE);
+        else if (name == "zywrle") { add(rfbEncodingZYWRLE); quality = true; }
+#endif
+        else if (name == "ultra" || name == "ultrazip") { add(rfbEncodingUltra); add(rfbEncodingUltraZip); }
+        else if (name == "corre") add(rfbEncodingCoRRE);
+        else if (name == "rre") add(rfbEncodingRRE);
+    }
+    if (compress) add(rfbEncodingCompressLevel0 + client->appData.compressLevel);
+    if (quality) {
+        const int q = client->appData.qualityLevel >= 0 && client->appData.qualityLevel <= 9
+                          ? client->appData.qualityLevel : 5;
+        add(rfbEncodingQualityLevel0 + q);
+    }
+    if (client->appData.useRemoteCursor) {
+        add(rfbEncodingXCursor);
+        add(rfbEncodingRichCursor);
+        add(rfbEncodingPointerPos);
+    }
+    add(rfbEncodingKeyboardLedState);
+    add(rfbEncodingNewFBSize);
+    if (lastRect) add(rfbEncodingLastRect);
+    add(rfbEncodingSupportedMessages);
+    add(rfbEncodingSupportedEncodings);
+    add(rfbEncodingServerIdentity);
+    add(rfbEncodingXvp);
+    add(rfbEncodingQemuExtendedKeyEvent);
+#ifdef LIBVNCSERVER_HAVE_LIBZ
+    if (client->GotXCutTextUTF8) add(rfbEncodingExtendedClipboard);
+#endif
+
+    std::vector<char> msg(sz_rfbSetEncodingsMsg + encs.size() * 4);
+    auto *se = reinterpret_cast<rfbSetEncodingsMsg *>(msg.data());
+    se->type = rfbSetEncodings;
+    se->pad = 0;
+    se->nEncodings = rfbClientSwap16IfLE(uint16_t(encs.size()));
+    std::memcpy(msg.data() + sz_rfbSetEncodingsMsg, encs.data(), encs.size() * 4);
+    rfbClientLog("wayvnc: following the window with DesktopSize\n");
+    if (!WriteToRFBServer(client, msg.data(), unsigned(msg.size()))) return false;
+    m_screenZero = true;
+    return true;
 }
 
 // ---------------------------------------------------------------- RSA-AES
