@@ -278,6 +278,63 @@ Rectangle {
                 enabled: page.status === "connected"
                 onClicked: page.session.sendCtrlAltDel()
             }
+            // Recording: a button that turns into a red "● 0:12" while it runs.
+            Rectangle {
+                id: recordButton
+                readonly property bool on: recorder.recording
+                visible: page.session !== null
+                enabled: on || page.status === "connected"
+                opacity: enabled ? 1 : 0.4
+                width: on ? recordRow.implicitWidth + 18 : 32
+                height: 30
+                anchors.verticalCenter: parent.verticalCenter
+                radius: on ? 15 : 6
+                color: on ? Qt.alpha(PTheme.danger, recordMouse.containsMouse ? 0.3 : 0.2)
+                          : (recordMouse.containsMouse ? "#1C2427" : "transparent")
+                Row {
+                    id: recordRow
+                    anchors.centerIn: parent
+                    spacing: 6
+                    PIcon {
+                        visible: !recordButton.on
+                        name: "record"
+                        size: 19
+                        color: "#A7B4B0"
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    Rectangle {
+                        visible: recordButton.on
+                        width: 9; height: 9; radius: 4.5
+                        color: "#FF5A4E"
+                        anchors.verticalCenter: parent.verticalCenter
+                        SequentialAnimation on opacity {
+                            running: recordButton.on
+                            loops: Animation.Infinite
+                            NumberAnimation { to: 0.35; duration: 700 }
+                            NumberAnimation { to: 1; duration: 700 }
+                        }
+                    }
+                    Text {
+                        visible: recordButton.on
+                        text: Math.floor(recorder.seconds / 60) + ":" + String(recorder.seconds % 60).padStart(2, "0")
+                        font.pixelSize: PTheme.fontSmall + 1
+                        font.family: PTheme.monoFamily
+                        color: "#FF8A80"
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+                MouseArea {
+                    id: recordMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onClicked: recordButton.on ? recorder.stop() : recorder.start()
+                }
+                ToolTip.visible: recordMouse.containsMouse
+                ToolTip.delay: 500
+                ToolTip.text: recordButton.on ? qsTr("Stop recording")
+                              : page.isTerminal ? qsTr("Record this session (asciinema, replays as text)")
+                              : qsTr("Record this session as a video")
+            }
             ToolIcon {
                 iconName: page.fullScreen ? "collapse" : "expand"
                 tip: page.fullScreen ? qsTr("Exit full screen") : qsTr("Full screen")
@@ -843,6 +900,66 @@ Rectangle {
                     onClicked: page.asker.answerCertificate(1)
                 }
             }
+        }
+    }
+
+    SessionRecorder {
+        id: recorder
+        session: page.session
+        onFinished: (path, error) => recordNotice.show(path, error)
+    }
+
+    // After a recording: where it went (with a way to find it), or why not.
+    Rectangle {
+        id: recordNotice
+        property string path
+        property string error
+        function show(p, e) { path = p; error = e; opacity = 1; recordNoticeTimer.restart() }
+        z: 20
+        opacity: 0
+        visible: opacity > 0
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 24
+        width: Math.min(recordNoticeRow.implicitWidth + 28, parent.width - 40)
+        height: 38
+        radius: 19
+        color: PTheme.dark ? "#2A3336" : "#1F2628"
+        Behavior on opacity { NumberAnimation { duration: 180 } }
+        HoverHandler { id: recordNoticeHover }
+        Row {
+            id: recordNoticeRow
+            anchors.centerIn: parent
+            spacing: 12
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.min(implicitWidth, recordNotice.parent.width - 160)
+                elide: Text.ElideMiddle
+                text: recordNotice.error !== "" ? recordNotice.error
+                      : qsTr("Recording saved: %1").arg(recordNotice.path.split("/").pop())
+                font.pixelSize: PTheme.fontBody
+                color: recordNotice.error !== "" ? "#FF8A80" : "#FFFFFF"
+            }
+            Text {
+                visible: recordNotice.error === ""
+                anchors.verticalCenter: parent.verticalCenter
+                text: Qt.platform.os === "osx" ? qsTr("Show in Finder") : qsTr("Show")
+                font.pixelSize: PTheme.fontBody
+                font.underline: showMouse.containsMouse
+                color: PTheme.glow
+                MouseArea {
+                    id: showMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: { recorder.showLastFile(); recordNotice.opacity = 0 }
+                }
+            }
+        }
+        Timer {
+            id: recordNoticeTimer
+            interval: 8000
+            onTriggered: if (recordNoticeHover.hovered) restart(); else recordNotice.opacity = 0
         }
     }
 
