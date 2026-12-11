@@ -85,6 +85,16 @@ features are added (0.2.0), and the third for fixes only (0.2.1).
 - **The Screen previews switch fits the Settings window** (it stuck out past
   the right edge).
 
+## 0.3.0 (planned)
+
+- **Play terminal recordings in Phosphor.** SSH and serial sessions are
+  recorded as asciinema files (`.cast`), which so far need the `asciinema`
+  command to watch. Phosphor will play them itself, in its own terminal
+  screen: play and pause, a timeline to jump through the session, a choice
+  of speed, and long pauses shortened. The text can be selected and copied
+  while it plays. A recording opens with a double-click on the file, or
+  with **Play** in the message that appears when a recording is saved.
+
 ## 0.2.2
 
 Two small fixes in the session toolbar:
