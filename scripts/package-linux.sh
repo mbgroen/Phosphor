@@ -16,7 +16,7 @@ APPDIR=build-linux/AppDir
 
 export PATH="$DEPS/tools/bin:$PATH"   # the newer CMake from build-linux-deps.sh
 export PKG_CONFIG_PATH="$DEPS/lib/pkgconfig:$DEPS/lib/$(gcc -dumpmachine)/pkgconfig:$DEPS/share/pkgconfig"
-cmake -S . -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$DEPS" \
+cmake -S . -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DPHOSPHOR_SELF_UPDATE=ON -DCMAKE_PREFIX_PATH="$DEPS" \
     -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_RPATH="$DEPS/lib"
 cmake --build build-linux -j "$(nproc)"
 

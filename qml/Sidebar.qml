@@ -207,6 +207,13 @@ Rectangle {
                 color: PTheme.textSecondary
                 anchors.verticalCenter: parent.verticalCenter
             }
+            // A new version is there (more in Settings and on the home page).
+            Rectangle {
+                visible: Updates.showUpdate
+                width: 7; height: 7; radius: 3.5
+                color: PTheme.accent
+                anchors.verticalCenter: parent.verticalCenter
+            }
         }
         Text {
             anchors.right: parent.right

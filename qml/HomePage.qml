@@ -71,6 +71,68 @@ Rectangle {
         width: parent.width - 56
         spacing: 16
 
+        // A new version: ready to install (when Phosphor quits, or now with
+        // Restart), or, where Phosphor can't install it itself, a link to it.
+        Rectangle {
+            id: updateBanner
+            visible: Updates.showUpdate
+            readonly property bool ready: Updates.state === "ready"
+            width: parent.width
+            height: 44
+            radius: PTheme.radius
+            color: PTheme.accentSoft
+            border.color: Qt.alpha(PTheme.accent, 0.35)
+            PIcon {
+                id: updateIcon
+                x: 14
+                anchors.verticalCenter: parent.verticalCenter
+                name: updateBanner.ready ? "refresh" : "download"
+                size: 17
+                color: PTheme.accent
+            }
+            Text {
+                anchors.left: updateIcon.right
+                anchors.leftMargin: 10
+                anchors.right: updateActions.left
+                anchors.rightMargin: 12
+                anchors.verticalCenter: parent.verticalCenter
+                elide: Text.ElideRight
+                text: !updateBanner.ready ? qsTr("Phosphor %1 is available.").arg(Updates.latestVersion)
+                      : Sessions.count > 0 ? qsTr("Phosphor %1 is ready. It's installed when you quit Phosphor.").arg(Updates.latestVersion)
+                      : qsTr("Phosphor %1 is ready to install.").arg(Updates.latestVersion)
+                font.pixelSize: PTheme.fontBody
+                color: PTheme.text
+            }
+            Row {
+                id: updateActions
+                anchors.right: parent.right
+                anchors.rightMargin: 8
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 6
+                PButton {
+                    kind: "link"
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: qsTr("What's New")
+                    onClicked: Qt.openUrlExternally(Updates.releasePage)
+                }
+                PButton {
+                    kind: "link"
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: qsTr("Skip This Version")
+                    onClicked: Updates.skipVersion()
+                }
+                Item { width: 4; height: 1 }
+                // Restarting would end the open sessions: then it waits for quitting.
+                PButton {
+                    visible: !updateBanner.ready || Sessions.count === 0
+                    kind: "primary"
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: updateBanner.ready ? qsTr("Restart to Update") : qsTr("Download")
+                    onClicked: updateBanner.ready ? Updates.restartToUpdate() : Qt.openUrlExternally(Updates.releasePage)
+                }
+            }
+        }
+
         // Title row
         Item {
             width: parent.width

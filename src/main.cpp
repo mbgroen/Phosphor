@@ -18,6 +18,7 @@
 #include "core/NetworkBrowser.h"
 #include "core/OpenSsl.h"
 #include "core/SshKeys.h"
+#include "core/Updater.h"
 #include "core/PreviewCache.h"
 #include "core/QuickConnect.h"
 #include "core/Reachability.h"
@@ -116,6 +117,7 @@ int main(int argc, char *argv[])
     filter.setSourceModel(&connections);
     ConnectionTransfer transfer(&connections, &credentials);
     ConnectionSync sync(&connections);
+    Updater updater;
     Recordings recordings;
     FileOpener opener(&sessions, &transfer, &recordings);
     app.installEventFilter(&opener);
@@ -144,6 +146,7 @@ int main(int argc, char *argv[])
     ctx->setContextProperty(QStringLiteral("SerialPorts"), &serialPorts);
     ctx->setContextProperty(QStringLiteral("Transfer"), &transfer);
     ctx->setContextProperty(QStringLiteral("Sync"), &sync);
+    ctx->setContextProperty(QStringLiteral("Updates"), &updater);
     ctx->setContextProperty(QStringLiteral("Recordings"), &recordings);
     ctx->setContextProperty(QStringLiteral("AppVersion"), QStringLiteral(PHOSPHOR_VERSION));
 

@@ -55,6 +55,7 @@ qt_add_executable(Phosphor
     src/core/RdpFile.h src/core/RdpFile.cpp
     src/core/VvFile.h src/core/VvFile.cpp
     src/core/Preferences.h src/core/Preferences.cpp
+    src/core/Updater.h src/core/Updater.cpp
     src/core/PreviewCache.h src/core/PreviewCache.cpp
     src/core/Reachability.h src/core/Reachability.cpp
     src/sessions/Session.h src/sessions/Session.cpp
@@ -210,6 +211,13 @@ endif()
 
 target_compile_definitions(Phosphor PRIVATE
     PHOSPHOR_VERSION="${PROJECT_VERSION}")
+
+# Release builds (scripts/package-*.sh) can replace themselves with a newer
+# release; other builds only say that there is one.
+option(PHOSPHOR_SELF_UPDATE "Install new releases from GitHub (release packages)" OFF)
+if(PHOSPHOR_SELF_UPDATE)
+    target_compile_definitions(Phosphor PRIVATE PHOSPHOR_SELF_UPDATE)
+endif()
 
 target_link_libraries(Phosphor PRIVATE
     Qt6::Quick
@@ -374,6 +382,14 @@ if(APPLE)
     target_sources(phosphor-recording-test PRIVATE ${PHOSPHOR_MAC_VIDEO})
     target_link_libraries(phosphor-recording-test PRIVATE ${PHOSPHOR_MAC_VIDEO_LIBS})
 endif()
+
+# Checking for and verifying updates: cmake --build build --target phosphor-updater-test
+add_executable(phosphor-updater-test EXCLUDE_FROM_ALL
+    tests/updater_test.cpp
+    src/core/Updater.h src/core/Updater.cpp
+)
+target_include_directories(phosphor-updater-test PRIVATE src)
+target_link_libraries(phosphor-updater-test PRIVATE Qt6::Core Qt6::Network PkgConfig::SODIUM)
 
 # Playing terminal recordings: cmake --build build --target phosphor-cast-player-test
 add_executable(phosphor-cast-player-test EXCLUDE_FROM_ALL

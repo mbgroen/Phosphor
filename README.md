@@ -28,7 +28,9 @@ that follows its size, with the clipboard shared and files a drag away.
 - **No account, no cloud, no tracking.** Phosphor connects straight from your
   computer to your machines. Settings stay on your computer, and passwords go
   in the system keychain (macOS Keychain, Windows Credential Manager, or the
-  Secret Service on Linux).
+  Secret Service on Linux). The only other request it makes is a daily look
+  at GitHub for a new version, which sends nothing about you (turn it off in
+  Settings).
 - **Nothing to install first.** Every download carries all the libraries it
   needs, so it runs on a clean machine.
 - **It works out the details.** Phosphor finds the computers on your network
