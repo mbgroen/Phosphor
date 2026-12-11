@@ -3,6 +3,10 @@
 #include "Session.h"
 #include "terminal/Terminal.h"
 
+#if defined(Q_OS_MACOS)
+#include "MacVideoWriter.h"
+#endif
+
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
@@ -24,6 +28,7 @@ namespace {
 
 constexpr int kFps = 15;
 
+#if !defined(Q_OS_MACOS)
 // The first container and codec this computer can write, best first:
 // H.264 in MP4 plays everywhere; the rest are fallbacks for builds of
 // FFmpeg without an H.264 encoder.
@@ -54,6 +59,7 @@ QString extensionFor(const QMediaFormat &f)
     default: return QStringLiteral("mp4");
     }
 }
+#endif
 
 // Even sizes, which most encoders need; and no larger than 4K across, to
 // keep files and the encoder's work in proportion.
@@ -70,7 +76,7 @@ SessionRecorder::SessionRecorder(QObject *parent)
 {
     m_tick.setTimerType(Qt::PreciseTimer);
     connect(&m_tick, &QTimer::timeout, this, [this] {
-        if (m_input) sendFrame();
+        if (m_video) sendFrame();
         const int s = int(m_clock.elapsed() / 1000);
         if (s != m_seconds) {
             m_seconds = s;
@@ -86,6 +92,10 @@ SessionRecorder::~SessionRecorder()
     if (m_recording) {
         if (m_recorder) {
             m_recorder->stop();
+#if defined(Q_OS_MACOS)
+        } else if (m_mac) {
+            m_mac->finishAndWait(nullptr);
+#endif
         } else {
             m_cast.close();
         }
@@ -130,11 +140,7 @@ QString SessionRecorder::fileName(const QString &connectionName, const QString &
 
 bool SessionRecorder::videoAvailable()
 {
-#if defined(Q_OS_MACOS)
-    return false;
-#else
     return true;
-#endif
 }
 
 void SessionRecorder::start()
@@ -158,7 +164,7 @@ void SessionRecorder::start()
     m_recording = true;
     m_seconds = 0;
     m_clock.start();
-    m_tick.start(m_input ? 1000 / kFps : 250);
+    m_tick.start(m_video ? 1000 / kFps : 250);
     emit recordingChanged();
     emit secondsChanged();
 }
@@ -172,6 +178,15 @@ void SessionRecorder::stop()
         m_recorder->stop();
         return;
     }
+#if defined(Q_OS_MACOS)
+    if (m_mac) {
+        // Finished once the file is complete.
+        m_mac->finish(this, [this](bool ok, const QString &error) {
+            finish(ok ? QString() : error);
+        });
+        return;
+    }
+#endif
     // Terminal: the last bytes of a half character, and the file is done.
     const QString rest = m_utf8.decode(QByteArray());
     if (!rest.isEmpty()) writeCast("o", rest);
@@ -200,7 +215,12 @@ void SessionRecorder::finish(const QString &error)
         m_input->deleteLater();
         m_input = nullptr;
     }
+#if defined(Q_OS_MACOS)
+    m_mac.reset();
+#endif
+    m_video = false;
     m_lastFrame = QVideoFrame();
+    m_lastImage = QImage();
     m_recording = false;
     if (saved) m_lastFile = path;
     emit recordingChanged();
@@ -217,14 +237,30 @@ bool SessionRecorder::startVideo(QString *error)
         *error = tr("There's no picture to record yet.");
         return false;
     }
+#if defined(Q_OS_MACOS)
+    const QString extension = QStringLiteral("mp4"); // H.264, always there on a Mac
+#else
     const QMediaFormat format = videoFormat();
     if (format.fileFormat() == QMediaFormat::UnspecifiedFormat) {
         *error = tr("This computer can't write video files.");
         return false;
     }
+    const QString extension = extensionFor(format);
+#endif
     m_size = videoSize(frame);
-    m_path = folder() + QLatin1Char('/') + fileName(m_session->name(), extensionFor(format));
+    m_path = folder() + QLatin1Char('/') + fileName(m_session->name(), extension);
+    m_dirty = true;
+    m_frameNumber = 0;
+    m_lastImage = QImage();
+    m_clock.invalidate(); // the first frame is at 0; start() starts the clock
 
+#if defined(Q_OS_MACOS)
+    m_mac = std::make_unique<MacVideoWriter>();
+    if (!m_mac->open(m_path, m_size, kFps, error)) {
+        m_mac.reset();
+        return false;
+    }
+#else
     QVideoFrameFormat frameFormat(m_size, QVideoFrameFormat::Format_BGRX8888);
     frameFormat.setStreamFrameRate(kFps);
     m_input = new QVideoFrameInput(frameFormat, this);
@@ -246,11 +282,11 @@ bool SessionRecorder::startVideo(QString *error)
     connect(m_recorder, &QMediaRecorder::recorderStateChanged, this, [this](QMediaRecorder::RecorderState state) {
         if (state == QMediaRecorder::StoppedState && m_recording) finish(m_error);
     });
+    m_recorder->record();
+#endif
     m_frameConnection = connect(m_session, &Session::frameUpdated, this, [this] { m_dirty = true; },
                                 Qt::QueuedConnection);
-    m_dirty = true;
-    m_frameNumber = 0;
-    m_recorder->record();
+    m_video = true;
     sendFrame();
     return true;
 }
@@ -259,8 +295,8 @@ bool SessionRecorder::startVideo(QString *error)
 // when it changed, otherwise the last frame repeats (cheap: shared data).
 void SessionRecorder::sendFrame()
 {
-    if (!m_session || !m_input) return;
-    if (m_dirty || !m_lastFrame.isValid()) {
+    if (!m_session || !m_video) return;
+    if (m_dirty || m_lastImage.isNull()) {
         m_dirty = false;
         QImage picture = m_session->snapshotImage();
         if (picture.isNull()) return;
@@ -277,11 +313,19 @@ void SessionRecorder::sendFrame()
             p.end();
             picture = canvas;
         }
-        m_lastFrame = QVideoFrame(picture);
+        m_lastImage = picture;
+        if (m_input) m_lastFrame = QVideoFrame(picture);
     }
     // Timestamps from the clock, so the video plays at the real speed even
     // when a frame is dropped.
     const qint64 now = m_clock.isValid() ? m_clock.nsecsElapsed() / 1000 : 0;
+#if defined(Q_OS_MACOS)
+    if (m_mac) {
+        if (m_mac->write(m_lastImage, now)) ++m_frameNumber;
+        return;
+    }
+#endif
+    if (!m_input) return;
     QVideoFrame frame = m_lastFrame;
     frame.setStartTime(now);
     frame.setEndTime(now + 1000000 / kFps);

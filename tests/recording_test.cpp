@@ -126,16 +126,18 @@ struct Outcome {
 
 int main(int argc, char **argv)
 {
+#if !defined(Q_OS_MACOS)
+    // No window needed. Not on macOS: Apple's media player there answers on
+    // the main run loop, which only the cocoa platform runs.
     qputenv("QT_QPA_PLATFORM", "offscreen");
+#endif
     QGuiApplication app(argc, argv);
     setvbuf(stdout, nullptr, _IOLBF, 0);
     if (argc > 1) qputenv("HOME", argv[1]); // the Movies/Videos folder under it
     QStandardPaths::setTestModeEnabled(false);
 
-    // ---- 1. video (not on macOS yet: SessionRecorder::videoAvailable)
-    if (!SessionRecorder::videoAvailable()) {
-        printf("SKIP: video recording isn't available in this build\n");
-    } else {
+    // ---- 1. video
+    {
         PictureSession session;
         session.start();
         wait(200);
