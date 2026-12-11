@@ -220,6 +220,10 @@ your system asks once whether you trust them:
   press Return.
 - Several sessions open at once in the sidebar. **Recently used**, and a
   session log with duration and outcome.
+- **Side by side**: show two live sessions next to each other with the ⧉
+  button in a session's toolbar. The one you're working in is bright, the
+  other dimmed; click it to switch. Drag the line between them to share the
+  space differently.
 - **Zoom** any graphical session (fit, or 50% to 300%), remembered for each
   connection.
 - Light and dark appearance, following your system.

@@ -7,6 +7,8 @@ Rectangle {
     id: sidebar
     // "all" | "favorites" | "recent" | "history" | "group:<name>" | "session:<id>"
     property string selection: "all"
+    // Side by side: the session shown next to the selected one.
+    property string besideSessionId: ""
     signal selected(string key)
     signal newRequested()
     signal settingsRequested()
@@ -241,6 +243,7 @@ Rectangle {
         required property string status
         required property string host
         readonly property bool isSelected: sidebar.selection === "session:" + sessionId
+        readonly property bool isBeside: sidebar.besideSessionId === sessionId
         readonly property color stateColor: status === "connected" ? PTheme.success
                                           : (status === "failed" || status === "unsupported" || status === "closed") ? PTheme.danger
                                           : PTheme.warning
@@ -248,7 +251,7 @@ Rectangle {
         width: parent ? parent.width : 200
         height: 50
         radius: PTheme.radius
-        color: isSelected ? PTheme.sidebarSelected : (liveMouse.containsMouse ? Qt.alpha(PTheme.sidebarSelected, 0.55) : "transparent")
+        color: isSelected ? PTheme.sidebarSelected : ((isBeside || liveMouse.containsMouse) ? Qt.alpha(PTheme.sidebarSelected, 0.55) : "transparent")
 
         Rectangle {
             id: thumb
@@ -257,8 +260,8 @@ Rectangle {
             width: 56; height: 36
             radius: 5
             color: PTheme.screen
-            border.color: live.isSelected ? PTheme.accent : PTheme.border
-            border.width: live.isSelected ? 1.5 : 1
+            border.color: live.isSelected ? PTheme.accent : live.isBeside ? Qt.alpha(PTheme.accent, 0.5) : PTheme.border
+            border.width: live.isSelected || live.isBeside ? 1.5 : 1
             clip: true
             Image {
                 anchors.fill: parent
