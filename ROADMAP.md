@@ -77,6 +77,8 @@ something or to say what matters most to you.
 
 - **Support Phosphor.** A quiet link to GitHub Sponsors under
   Settings › About, and a Sponsor button on the project page.
+- **Picking the first group from the list works** when adding or editing a
+  connection (only typing its name did).
 - **The Screen previews switch fits the Settings window** (it stuck out past
   the right edge).
 
