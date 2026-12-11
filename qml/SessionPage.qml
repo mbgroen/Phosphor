@@ -312,7 +312,7 @@ Rectangle {
             Rectangle {
                 id: recordButton
                 readonly property bool on: recorder.recording
-                visible: page.session !== null
+                visible: page.session !== null && (page.isTerminal || recorder.videoAvailable)
                 enabled: on || page.status === "connected"
                 opacity: enabled ? 1 : 0.4
                 width: on ? recordRow.implicitWidth + 18 : 32
