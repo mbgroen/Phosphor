@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/connections.png" width="820" alt="The connection list: VNC, RDP, SSH, SPICE and serial connections in groups, with live previews of open sessions">
+  <img src="docs/screenshots/connections.png" width="820" alt="The connection list: VNC, RDP, SSH, SPICE and serial connections in groups, with live previews of recent sessions">
 </p>
 
 Phosphor keeps all your remote machines in one place: the Windows PC at the
@@ -89,7 +89,7 @@ your system asks once whether you trust them:
 
 ### Remote desktops: RDP
 
-<img src="docs/screenshots/rdp-session.png" width="820" alt="An RDP session to a Linux desktop">
+<img src="docs/screenshots/rdp-session.png" width="820" alt="An RDP session to a Linux desktop, reached through a jump host">
 
 - Windows Remote Desktop, **GNOME Remote Desktop**, xrdp and other RDP servers,
   including GNOME's remote login, which hands you over to your own session.
@@ -106,7 +106,7 @@ your system asks once whether you trust them:
 
 ### Remote desktops: VNC
 
-<img src="docs/screenshots/vnc-session.png" width="820" alt="A VNC session to a Linux desktop">
+<img src="docs/screenshots/vnc-session.png" width="820" alt="A VNC session to a Linux desktop whose screen has been resized to fit the window">
 
 - Works with any VNC server: macOS Screen Sharing, Raspberry Pi OS (wayvnc
   and RealVNC Server), RealVNC Server, TigerVNC, TightVNC, x11vnc, UltraVNC,
@@ -206,6 +206,21 @@ your system asks once whether you trust them:
   connections are ticked, and for one that's already here you choose to
   replace it or keep both. Groups are merged and jump-host links still point
   at the right computer.
+- **Or keep them in sync**: in Settings, choose a folder your computers
+  share (iCloud Drive, Dropbox, OneDrive, a network share) and Phosphor keeps
+  the same connections on all of them. Passwords stay on each computer.
+
+<img src="docs/screenshots/settings-sync.png" width="820" alt="Settings: connections kept in sync with another computer through a Dropbox folder">
+
+### Side by side
+
+<img src="docs/screenshots/side-by-side.png" width="820" alt="Two sessions in one window: an SSH terminal on the left and an RDP desktop on the right">
+
+- Show two live sessions next to each other, of any kind: the ⧉ button in a
+  session's toolbar lists the others that are open.
+- The one you're working in is bright, the other dimmed; click it to switch.
+  Drag the line between them to share the space differently.
+- Remote screens that follow the window follow their half of it.
 
 ### One place for everything
 
@@ -222,18 +237,11 @@ your system asks once whether you trust them:
 - Connections in groups, with favourites (click the star on a card), search,
   and a card or list view. Cards show a live preview of the session, and
   whether the computer is online.
-- **The same connections on all your computers**: in Settings, choose a
-  folder they share (iCloud Drive, Dropbox, OneDrive, a network share) and
-  Phosphor keeps them in sync. Passwords stay on each computer.
 - **Quick connect**: type `workstation.local`, `nas:5901`, `rdp desktop`,
   `ssh me@server`, `spice://vmhost:5900` or `serial` in the search field and
   press Return.
 - Several sessions open at once in the sidebar. **Recently used**, and a
   session log with duration and outcome.
-- **Side by side**: show two live sessions next to each other with the ⧉
-  button in a session's toolbar. The one you're working in is bright, the
-  other dimmed; click it to switch. Drag the line between them to share the
-  space differently.
 - **Zoom** any graphical session (fit, or 50% to 300%), remembered for each
   connection.
 - **Record a session** with the ● button: SSH and serial to an
@@ -320,19 +328,20 @@ Most computers need remote access switched on once.
 | Export and import connections (`.phr` files) | ✅ new in 0.1.7 |
 | Export files: passwords protected with Argon2id, strength hint, suggested password | ✅ new in 0.1.8 |
 | Connections kept in sync through a shared folder | ✅ new in 0.2.0, needs testing with more cloud folders |
+| Side by side: two sessions next to each other | ✅ new in 0.2.0 |
+| Session recording: asciinema for terminals; video on Windows and Linux | ✅ new in 0.2.0 |
 | Builds for macOS, Windows (installer and portable) and Linux (AppImage) | ✅ |
 | VNC over TLS ("SSL Encryption" on a Dell iDRAC, x11vnc `-ssl`) | 🔜 |
 | Wake-on-LAN, import from other clients, Telnet, Mosh | 🔜 |
-| Side by side: two sessions next to each other | ✅ new in 0.2.0 |
-| Session recording: video, and asciinema for terminals | ✅ new in 0.2.0 |
+| Video recording on macOS | 🔜 |
 | Signed and notarized downloads | 🔜 |
 
 What comes next, and in which version, is in the [roadmap](ROADMAP.md).
 
 ## Building from source
 
-Phosphor is C++17 and Qt 6 (Qt Quick), built with CMake. It needs Qt 6.5 or
-later (with Qt SerialPort), FreeRDP 3, LibVNCServer (its client library), libssh 0.11 or later,
+Phosphor is C++17 and Qt 6 (Qt Quick), built with CMake. It needs Qt 6.8 or
+later (with Qt SerialPort and Qt Multimedia), FreeRDP 3, LibVNCServer (its client library), libssh 0.11 or later,
 libvterm 0.3, QtKeychain and spice-client-glib (the GTK-free half of
 spice-gtk, which `scripts/build-spice.sh` builds).
 
@@ -459,7 +468,8 @@ described in [packaging/macos/SIGNING.md](packaging/macos/SIGNING.md).
 src/core/       connection store, history, keychain, quick-connect parser, .rdp and .vv files,
                 Nearby (mDNS), reachability, serial port list
 src/sessions/   Session base class; VNC (libvncclient), RDP (FreeRDP), SPICE (spice-client-glib),
-                SSH (libssh) and serial (Qt SerialPort) sessions; jump-host tunnels; remote screen view
+                SSH (libssh) and serial (Qt SerialPort) sessions; jump-host tunnels; remote screen view;
+                session recording
 src/terminal/   terminal screen (libvterm), scrollback, selection and the terminal view
 src/sftp/       SFTP transfers on the SSH thread, remote folder model, transfer list
 qml/            the interface (one theme file: qml/PTheme.qml)
