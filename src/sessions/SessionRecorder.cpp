@@ -128,6 +128,15 @@ QString SessionRecorder::fileName(const QString &connectionName, const QString &
                                           extension);
 }
 
+bool SessionRecorder::videoAvailable()
+{
+#if defined(Q_OS_MACOS)
+    return false;
+#else
+    return true;
+#endif
+}
+
 void SessionRecorder::start()
 {
     if (m_recording || !m_session) return;
@@ -135,6 +144,10 @@ void SessionRecorder::start()
     m_error.clear();
     if (!QDir().mkpath(folder())) {
         emit finished(QString(), tr("Couldn't make the folder %1.").arg(QDir::toNativeSeparators(folder())));
+        return;
+    }
+    if (!m_session->terminal() && !videoAvailable()) {
+        emit finished(QString(), tr("Recording video isn't possible on this computer yet."));
         return;
     }
     const bool ok = m_session->terminal() ? startCast(&error) : startVideo(&error);

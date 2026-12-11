@@ -29,6 +29,11 @@ class SessionRecorder : public QObject
     Q_PROPERTY(bool recording READ recording NOTIFY recordingChanged)
     Q_PROPERTY(int seconds READ seconds NOTIFY secondsChanged)
     Q_PROPERTY(QString lastFile READ lastFile NOTIFY finished)
+    // Whether this build can record graphical sessions to video. Not on
+    // macOS yet: Homebrew's Qt has only Apple's media backend there, which
+    // can't take frames from the app (QVideoFrameInput); Qt's FFmpeg
+    // backend, on Windows and Linux, can. Terminals always record.
+    Q_PROPERTY(bool videoAvailable READ videoAvailable CONSTANT)
 public:
     explicit SessionRecorder(QObject *parent = nullptr);
     ~SessionRecorder() override;
@@ -39,6 +44,7 @@ public:
     int seconds() const { return m_seconds; }
     QString lastFile() const { return m_lastFile; }
 
+    static bool videoAvailable();
     Q_INVOKABLE void start();
     Q_INVOKABLE void stop();
     // Opens the folder with the last recording, the file selected where

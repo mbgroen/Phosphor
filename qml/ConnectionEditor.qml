@@ -413,7 +413,7 @@ Popup {
                         FormRow {
                             label: qsTr("Scaling")
                             hint: editor.opt("vnc", "scaling") === "resize"
-                                  ? qsTr("Works with servers that allow it, such as TigerVNC. It changes the remote screen for everyone watching it. Other servers are scaled to fit: a Mac's Screen Sharing and wayvnc (Raspberry Pi) can't be resized this way.")
+                                  ? qsTr("Works with servers that allow it, such as TigerVNC and wayvnc (Raspberry Pi OS). It changes the remote screen for everyone watching it. Other servers are scaled to fit: a Mac's Screen Sharing can't be resized this way.")
                                   : ""
                             Choice {
                                 group: "vnc"; key: "scaling"

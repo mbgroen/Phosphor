@@ -101,6 +101,8 @@ public:
     Terminal m_term;
 };
 
+void settle(int ms) { wait(ms); } // ::wait is POSIX wait() on macOS
+
 // Collects what the recorder reports when it finishes.
 struct Outcome {
     QString path, error;
@@ -115,7 +117,7 @@ struct Outcome {
     }
     QString wait()
     {
-        for (int i = 0; i < 200 && !done; ++i) ::wait(50);
+        for (int i = 0; i < 200 && !done; ++i) settle(50);
         return path;
     }
 };
@@ -130,8 +132,10 @@ int main(int argc, char **argv)
     if (argc > 1) qputenv("HOME", argv[1]); // the Movies/Videos folder under it
     QStandardPaths::setTestModeEnabled(false);
 
-    // ---- 1. video
-    {
+    // ---- 1. video (not on macOS yet: SessionRecorder::videoAvailable)
+    if (!SessionRecorder::videoAvailable()) {
+        printf("SKIP: video recording isn't available in this build\n");
+    } else {
         PictureSession session;
         session.start();
         wait(200);

@@ -137,6 +137,11 @@ something or to say what matters most to you.
 - **RDP:** more testing of sound, microphone, shared folders, printers,
   several monitors and RD Gateway against different servers.
 - **More than two sessions side by side**, or as tabs.
+- **Video recording on a Mac.** Recording VNC, RDP and SPICE sessions to
+  video works on Windows and Linux; on macOS the Qt that Phosphor is built
+  with can't encode the app's own pictures. The plan is to write the video
+  with Apple's AVFoundation instead. Terminal recording already works on
+  every system.
 
 ### Downloads
 

@@ -236,9 +236,10 @@ your system asks once whether you trust them:
   space differently.
 - **Zoom** any graphical session (fit, or 50% to 300%), remembered for each
   connection.
-- **Record a session** with the ● button: VNC, RDP and SPICE to a video
-  file, SSH and serial to an [asciinema](https://asciinema.org) recording.
-  Saved in your Movies (Videos) folder, under Phosphor.
+- **Record a session** with the ● button: SSH and serial to an
+  [asciinema](https://asciinema.org) recording, and on Windows and Linux
+  VNC, RDP and SPICE to a video file (on a Mac that's still to come). Saved
+  in your Movies (Videos) folder, under Phosphor.
 - Light and dark appearance, following your system.
 
 ## What works with what
