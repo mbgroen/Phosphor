@@ -108,7 +108,7 @@ your system asks once whether you trust them:
 
 ### Remote desktops: VNC
 
-<img src="docs/screenshots/vnc-session.png" width="820" alt="A VNC session to a Linux desktop whose screen has been resized to fit the window">
+<img src="docs/screenshots/vnc-session.png" width="820" alt="A VNC session to a Linux desktop, reached through a jump host">
 
 - Works with any VNC server: macOS Screen Sharing, Raspberry Pi OS (wayvnc
   and RealVNC Server), RealVNC Server, TigerVNC, TightVNC, x11vnc, UltraVNC,
@@ -184,7 +184,8 @@ your system asks once whether you trust them:
 - Reach a computer that only another computer can see, such as a machine on
   a lab or office network behind a bastion host. Any connection (VNC, RDP,
   SPICE or SSH) can go through one of your saved SSH connections: choose it
-  under **Connect through** on the Advanced tab.
+  under **Connect through** on the editor's last tab (Advanced; Devices &
+  gateway for RDP, Devices & security for SPICE).
 - The computer's name is looked up on the far side, and its certificate,
   server key or host key is still checked under its own name.
 - The jump host's password and host key are asked in the same sign-in card as
@@ -212,7 +213,7 @@ your system asks once whether you trust them:
   share (iCloud Drive, Dropbox, OneDrive, a network share) and Phosphor keeps
   the same connections on all of them. Passwords stay on each computer.
 
-<img src="docs/screenshots/settings-sync.png" width="820" alt="Settings: connections kept in sync with another computer through a Dropbox folder">
+<img src="docs/screenshots/settings-sync.png" width="820" alt="Settings: connections kept in sync through a Dropbox folder, and checking for updates">
 
 ### Side by side
 
@@ -239,6 +240,9 @@ your system asks once whether you trust them:
 - Connections in groups, with favourites (click the star on a card), search,
   and a card or list view. Cards show a live preview of the session, and
   whether the computer is online.
+- **Only what's online**: the **Online** chip next to the protocol filters
+  shows just the computers that answer right now, in every group and
+  together with search. Phosphor remembers whether it's on.
 - **Quick connect**: type `workstation.local`, `nas:5901`, `rdp desktop`,
   `ssh me@server`, `spice://vmhost:5900` or `serial` in the search field and
   press Return.
@@ -254,6 +258,8 @@ your system asks once whether you trust them:
 - **Updates itself.** A new version is downloaded in the background, checked
   against its signature, and installed when you quit.
 - Light and dark appearance, following your system.
+
+<img src="docs/screenshots/player.png" width="820" alt="A terminal recording playing in Phosphor: htop on a server, with the timeline, speed and Skip pauses below it">
 
 ## What works with what
 
@@ -337,6 +343,7 @@ Most computers need remote access switched on once.
 | Session recording: video, and asciinema for terminals | ✅ new in 0.2.0 (video on macOS since 0.2.1) |
 | Playing terminal recordings (`.cast`, also from asciinema) | ✅ new in 0.3.0 |
 | Updates from within Phosphor, signed and checked | ✅ new in 0.3.0 (the Mac app, the Windows installer, the AppImage) |
+| Online filter on the home screen | ✅ new in 0.4.0 |
 | Builds for macOS, Windows (installer and portable) and Linux (AppImage) | ✅ |
 | VNC over TLS ("SSL Encryption" on a Dell iDRAC, x11vnc `-ssl`) | 🔜 |
 | Wake-on-LAN, import from other clients, Telnet, Mosh | 🔜 |
