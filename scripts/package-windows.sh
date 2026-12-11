@@ -21,7 +21,7 @@ mkdir -p build-windows/pkgconfig
 sed -E "s#$PREFIX(/|\$)#$(cygpath -m "$PREFIX")\1#g" "$PREFIX/lib/pkgconfig/vterm.pc" > build-windows/pkgconfig/vterm.pc
 export PKG_CONFIG_PATH="$PWD/build-windows/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 
-cmake -S . -B build-windows -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake -S . -B build-windows -G Ninja -DCMAKE_BUILD_TYPE=Release -DPHOSPHOR_SELF_UPDATE=ON
 cmake --build build-windows -j "$(nproc)"
 
 rm -rf "$STAGE"

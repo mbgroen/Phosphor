@@ -20,7 +20,7 @@ if ! pkg-config --exists spice-client-glib-2.0; then
 fi
 
 cmake -S "$ROOT" -B "$BUILD" -G Ninja \
-    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_BUILD_TYPE=Release -DPHOSPHOR_SELF_UPDATE=ON \
     -DCMAKE_PREFIX_PATH="$QT_PREFIX;$KEYCHAIN_PREFIX"
 cmake --build "$BUILD"
 

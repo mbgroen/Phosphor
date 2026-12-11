@@ -223,6 +223,19 @@ jobs:
           merge-multiple: true
       - name: Checksums
         run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Sign the checksums for in-app updates
+        # Phosphor installs an update only if SHA256SUMS.txt carries a valid
+        # signature from this key (packaging/UPDATES.md). Without the secret
+        # (forks), the release is only announced in the app.
+        env:
+          KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then echo "No update signing key: the app will only announce this release."; exit 0; fi
+          umask 077
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/update-key.pem"
+          openssl pkeyutl -sign -rawin -inkey "$RUNNER_TEMP/update-key.pem" -in dist/SHA256SUMS.txt -out dist/SHA256SUMS.txt.sig
+          rm -f "$RUNNER_TEMP/update-key.pem"
+          [ "$(stat -c %s dist/SHA256SUMS.txt.sig)" = 64 ] || { echo "::error::The signature isn't 64 bytes."; exit 1; }
       - name: Upload to the release
         env:
           GH_TOKEN: ${{ github.token }}

@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Dialogs
 
-// Settings: appearance, moving connections, screen previews and about.
+// Settings: appearance, moving connections, screen previews, updates and about.
 Popup {
     id: panel
     signal importRequested()
@@ -186,38 +186,78 @@ Popup {
                         font.pixelSize: PTheme.fontBody
                         color: PTheme.textSecondary
                     }
-                    Switch {
+                    PSwitch {
                         id: toggle
                         anchors.right: parent.right
                         anchors.top: parent.top
-                        // Only the drawn switch, no padding around it, so it
-                        // ends exactly at the right edge like the text above.
-                        padding: 0
-                        spacing: 0
-                        width: 38
-                        height: 22
                         checked: Prefs.savePreviews
                         onToggled: Prefs.savePreviews = checked
-                        indicator: Rectangle {
-                            x: 0; y: 0
-                            width: 38; height: 22
-                            radius: 11
-                            color: toggle.checked ? PTheme.accent : PTheme.borderStrong
-                            Rectangle {
-                                x: toggle.checked ? parent.width - width - 3 : 3
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: 16; height: 16; radius: 8
-                                color: "#FFFFFF"
-                                Behavior on x { NumberAnimation { duration: 120 } }
-                            }
-                        }
-                        contentItem: null
                     }
                 }
                 PButton {
                     kind: "link"
                     text: qsTr("Remove saved pictures")
                     onClicked: Store.clearPreviews()
+                }
+            }
+
+            // Updates
+            Column {
+                width: parent.width
+                spacing: 6
+                Label2 { text: qsTr("Updates") }
+                Item {
+                    width: parent.width
+                    height: Math.max(updateText.implicitHeight, 24)
+                    Text {
+                        id: updateText
+                        width: parent.width - updateToggle.width - 16
+                        wrapMode: Text.WordWrap
+                        text: Updates.canInstall
+                              ? qsTr("Check for new versions once a day, download them in the background and install them when Phosphor quits. Only GitHub is asked; nothing about you or your connections is sent.")
+                              : qsTr("Check for new versions once a day and say when there's one. Only GitHub is asked; nothing about you or your connections is sent.")
+                        font.pixelSize: PTheme.fontBody
+                        color: PTheme.textSecondary
+                    }
+                    PSwitch {
+                        id: updateToggle
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        checked: Updates.autoCheck
+                        onToggled: Updates.autoCheck = checked
+                    }
+                }
+                Row {
+                    spacing: 12
+                    PButton {
+                        text: qsTr("Check Now")
+                        enabled: Updates.state !== "checking" && Updates.state !== "downloading"
+                        onClicked: Updates.checkNow()
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: panel.width - 44 - 12 - 110
+                        elide: Text.ElideRight
+                        font.pixelSize: PTheme.fontSmall + 1
+                        color: Updates.state === "failed" ? PTheme.danger : PTheme.textSecondary
+                        text: {
+                            switch (Updates.state) {
+                            case "checking": return qsTr("Checking…")
+                            case "downloading": return qsTr("Downloading %1… %2%").arg(Updates.latestVersion).arg(Math.round(Updates.progress * 100))
+                            case "ready": return qsTr("Phosphor %1 is ready: it's installed when you quit.").arg(Updates.latestVersion)
+                            case "available": return Updates.error !== "" ? Updates.error : qsTr("Phosphor %1 is available.").arg(Updates.latestVersion)
+                            case "upToDate": return qsTr("Phosphor %1 is up to date.").arg(AppVersion)
+                            case "failed": return Updates.error
+                            default: return Updates.lastChecked !== "" ? qsTr("Last checked %1").arg(Updates.lastChecked) : ""
+                            }
+                        }
+                    }
+                }
+                PButton {
+                    visible: Updates.state === "available" || Updates.state === "ready"
+                    kind: "link"
+                    text: qsTr("What's new in %1").arg(Updates.latestVersion)
+                    onClicked: Qt.openUrlExternally(Updates.releasePage)
                 }
             }
 
@@ -257,6 +297,30 @@ Popup {
                 }
             }
         }
+    }
+
+    // Only the drawn switch, no padding around it, so it ends exactly at
+    // the right edge like the text beside it.
+    component PSwitch: Switch {
+        id: sw
+        padding: 0
+        spacing: 0
+        width: 38
+        height: 22
+        indicator: Rectangle {
+            x: 0; y: 0
+            width: 38; height: 22
+            radius: 11
+            color: sw.checked ? PTheme.accent : PTheme.borderStrong
+            Rectangle {
+                x: sw.checked ? parent.width - width - 3 : 3
+                anchors.verticalCenter: parent.verticalCenter
+                width: 16; height: 16; radius: 8
+                color: "#FFFFFF"
+                Behavior on x { NumberAnimation { duration: 120 } }
+            }
+        }
+        contentItem: null
     }
 
     component Label2: Text {

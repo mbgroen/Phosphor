@@ -18,6 +18,7 @@
 #include "core/NetworkBrowser.h"
 #include "core/OpenSsl.h"
 #include "core/SshKeys.h"
+#include "core/Updater.h"
 #include "core/PreviewCache.h"
 #include "core/QuickConnect.h"
 #include "core/Reachability.h"
@@ -110,6 +111,7 @@ int main(int argc, char *argv[])
     filter.setSourceModel(&connections);
     ConnectionTransfer transfer(&connections, &credentials);
     ConnectionSync sync(&connections);
+    Updater updater;
     FileOpener opener(&sessions, &transfer);
     app.installEventFilter(&opener);
     for (const QString &arg : QCoreApplication::arguments().mid(1)) // Linux desktops may pass file:// URLs
@@ -136,6 +138,7 @@ int main(int argc, char *argv[])
     ctx->setContextProperty(QStringLiteral("SerialPorts"), &serialPorts);
     ctx->setContextProperty(QStringLiteral("Transfer"), &transfer);
     ctx->setContextProperty(QStringLiteral("Sync"), &sync);
+    ctx->setContextProperty(QStringLiteral("Updates"), &updater);
     ctx->setContextProperty(QStringLiteral("AppVersion"), QStringLiteral(PHOSPHOR_VERSION));
 
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &sessions, &SessionManager::closeAll);
