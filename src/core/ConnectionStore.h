@@ -83,6 +83,20 @@ public:
     // (connections without one last) and then by name.
     Q_INVOKABLE QVariantList summary() const;
     Q_INVOKABLE void remove(const QString &id);
+
+    // ---- Groups ----
+    // A group is the "group" field of its connections. A group you made, or
+    // emptied here, stays listed (count 0) until you delete it.
+    // A new, empty group called "New group" (or "New group 2", ...).
+    Q_INVOKABLE QString addGroup();
+    // Renames a group in every connection that's in it. When the new name is
+    // already a group, the two become one. Returns false for an empty name.
+    Q_INVOKABLE bool renameGroup(const QString &from, const QString &to);
+    // Puts one connection in a group ("" = no group).
+    Q_INVOKABLE void moveToGroup(const QString &id, const QString &group);
+    // Removes the group; its connections stay, without a group.
+    Q_INVOKABLE void removeGroup(const QString &name);
+    Q_INVOKABLE bool hasGroup(const QString &name) const;
     Q_INVOKABLE void toggleFavorite(const QString &id);
     // Empties "Recently used"; the session log keeps its own history.
     Q_INVOKABLE void clearRecent();
@@ -120,6 +134,10 @@ private:
     QString filePath() const;
 
     QVector<QVariantMap> m_items;
+    // Groups with no connections that are kept anyway (this computer only).
+    mutable QStringList m_emptyGroups; // pruned on persist()
+    void keepGroup(const QString &name);
+    void setGroupOf(int i, const QString &group);
     QHash<QString, QString> m_deleted; // id -> when it was removed (for sync)
     QHash<QString, QString> m_reachable;
     QHash<QString, int> m_previewStamp;

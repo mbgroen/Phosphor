@@ -33,8 +33,24 @@ Rectangle {
         anchors.fill: parent
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.RightButton
+        // Drag it onto a group in the sidebar.
+        drag.target: ghost
+        drag.threshold: 8
+        preventStealing: true
+        property bool dragged: false
+        drag.onActiveChanged: if (drag.active) { dragged = true; ghost.begin() }
+        onPressed: (m) => { dragged = false; ghost.place(mouse, m.x, m.y) }
+        onReleased: ghost.finish(true)
+        onCanceled: ghost.finish(false)
         onDoubleClicked: row.activated()
-        onClicked: (m) => { if (m.button === Qt.RightButton) row.menuRequested(row, m.x, m.y) }
+        onClicked: (m) => { if (!dragged && m.button === Qt.RightButton) row.menuRequested(row, m.x, m.y) }
+    }
+
+    ConnectionDrag {
+        id: ghost
+        connectionId: row.connectionId
+        name: row.name
+        proto: row.proto
     }
 
     // State dot + protocol glyph

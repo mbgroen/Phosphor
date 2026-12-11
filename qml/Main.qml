@@ -215,6 +215,7 @@ ApplicationWindow {
             onShowHistory: window.select("history")
             onExportConnections: (ids) => exportSheet.start(ids)
             onImportConnections: (file) => importSheet.openFile(file)
+            onRenameGroupRequested: (name) => { if (window.sidebarOverlay) window.sidebarPeek = true; sidebar.startRename(name) }
             onNewConnection: (proto, prefill) => {
                 const p = Object.assign({}, prefill || {})
                 if (window.selection.startsWith("group:")) p.group = window.selection.substring(6)

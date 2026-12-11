@@ -208,6 +208,8 @@ QVariantList ConnectionStore::groups() const
         if (!g.isEmpty())
             counts[g] += 1;
     }
+    for (const QString &g : m_emptyGroups)
+        if (!counts.contains(g)) counts.insert(g, 0);
     QVariantList out;
     for (auto it = counts.cbegin(); it != counts.cend(); ++it)
         out.append(QVariantMap{{"name", it.key()}, {"count", it.value()}});
@@ -347,6 +349,7 @@ QString ConnectionStore::save(const QVariantMap &connection)
     if (i >= 0) {
         c["lastConnected"] = c.contains("lastConnected") ? c["lastConnected"] : m_items[i].value("lastConnected");
         changed = content(c) != content(m_items[i]);
+        keepGroup(m_items[i].value("group").toString());
         c["modified"] = changed ? nowStamp() : m_items[i].value("modified");
         m_items[i] = c;
         emit dataChanged(index(i), index(i));
@@ -443,6 +446,90 @@ void ConnectionStore::remove(const QString &id)
     emit edited();
 }
 
+bool ConnectionStore::hasGroup(const QString &name) const
+{
+    const QString n = name.trimmed();
+    if (n.isEmpty()) return false;
+    if (m_emptyGroups.contains(n)) return true;
+    for (const QVariantMap &c : m_items)
+        if (c.value("group").toString().trimmed() == n) return true;
+    return false;
+}
+
+void ConnectionStore::keepGroup(const QString &name)
+{
+    const QString n = name.trimmed();
+    if (!n.isEmpty() && !m_emptyGroups.contains(n)) m_emptyGroups.append(n);
+}
+
+void ConnectionStore::setGroupOf(int i, const QString &group)
+{
+    m_items[i]["group"] = group;
+    m_items[i]["modified"] = nowStamp();
+    emit dataChanged(index(i), index(i));
+}
+
+QString ConnectionStore::addGroup()
+{
+    const QString base = QStringLiteral("New group");
+    QString name = base;
+    for (int n = 2; hasGroup(name); ++n) name = base + QLatin1Char(' ') + QString::number(n);
+    keepGroup(name);
+    persist();
+    emit countsChanged();
+    return name;
+}
+
+bool ConnectionStore::renameGroup(const QString &from, const QString &to)
+{
+    const QString old = from.trimmed(), name = to.trimmed();
+    if (old.isEmpty() || name.isEmpty()) return false;
+    if (old == name) return true;
+    bool touched = false;
+    for (int i = 0; i < m_items.size(); ++i) {
+        if (m_items[i].value("group").toString().trimmed() != old) continue;
+        setGroupOf(i, name);
+        touched = true;
+    }
+    const bool wasKept = m_emptyGroups.removeAll(old) > 0;
+    if (wasKept && !touched) keepGroup(name);
+    persist();
+    emit countsChanged();
+    if (touched) emit edited();
+    return true;
+}
+
+void ConnectionStore::moveToGroup(const QString &id, const QString &group)
+{
+    const int i = indexOf(id);
+    const QString name = group.trimmed();
+    if (i < 0) return;
+    const QString old = m_items[i].value("group").toString().trimmed();
+    if (old == name) return;
+    setGroupOf(i, name);
+    // The group it leaves stays in the sidebar, even when it's now empty.
+    keepGroup(old);
+    persist();
+    emit countsChanged();
+    emit edited();
+}
+
+void ConnectionStore::removeGroup(const QString &name)
+{
+    const QString n = name.trimmed();
+    if (n.isEmpty()) return;
+    bool touched = false;
+    for (int i = 0; i < m_items.size(); ++i) {
+        if (m_items[i].value("group").toString().trimmed() != n) continue;
+        setGroupOf(i, QString());
+        touched = true;
+    }
+    m_emptyGroups.removeAll(n);
+    persist();
+    emit countsChanged();
+    if (touched) emit edited();
+}
+
 void ConnectionStore::toggleFavorite(const QString &id)
 {
     const int i = indexOf(id);
@@ -534,6 +621,8 @@ void ConnectionStore::load()
     const QJsonArray arr = root.value("connections").toArray();
     for (const QJsonValue &v : arr)
         m_items.append(normalized(v.toObject().toVariantMap()));
+    for (const QJsonValue &v : root.value("groups").toArray())
+        keepGroup(v.toString());
     // Deletions are only needed until every computer has seen them.
     const QString cutoff = QDateTime::currentDateTimeUtc().addDays(-180).toString(QStringLiteral("yyyy-MM-ddTHH:mm:ss.zzzZ"));
     const QJsonObject deleted = root.value("deleted").toObject();
@@ -543,6 +632,11 @@ void ConnectionStore::load()
 
 void ConnectionStore::persist() const
 {
+    // A kept group that has connections again is just a group.
+    m_emptyGroups.removeIf([this](const QString &g) {
+        return std::any_of(m_items.cbegin(), m_items.cend(),
+                           [&](const QVariantMap &c) { return c.value("group").toString().trimmed() == g; });
+    });
     QJsonArray arr;
     for (const QVariantMap &c : m_items)
         arr.append(QJsonObject::fromVariantMap(c));
@@ -552,6 +646,7 @@ void ConnectionStore::persist() const
     for (auto it = m_deleted.cbegin(); it != m_deleted.cend(); ++it) deleted.insert(it.key(), it.value());
     QJsonObject root{{"version", 1}, {"connections", arr}};
     if (!deleted.isEmpty()) root.insert("deleted", deleted);
+    if (!m_emptyGroups.isEmpty()) root.insert("groups", QJsonArray::fromStringList(m_emptyGroups));
     f.write(QJsonDocument(root).toJson());
     f.commit();
 }

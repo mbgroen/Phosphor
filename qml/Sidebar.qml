@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Dialogs
 
 // Left column: library sections, groups and the sessions that are live
 // right now (each with a small live picture of the remote screen).
@@ -10,6 +11,17 @@ Rectangle {
     // Side by side: the session shown next to the selected one.
     property string besideSessionId: ""
     signal selected(string key)
+    // The group whose name is being typed in place.
+    property string renaming: ""
+    function startRename(name) { renaming = name }
+    function finishRename(from, to) {
+        renaming = ""
+        to = to.trim()
+        if (to === "" || to === from) return
+        const wasSelected = selection === "group:" + from
+        Store.renameGroup(from, to)
+        if (wasSelected) selected("group:" + to)
+    }
     signal newRequested()
     signal settingsRequested()
 
@@ -137,14 +149,59 @@ Rectangle {
                 onClicked: sidebar.selected("nearby")
             }
 
-            SectionTitle { text: qsTr("GROUPS"); visible: Store.groups.length > 0 }
+            // Groups: "+" makes one, double-click or right-click renames,
+            // and connections can be dragged onto them.
+            Item {
+                id: groupsHeader
+                width: parent.width
+                height: groupsTitle.implicitHeight
+                visible: Store.count > 0 || Store.groups.length > 0
+                HoverHandler { id: groupsHover }
+                SectionTitle { id: groupsTitle; text: qsTr("GROUPS") }
+                Rectangle {
+                    id: addGroup
+                    visible: groupsHover.hovered || Store.groups.length === 0
+                    anchors.right: parent.right
+                    anchors.rightMargin: 4
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 1
+                    width: 22; height: 22; radius: 5
+                    color: addGroupMouse.containsMouse ? PTheme.rowHover : "transparent"
+                    PIcon { anchors.centerIn: parent; name: "plus"; size: 14; color: PTheme.textSecondary }
+                    MouseArea {
+                        id: addGroupMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: sidebar.renaming = Store.addGroup()
+                    }
+                    ToolTip.visible: addGroupMouse.containsMouse
+                    ToolTip.delay: 500
+                    ToolTip.text: qsTr("New group")
+                }
+            }
             Repeater {
                 model: Store.groups
                 SidebarItem {
+                    id: groupItem
                     required property var modelData
                     iconName: "folder"; label: modelData.name; count: modelData.count
                     selected: sidebar.selection === "group:" + modelData.name
+                    editing: sidebar.renaming === modelData.name
+                    dropHighlight: groupDrop.containsDrag
                     onClicked: sidebar.selected("group:" + modelData.name)
+                    onDoubleClicked: sidebar.renaming = modelData.name
+                    onRightClicked: (x, y) => { groupMenu.group = modelData.name; groupMenu.groupCount = modelData.count; groupMenu.popup(groupItem, x, y) }
+                    onRenamed: (text) => sidebar.finishRename(modelData.name, text)
+                    onEditCancelled: sidebar.renaming = ""
+                    DropArea {
+                        id: groupDrop
+                        anchors.fill: parent
+                        keys: ["phosphor-connection"]
+                        onDropped: (drop) => {
+                            Store.moveToGroup(drop.source.connectionId, groupItem.modelData.name)
+                            drop.accept(Qt.MoveAction)
+                        }
+                    }
                 }
             }
 
@@ -229,6 +286,36 @@ Rectangle {
             hoverEnabled: true
             onClicked: sidebar.settingsRequested()
         }
+    }
+
+    Menu {
+        id: groupMenu
+        property string group
+        property int groupCount: 0
+        MenuItem { text: qsTr("Rename"); onTriggered: sidebar.renaming = groupMenu.group }
+        MenuItem {
+            text: qsTr("Delete Group…")
+            onTriggered: {
+                if (groupMenu.groupCount === 0) { sidebar.deleteGroup(groupMenu.group); return }
+                deleteGroupConfirm.group = groupMenu.group
+                deleteGroupConfirm.groupCount = groupMenu.groupCount
+                deleteGroupConfirm.open()
+            }
+        }
+    }
+    function deleteGroup(name) {
+        if (selection === "group:" + name) selected("all")
+        Store.removeGroup(name)
+    }
+    MessageDialog {
+        id: deleteGroupConfirm
+        property string group
+        property int groupCount: 0
+        text: qsTr("Delete the group “%1”?").arg(group)
+        informativeText: groupCount === 1 ? qsTr("Its connection is kept, without a group.")
+                                          : qsTr("Its %1 connections are kept, without a group.").arg(groupCount)
+        buttons: MessageDialog.Cancel | MessageDialog.Ok
+        onAccepted: sidebar.deleteGroup(group)
     }
 
     component SectionTitle: Text {

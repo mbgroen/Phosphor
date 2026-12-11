@@ -240,6 +240,10 @@ your system asks once whether you trust them:
 - Connections in groups, with favourites (click the star on a card), search,
   and a card or list view. Cards show a live preview of the session, and
   whether the computer is online.
+- **Groups you arrange by hand**: drag a connection onto a group in the
+  sidebar, or use **Move to Group** in its menu. The **+** next to GROUPS
+  makes a new one. Double-click a group (or right-click it) to rename it, and
+  every connection in it follows. Deleting a group keeps its connections.
 - **Only what's online**: the **Online** chip next to the protocol filters
   shows just the computers that answer right now, in every group and
   together with search. Phosphor remembers whether it's on.
