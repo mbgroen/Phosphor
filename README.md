@@ -248,7 +248,11 @@ your system asks once whether you trust them:
   connection.
 - **Record a session** with the ● button: VNC, RDP and SPICE to a video
   file, SSH and serial to an [asciinema](https://asciinema.org) recording.
-  Saved in your Movies (Videos) folder, under Phosphor.
+  Saved in your Movies (Videos) folder, under Phosphor. Terminal recordings
+  play in Phosphor itself: a timeline, speed, long pauses skipped, and text
+  you can copy.
+- **Updates itself.** A new version is downloaded in the background, checked
+  against its signature, and installed when you quit.
 - Light and dark appearance, following your system.
 
 ## What works with what
@@ -331,6 +335,8 @@ Most computers need remote access switched on once.
 | Connections kept in sync through a shared folder | ✅ new in 0.2.0, needs testing with more cloud folders |
 | Side by side: two sessions next to each other | ✅ new in 0.2.0 |
 | Session recording: video, and asciinema for terminals | ✅ new in 0.2.0 (video on macOS since 0.2.1) |
+| Playing terminal recordings (`.cast`, also from asciinema) | ✅ new in 0.3.0 |
+| Updates from within Phosphor, signed and checked | ✅ new in 0.3.0 (the Mac app, the Windows installer, the AppImage) |
 | Builds for macOS, Windows (installer and portable) and Linux (AppImage) | ✅ |
 | VNC over TLS ("SSL Encryption" on a Dell iDRAC, x11vnc `-ssl`) | 🔜 |
 | Wake-on-LAN, import from other clients, Telnet, Mosh | 🔜 |
@@ -436,6 +442,12 @@ cmake --build build --target phosphor-jump-test
 
 # Session recording: a video and an asciinema file from stand-in sessions
 cmake --build build --target phosphor-recording-test && build/phosphor-recording-test
+
+# Playing terminal recordings (asciicast 2 and 3, jumping, pauses, speed)
+cmake --build build --target phosphor-cast-player-test && build/phosphor-cast-player-test
+
+# Updates against a stand-in for GitHub: versions, signatures, checksums, download
+cmake --build build --target phosphor-updater-test && build/phosphor-updater-test
 
 # Serial console against a pseudo-terminal, no hardware needed (macOS, Linux)
 cmake --build build --target phosphor-serial-test
