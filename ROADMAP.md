@@ -94,6 +94,19 @@ features are added (0.2.0), and the third for fixes only (0.2.1).
   of speed, and long pauses shortened. The text can be selected and copied
   while it plays. A recording opens with a double-click on the file, or
   with **Play** in the message that appears when a recording is saved.
+- **Updates from within Phosphor.** Once a day Phosphor asks GitHub
+  whether there's a newer release (nothing about you or your connections
+  is sent; a switch in Settings turns it off). A new version is downloaded
+  in the background and checked against a signature made when it was
+  built (Ed25519, with libsodium), so only genuine releases are installed.
+  A quiet banner above the connection list offers **Restart to update**
+  and **What's new**; nothing appears over a session, and with sessions
+  open the update waits until you quit. On a Mac the app is replaced, on
+  Windows the installer runs silently, and on Linux the AppImage replaces
+  itself. The portable Windows version only says a new version is out.
+  Built in two steps: first the check and the banner with a link to the
+  release, then the download and install. Versions from before 0.3.0
+  have to be updated by hand once.
 
 ## 0.2.2
 
