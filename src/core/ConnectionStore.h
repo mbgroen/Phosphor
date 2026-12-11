@@ -92,8 +92,22 @@ public:
 
     static QString relativeTime(const QDateTime &when);
 
+    // ---- Sync between computers (see ConnectionSync) ----
+    // Each connection carries "modified" (UTC, set when you change it) and
+    // a deleted connection leaves its id and time behind, so another
+    // computer can tell which version is newer and what was removed.
+    // What this computer has, without what stays local ("lastConnected"):
+    // {"connections": [...], "deleted": {id: time}}.
+    QVariantMap syncSnapshot() const;
+    // Takes what another computer has: newer versions replace ours, newer
+    // deletions remove ours. Returns true when anything here changed.
+    bool applySync(const QVariantList &connections, const QVariantMap &deleted);
+    static QString nowStamp(); // UTC, sortable as text
+
 signals:
     void countsChanged();
+    // You added, changed or removed a connection here (not a sync).
+    void edited();
 
 private:
     int indexOf(const QString &id) const;
@@ -103,6 +117,7 @@ private:
     QString filePath() const;
 
     QVector<QVariantMap> m_items;
+    QHash<QString, QString> m_deleted; // id -> when it was removed (for sync)
     QHash<QString, QString> m_reachable;
     QHash<QString, int> m_previewStamp;
     PreviewCache *m_previews = nullptr;
