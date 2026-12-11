@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(Phosphor VERSION 0.2.1 LANGUAGES C CXX)
+project(Phosphor VERSION 0.2.2 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -77,6 +77,7 @@ qt_add_executable(Phosphor
     src/sessions/SessionManager.h src/sessions/SessionManager.cpp
     src/sessions/RemoteView.h src/sessions/RemoteView.cpp
     src/sessions/SessionRecorder.h src/sessions/SessionRecorder.cpp
+    src/sessions/CastPlayer.h src/sessions/CastPlayer.cpp
     src/sessions/KeyMap.h src/sessions/KeyMap.cpp
 )
 
@@ -117,6 +118,7 @@ qt_add_qml_module(Phosphor
         qml/ExportSheet.qml
         qml/ImportSheet.qml
         qml/TickBox.qml
+        qml/PlayerWindow.qml
     RESOURCES
         icons/app.svg
         icons/record.svg
@@ -141,6 +143,9 @@ qt_add_qml_module(Phosphor
         icons/expand.svg
         icons/close.svg
         icons/keyboard.svg
+        icons/ctrl-alt-del.svg
+        icons/media-play.svg
+        icons/media-pause.svg
         icons/eye.svg
         icons/fit.svg
         icons/servers.svg
@@ -385,6 +390,15 @@ add_executable(phosphor-updater-test EXCLUDE_FROM_ALL
 )
 target_include_directories(phosphor-updater-test PRIVATE src)
 target_link_libraries(phosphor-updater-test PRIVATE Qt6::Core Qt6::Network PkgConfig::SODIUM)
+
+# Playing terminal recordings: cmake --build build --target phosphor-cast-player-test
+add_executable(phosphor-cast-player-test EXCLUDE_FROM_ALL
+    tests/cast_player_test.cpp
+    src/sessions/CastPlayer.h src/sessions/CastPlayer.cpp
+    src/terminal/Terminal.h src/terminal/Terminal.cpp
+)
+target_include_directories(phosphor-cast-player-test PRIVATE src)
+target_link_libraries(phosphor-cast-player-test PRIVATE Qt6::Gui PkgConfig::VTERM)
 
 # Nearby computers over mDNS: cmake --build build --target phosphor-nearby-test
 add_executable(phosphor-nearby-test EXCLUDE_FROM_ALL

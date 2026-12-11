@@ -8,5 +8,5 @@ Icon=phosphor
 Terminal=false
 Categories=Network;RemoteAccess;
 Keywords=vnc;rdp;ssh;sftp;spice;proxmox;remote;desktop;terminal;
-MimeType=application/x-virt-viewer;application/x-phosphor-connections;
+MimeType=application/x-virt-viewer;application/x-phosphor-connections;application/x-asciicast;
 StartupWMClass=Phosphor

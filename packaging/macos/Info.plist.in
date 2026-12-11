@@ -45,6 +45,12 @@
             <key>CFBundleTypeRole</key><string>Viewer</string>
             <key>LSHandlerRank</key><string>Alternate</string>
         </dict>
+        <dict>
+            <key>CFBundleTypeName</key><string>Terminal recording</string>
+            <key>CFBundleTypeExtensions</key><array><string>cast</string></array>
+            <key>CFBundleTypeRole</key><string>Viewer</string>
+            <key>LSHandlerRank</key><string>Alternate</string>
+        </dict>
     </array>
     <key>NSBonjourServices</key>
     <array><string>_rfb._tcp</string><string>_ssh._tcp</string><string>_rdp._tcp</string></array>

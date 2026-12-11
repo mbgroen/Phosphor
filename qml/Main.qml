@@ -243,6 +243,7 @@ ApplicationWindow {
                 readonly property int splitIndex: window.splitShown ? window.splitIds.indexOf(sessionId) : -1
                 x: splitIndex === 1 ? splitDivider.x + splitDivider.width : 0
                 showSidebarButton: splitIndex !== 1
+                showFullScreenButton: splitIndex !== 0
                 width: splitIndex === 0 ? splitDivider.x
                      : splitIndex === 1 ? content.width - x : content.width
                 height: content.height
@@ -321,6 +322,27 @@ ApplicationWindow {
         title: qsTr("Import connections")
         nameFilters: [qsTr("Phosphor connections (*.phr)")]
         onAccepted: importSheet.openFile(selectedFile)
+    }
+    // Terminal recordings (.cast), from Finder, the command line or a
+    // session's "Recording saved" message: each in a player window of its own.
+    property var playerWindows: []
+    Component { id: playerComponent; PlayerWindow {} }
+    Connections {
+        target: Recordings
+        function onOpenRequested(path) {
+            const open = window.playerWindows.find(w => w.path === path)
+            if (open) { open.raise(); open.requestActivate(); return }
+            const w = playerComponent.createObject(null, { transientParent: null })
+            w.closing.connect(() => {
+                window.playerWindows = window.playerWindows.filter(x => x !== w)
+                w.destroy()
+            })
+            window.playerWindows = window.playerWindows.concat([w])
+            w.load(path)
+            w.show()
+            w.raise()
+            w.requestActivate()
+        }
     }
     Connections {
         target: Transfer

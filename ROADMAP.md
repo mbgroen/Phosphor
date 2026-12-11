@@ -85,7 +85,43 @@ features are added (0.2.0), and the third for fixes only (0.2.1).
 - **The Screen previews switch fits the Settings window** (it stuck out past
   the right edge).
 
-## 0.2.1
+## 0.3.0 (planned)
+
+- **Play terminal recordings in Phosphor.** SSH and serial sessions are
+  recorded as asciinema files (`.cast`), which so far need the `asciinema`
+  command to watch. Phosphor will play them itself, in its own terminal
+  screen: play and pause, a timeline to jump through the session, a choice
+  of speed, and long pauses shortened. The text can be selected and copied
+  while it plays. A recording opens with a double-click on the file, or
+  with **Play** in the message that appears when a recording is saved.
+- **Updates from within Phosphor.** Once a day Phosphor asks GitHub
+  whether there's a newer release (nothing about you or your connections
+  is sent; a switch in Settings turns it off). A new version is downloaded
+  in the background and checked against a signature made when it was
+  built (Ed25519, with libsodium), so only genuine releases are installed.
+  A quiet banner above the connection list offers **Restart to update**
+  and **What's new**; nothing appears over a session, and with sessions
+  open the update waits until you quit. On a Mac the app is replaced, on
+  Windows the installer runs silently, and on Linux the AppImage replaces
+  itself. The portable Windows version only says a new version is out.
+  Built in two steps: first the check and the banner with a link to the
+  release, then the download and install. Versions from before 0.3.0
+  have to be updated by hand once.
+
+## 0.2.2
+
+Two small fixes in the session toolbar:
+
+- **A clearer Ctrl+Alt+Del button.** Its icon was a keyboard, which looks
+  like the button for an on-screen keyboard, so it was easy to send
+  Ctrl+Alt+Del by mistake. It now shows three keys: Ctrl, with Del and Alt
+  below it.
+- **One full-screen button with two sessions side by side.** Each half
+  showed its own full-screen button, and in full screen both showed the
+  arrows to go back, while it's the whole window that goes full screen.
+  Now only the right half shows it, in the window's top-right corner.
+
+## 0.2.1 (released)
 
 - **Video recording on a Mac.** Recording a VNC, RDP or SPICE session to
   video didn't work on macOS: the Qt that Phosphor is built with can't

@@ -22,16 +22,42 @@ TerminalView::TerminalView(QQuickItem *parent)
     updateStyle();
 }
 
-void TerminalView::setSession(Session *s)
+void TerminalView::attach(Terminal *term)
 {
-    if (s == m_session) return;
     if (m_term) disconnect(m_term, nullptr, this, nullptr);
-    m_session = s;
-    m_term = s ? s->terminal() : nullptr;
+    m_term = term;
     if (m_term) {
         connect(m_term, &Terminal::changed, this, [this] { update(); emit selectionChanged(); });
         connect(m_term, &Terminal::scrollChanged, this, &TerminalView::scrollChanged);
+        if (m_playback)
+            connect(m_term, &Terminal::sizeChanged, this, [this] { update(); emit gridChanged(); });
     }
+}
+
+QObject *TerminalView::playback() const
+{
+    return m_playback ? m_term.data() : nullptr;
+}
+
+void TerminalView::setPlayback(QObject *terminal)
+{
+    auto *term = qobject_cast<Terminal *>(terminal);
+    if (m_playback && term == m_term) return;
+    m_session = nullptr;
+    m_playback = term != nullptr;
+    attach(term);
+    emit sessionChanged();
+    emit scrollChanged();
+    emit gridChanged();
+    update();
+}
+
+void TerminalView::setSession(Session *s)
+{
+    if (s == m_session) return;
+    m_session = s;
+    m_playback = false;
+    attach(s ? s->terminal() : nullptr);
     if (m_session) {
         const QVariantMap ssh = m_session->connection().value("ssh").toMap();
         if (ssh.value("fontSize").toInt() > 0) setFontSize(ssh.value("fontSize").toInt());
@@ -74,6 +100,11 @@ void TerminalView::updateStyle()
 void TerminalView::updateGrid()
 {
     if (!m_term || width() <= 0 || height() <= 0) return;
+    if (m_playback) { // shown at the size it has, scaled to fit
+        emit gridChanged();
+        update();
+        return;
+    }
     const int cols = qMax(10, int((width() - 2 * kPadding) / m_style.cellWidth));
     const int rows = qMax(2, int((height() - 2 * kPadding) / m_style.cellHeight));
     if (m_session) m_session->setTerminalSize(rows, cols);
@@ -95,17 +126,31 @@ void TerminalView::paint(QPainter *p)
     if (!m_term) return;
     p->setRenderHint(QPainter::TextAntialiasing, true);
     p->translate(kPadding, kPadding);
+    const qreal scale = viewScale();
+    if (scale < 1) {
+        p->setRenderHint(QPainter::SmoothPixmapTransform, true);
+        p->scale(scale, scale);
+    }
     Terminal::Style style = m_style;
     style.focused = hasActiveFocus();
     style.cursorOn = m_blinkOn || !hasActiveFocus();
     m_term->paint(p, style);
 }
 
+qreal TerminalView::viewScale() const
+{
+    if (!m_playback || !m_term) return 1;
+    const qreal w = m_term->cols() * m_style.cellWidth, h = m_term->rows() * m_style.cellHeight;
+    if (w <= 0 || h <= 0) return 1;
+    return qMin<qreal>(1, qMin((width() - 2 * kPadding) / w, (height() - 2 * kPadding) / h));
+}
+
 QPoint TerminalView::cellAt(const QPointF &pos) const
 {
     if (!m_term) return {};
-    const int col = qBound(0, int(qFloor((pos.x() - kPadding) / m_style.cellWidth + 0.5)), m_term->cols());
-    const int row = qBound(0, int((pos.y() - kPadding) / m_style.cellHeight), m_term->rows() - 1);
+    const qreal s = qMax<qreal>(viewScale(), 0.05);
+    const int col = qBound(0, int(qFloor((pos.x() - kPadding) / s / m_style.cellWidth + 0.5)), m_term->cols());
+    const int row = qBound(0, int((pos.y() - kPadding) / s / m_style.cellHeight), m_term->rows() - 1);
     return QPoint(col, row);
 }
 
@@ -158,7 +203,7 @@ bool TerminalView::event(QEvent *e)
 {
     // Let the terminal have Ctrl-keys (Ctrl+K, Ctrl+N…) instead of the app's
     // shortcuts; the app keeps Command (macOS) or Ctrl+Shift (elsewhere).
-    if (e->type() == QEvent::ShortcutOverride) {
+    if (e->type() == QEvent::ShortcutOverride && !m_playback) {
         auto *ke = static_cast<QKeyEvent *>(e);
 #ifdef Q_OS_MACOS
         const bool appShortcut = ke->modifiers() & Qt::MetaModifier;
@@ -172,7 +217,9 @@ bool TerminalView::event(QEvent *e)
 
 void TerminalView::keyPressEvent(QKeyEvent *e)
 {
-    if (!m_term || !m_session) return;
+    // A played-back screen only takes the app's own shortcuts (copy, text
+    // size); other keys go on to the player (space, arrows).
+    if (!m_term || (!m_session && !m_playback)) { e->ignore(); return; }
     const Qt::KeyboardModifiers m = e->modifiers();
     const int key = e->key();
 
@@ -189,7 +236,7 @@ void TerminalView::keyPressEvent(QKeyEvent *e)
         case Qt::Key_Plus: case Qt::Key_Equal: setFontSize(m_fontSize + 1); break;
         case Qt::Key_Minus: case Qt::Key_Underscore: setFontSize(m_fontSize - 1); break;
         case Qt::Key_0: case Qt::Key_ParenRight: {
-            const int saved = m_session->connection().value("ssh").toMap().value("fontSize").toInt();
+            const int saved = m_session ? m_session->connection().value("ssh").toMap().value("fontSize").toInt() : 0;
             setFontSize(saved > 0 ? saved : 13);
             break;
         }
@@ -204,6 +251,7 @@ void TerminalView::keyPressEvent(QKeyEvent *e)
         e->accept();
         return;
     }
+    if (!m_session) { e->ignore(); return; }
     if (m_session->viewOnly() || m_session->statusValue() != Session::Status::Connected) { e->accept(); return; }
 
     // Shift+PageUp/Down scroll back, like most terminals.
@@ -350,7 +398,7 @@ void TerminalView::mouseDoubleClickEvent(QMouseEvent *e)
         return;
     }
     const QPointF p = e->position();
-    const int col = qBound(0, int((p.x() - kPadding) / m_style.cellWidth), m_term->cols() - 1);
+    const int col = qBound(0, int((p.x() - kPadding) / qMax<qreal>(viewScale(), 0.05) / m_style.cellWidth), m_term->cols() - 1);
     m_selecting = true;
     m_term->startSelection(cellAt(p).y(), col, true);
     e->accept();

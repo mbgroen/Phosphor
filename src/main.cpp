@@ -26,16 +26,19 @@
 #include "terminal/TerminalView.h"
 #include "sessions/SessionManager.h"
 #include "sessions/SessionRecorder.h"
+#include "sessions/CastPlayer.h"
 
 namespace {
 
-// Console files (.vv) and connection files (.phr) opened from Finder:
+// Console files (.vv), connection files (.phr) and terminal recordings
+// (.cast) opened from Finder:
 // macOS hands them over as events, also at launch. Windows and Linux pass
 // them on the command line.
 class FileOpener : public QObject
 {
 public:
-    FileOpener(SessionManager *sessions, ConnectionTransfer *transfer) : m_sessions(sessions), m_transfer(transfer) {}
+    FileOpener(SessionManager *sessions, ConnectionTransfer *transfer, Recordings *recordings)
+        : m_sessions(sessions), m_transfer(transfer), m_recordings(recordings) {}
     // Until the window exists there's nothing to show a session in.
     void setReady()
     {
@@ -46,8 +49,10 @@ public:
     void open(const QString &path)
     {
         const bool console = path.endsWith(QLatin1String(".vv"), Qt::CaseInsensitive);
-        if (!console && !path.endsWith(QLatin1String(".phr"), Qt::CaseInsensitive)) return;
+        const bool recording = Recordings::isRecording(path);
+        if (!console && !recording && !path.endsWith(QLatin1String(".phr"), Qt::CaseInsensitive)) return;
         if (!m_ready) m_pending << path;
+        else if (recording) m_recordings->open(path);
         else if (console) m_sessions->openExternalFile(path);
         else m_transfer->openExternal(path);
     }
@@ -65,6 +70,7 @@ protected:
 private:
     SessionManager *m_sessions;
     ConnectionTransfer *m_transfer;
+    Recordings *m_recordings;
     QStringList m_pending;
     bool m_ready = false;
 };
@@ -112,7 +118,8 @@ int main(int argc, char *argv[])
     ConnectionTransfer transfer(&connections, &credentials);
     ConnectionSync sync(&connections);
     Updater updater;
-    FileOpener opener(&sessions, &transfer);
+    Recordings recordings;
+    FileOpener opener(&sessions, &transfer, &recordings);
     app.installEventFilter(&opener);
     for (const QString &arg : QCoreApplication::arguments().mid(1)) // Linux desktops may pass file:// URLs
         opener.open(arg.startsWith(QLatin1String("file:")) ? QUrl(arg).toLocalFile() : arg);
@@ -121,6 +128,7 @@ int main(int argc, char *argv[])
     qmlRegisterType<RemoteView>("Phosphor.Core", 1, 0, "RemoteView");
     qmlRegisterType<TerminalView>("Phosphor.Core", 1, 0, "TerminalView");
     qmlRegisterType<SessionRecorder>("Phosphor.Core", 1, 0, "SessionRecorder");
+    qmlRegisterType<CastPlayer>("Phosphor.Core", 1, 0, "CastPlayer");
 
     QQmlApplicationEngine engine;
     engine.addImageProvider(QStringLiteral("preview"), previews);
@@ -139,6 +147,7 @@ int main(int argc, char *argv[])
     ctx->setContextProperty(QStringLiteral("Transfer"), &transfer);
     ctx->setContextProperty(QStringLiteral("Sync"), &sync);
     ctx->setContextProperty(QStringLiteral("Updates"), &updater);
+    ctx->setContextProperty(QStringLiteral("Recordings"), &recordings);
     ctx->setContextProperty(QStringLiteral("AppVersion"), QStringLiteral(PHOSPHOR_VERSION));
 
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &sessions, &SessionManager::closeAll);
