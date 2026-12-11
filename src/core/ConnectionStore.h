@@ -20,6 +20,7 @@ class ConnectionStore : public QAbstractListModel
     Q_PROPERTY(int recentCount READ recentCount NOTIFY countsChanged)
     Q_PROPERTY(QVariantList groups READ groups NOTIFY countsChanged)
     Q_PROPERTY(QVariantMap protoCounts READ protoCounts NOTIFY countsChanged)
+    Q_PROPERTY(int onlineCount READ onlineCount NOTIFY onlineCountChanged)
 
 public:
     enum Roles {
@@ -54,6 +55,7 @@ public:
     int recentCount() const;
     QVariantList groups() const;
     QVariantMap protoCounts() const;
+    int onlineCount() const; // saved connections whose computer answers right now
 
     // Live reachability from the background prober (kept in memory only).
     void setReachable(const QString &id, const QString &state);
@@ -106,6 +108,7 @@ public:
 
 signals:
     void countsChanged();
+    void onlineCountChanged();
     // You added, changed or removed a connection here (not a sync).
     void edited();
 

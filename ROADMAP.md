@@ -85,47 +85,6 @@ features are added (0.2.0), and the third for fixes only (0.2.1).
 - **The Screen previews switch fits the Settings window** (it stuck out past
   the right edge).
 
-## 0.3.0 (released)
-
-- **Play terminal recordings in Phosphor.** SSH and serial recordings
-  (`.cast`, also those made with asciinema) play in Phosphor's own terminal
-  screen: play and pause, a timeline to jump through the session, speed from
-  ½× to 8×, and long pauses skipped. The text can be selected and copied.
-  A recording opens with a double-click on the file, or with **Play** in the
-  message that appears when a recording is saved.
-- **Updates from within Phosphor.** Once a day Phosphor asks GitHub
-  whether there's a newer release (nothing about you or your connections
-  is sent; Settings › Updates turns it off or checks now). A new version is
-  downloaded in the background and installed only if its signature (Ed25519,
-  made when it was built) and checksum are right. A banner above the
-  connection list offers **Restart to Update**, **What's New** and **Skip
-  This Version**; nothing appears over a session, and with sessions open
-  the update waits until you quit. On a Mac the app replaces itself, on
-  Windows the installer runs silently, and on Linux the AppImage replaces
-  itself. The portable Windows version only says a new version is out.
-  Versions from before 0.3.0 have to be updated by hand once.
-
-## 0.2.2 (released)
-
-Two small fixes in the session toolbar:
-
-- **A clearer Ctrl+Alt+Del button.** Its icon was a keyboard, which looks
-  like the button for an on-screen keyboard, so it was easy to send
-  Ctrl+Alt+Del by mistake. It now shows three keys: Ctrl, with Del and Alt
-  below it.
-- **One full-screen button with two sessions side by side.** Each half
-  showed its own full-screen button, and in full screen both showed the
-  arrows to go back, while it's the whole window that goes full screen.
-  Now only the right half shows it, in the window's top-right corner.
-
-## 0.2.1 (released)
-
-- **Video recording on a Mac.** Recording a VNC, RDP or SPICE session to
-  video didn't work on macOS: the Qt that Phosphor is built with can't
-  encode the app's own pictures there, so 0.2.0 offered recording only for
-  terminals on a Mac. Videos are now written with Apple's AVFoundation
-  (H.264 in an MP4 file), and the ● button is back for every session.
-
 ## 0.2.0 (released)
 
 - **The VNC remote screen can follow the window**, as RDP already does: a
@@ -157,6 +116,58 @@ Two small fixes in the session toolbar:
   a video file (MP4 where the system can write H.264), SSH and serial to an
   asciinema file. Saved under Movies › Phosphor (Videos on Windows and
   Linux), with a link to show it when it's done.
+
+## 0.2.1 (released)
+
+- **Video recording on a Mac.** Recording a VNC, RDP or SPICE session to
+  video didn't work on macOS: the Qt that Phosphor is built with can't
+  encode the app's own pictures there, so 0.2.0 offered recording only for
+  terminals on a Mac. Videos are now written with Apple's AVFoundation
+  (H.264 in an MP4 file), and the ● button is back for every session.
+
+## 0.2.2 (released)
+
+Two small fixes in the session toolbar:
+
+- **A clearer Ctrl+Alt+Del button.** Its icon was a keyboard, which looks
+  like the button for an on-screen keyboard, so it was easy to send
+  Ctrl+Alt+Del by mistake. It now shows three keys: Ctrl, with Del and Alt
+  below it.
+- **One full-screen button with two sessions side by side.** Each half
+  showed its own full-screen button, and in full screen both showed the
+  arrows to go back, while it's the whole window that goes full screen.
+  Now only the right half shows it, in the window's top-right corner.
+
+## 0.3.0 (released)
+
+- **Play terminal recordings in Phosphor.** SSH and serial recordings
+  (`.cast`, also those made with asciinema) play in Phosphor's own terminal
+  screen: play and pause, a timeline to jump through the session, speed from
+  ½× to 8×, and long pauses skipped. The text can be selected and copied.
+  A recording opens with a double-click on the file, or with **Play** in the
+  message that appears when a recording is saved.
+- **Updates from within Phosphor.** Once a day Phosphor asks GitHub
+  whether there's a newer release (nothing about you or your connections
+  is sent; Settings › Updates turns it off or checks now). A new version is
+  downloaded in the background and installed only if its signature (Ed25519,
+  made when it was built) and checksum are right. A banner above the
+  connection list offers **Restart to Update**, **What's New** and **Skip
+  This Version**; nothing appears over a session, and with sessions open
+  the update waits until you quit. On a Mac the app replaces itself, on
+  Windows the installer runs silently, and on Linux the AppImage replaces
+  itself. The portable Windows version only says a new version is out.
+  Versions from before 0.3.0 have to be updated by hand once.
+
+## 0.4.0 (released)
+
+- **Show only the computers that are online.** An **Online** chip next to
+  the protocol filters on the home screen hides every computer that doesn't
+  answer right now. It works in every section (All, Favorites, Recently
+  used, groups), in cards and list view, and together with search and the
+  protocol chips. The list follows along as computers come and go, and
+  Phosphor remembers the choice. When it hides everything, the empty list
+  says so and offers **Show Offline Computers Too**.
+- **New screenshots** in the README, and a picture of the recording player.
 
 ## Later
 

@@ -14,6 +14,7 @@ Preferences::Preferences(QObject *parent)
     m_savePreviews = s.value(QStringLiteral("savePreviews"), true).toBool();
     m_view = s.value(QStringLiteral("view"), QStringLiteral("cards")).toString() == QLatin1String("list")
                  ? QStringLiteral("list") : QStringLiteral("cards");
+    m_onlineOnly = s.value(QStringLiteral("onlineOnly"), false).toBool();
     s.remove(QStringLiteral("accent")); // the amber accent of 0.1.4–0.1.6
     apply();
 }
@@ -43,6 +44,14 @@ void Preferences::setView(const QString &view)
     m_view = v;
     QSettings().setValue(QStringLiteral("view"), v);
     emit viewChanged();
+}
+
+void Preferences::setOnlineOnly(bool on)
+{
+    if (on == m_onlineOnly) return;
+    m_onlineOnly = on;
+    QSettings().setValue(QStringLiteral("onlineOnly"), on);
+    emit onlineOnlyChanged();
 }
 
 void Preferences::apply()

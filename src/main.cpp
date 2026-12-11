@@ -115,6 +115,9 @@ int main(int argc, char *argv[])
     SshKeys sshKeys;
     SerialPorts serialPorts;
     filter.setSourceModel(&connections);
+    filter.setOnlineOnly(prefs.onlineOnly());
+    QObject::connect(&prefs, &Preferences::onlineOnlyChanged, &filter,
+                     [&] { filter.setOnlineOnly(prefs.onlineOnly()); });
     ConnectionTransfer transfer(&connections, &credentials);
     ConnectionSync sync(&connections);
     Updater updater;

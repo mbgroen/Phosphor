@@ -107,6 +107,8 @@ QVariantMap mergeDefaults(const QVariantMap &defaults, const QVariant &value)
 ConnectionStore::ConnectionStore(QObject *parent)
     : QAbstractListModel(parent)
 {
+    // Adding or removing a connection can change how many are online.
+    connect(this, &ConnectionStore::countsChanged, this, &ConnectionStore::onlineCountChanged);
     load();
 }
 
@@ -228,6 +230,16 @@ void ConnectionStore::setReachable(const QString &id, const QString &state)
     m_reachable.insert(id, state);
     const int i = indexOf(id);
     if (i >= 0) emit dataChanged(index(i), index(i), {ReachableRole});
+    emit onlineCountChanged();
+}
+
+int ConnectionStore::onlineCount() const
+{
+    int n = 0;
+    for (const QVariantMap &c : m_items)
+        if (m_reachable.value(c.value("id").toString()) == QLatin1String("online"))
+            ++n;
+    return n;
 }
 
 QString ConnectionStore::previewPath(const QString &id) const
