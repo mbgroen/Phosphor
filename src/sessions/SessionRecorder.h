@@ -10,6 +10,9 @@
 #include <QTimer>
 #include <QVideoFrame>
 
+#include <memory>
+
+class MacVideoWriter;
 class Session;
 class QMediaCaptureSession;
 class QMediaRecorder;
@@ -29,10 +32,9 @@ class SessionRecorder : public QObject
     Q_PROPERTY(bool recording READ recording NOTIFY recordingChanged)
     Q_PROPERTY(int seconds READ seconds NOTIFY secondsChanged)
     Q_PROPERTY(QString lastFile READ lastFile NOTIFY finished)
-    // Whether this build can record graphical sessions to video. Not on
-    // macOS yet: Homebrew's Qt has only Apple's media backend there, which
-    // can't take frames from the app (QVideoFrameInput); Qt's FFmpeg
-    // backend, on Windows and Linux, can. Terminals always record.
+    // Whether this build can record graphical sessions to video (on macOS
+    // with AVFoundation, elsewhere with Qt's FFmpeg backend). Terminals
+    // always record.
     Q_PROPERTY(bool videoAvailable READ videoAvailable CONSTANT)
 public:
     explicit SessionRecorder(QObject *parent = nullptr);
@@ -81,8 +83,15 @@ private:
     QMediaCaptureSession *m_capture = nullptr;
     QMediaRecorder *m_recorder = nullptr;
     QVideoFrameInput *m_input = nullptr;
+    // macOS: Qt's recorder there can't take the app's frames, so videos are
+    // written with AVFoundation (MacVideoWriter) instead.
+#if defined(Q_OS_MACOS)
+    std::unique_ptr<MacVideoWriter> m_mac;
+#endif
+    bool m_video = false;   // recording a graphical session
     QSize m_size;           // of the video; the session's picture is fitted into it
     QVideoFrame m_lastFrame;
+    QImage m_lastImage;     // the last picture, fitted to the video's size
     bool m_dirty = true;    // the picture changed since the last frame was made
     qint64 m_frameNumber = 0;
     QMetaObject::Connection m_frameConnection;

@@ -244,10 +244,9 @@ your system asks once whether you trust them:
   session log with duration and outcome.
 - **Zoom** any graphical session (fit, or 50% to 300%), remembered for each
   connection.
-- **Record a session** with the ● button: SSH and serial to an
-  [asciinema](https://asciinema.org) recording, and on Windows and Linux
-  VNC, RDP and SPICE to a video file (on a Mac that's still to come). Saved
-  in your Movies (Videos) folder, under Phosphor.
+- **Record a session** with the ● button: VNC, RDP and SPICE to a video
+  file, SSH and serial to an [asciinema](https://asciinema.org) recording.
+  Saved in your Movies (Videos) folder, under Phosphor.
 - Light and dark appearance, following your system.
 
 ## What works with what
@@ -329,11 +328,10 @@ Most computers need remote access switched on once.
 | Export files: passwords protected with Argon2id, strength hint, suggested password | ✅ new in 0.1.8 |
 | Connections kept in sync through a shared folder | ✅ new in 0.2.0, needs testing with more cloud folders |
 | Side by side: two sessions next to each other | ✅ new in 0.2.0 |
-| Session recording: asciinema for terminals; video on Windows and Linux | ✅ new in 0.2.0 |
+| Session recording: video, and asciinema for terminals | ✅ new in 0.2.0 (video on macOS since 0.2.1) |
 | Builds for macOS, Windows (installer and portable) and Linux (AppImage) | ✅ |
 | VNC over TLS ("SSL Encryption" on a Dell iDRAC, x11vnc `-ssl`) | 🔜 |
 | Wake-on-LAN, import from other clients, Telnet, Mosh | 🔜 |
-| Video recording on macOS | 🔜 |
 | Signed and notarized downloads | 🔜 |
 
 What comes next, and in which version, is in the [roadmap](ROADMAP.md).

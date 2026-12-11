@@ -85,6 +85,14 @@ features are added (0.2.0), and the third for fixes only (0.2.1).
 - **The Screen previews switch fits the Settings window** (it stuck out past
   the right edge).
 
+## 0.2.1
+
+- **Video recording on a Mac.** Recording a VNC, RDP or SPICE session to
+  video didn't work on macOS: the Qt that Phosphor is built with can't
+  encode the app's own pictures there, so 0.2.0 offered recording only for
+  terminals on a Mac. Videos are now written with Apple's AVFoundation
+  (H.264 in an MP4 file), and the ● button is back for every session.
+
 ## 0.2.0 (released)
 
 - **The VNC remote screen can follow the window**, as RDP already does: a
@@ -139,11 +147,6 @@ features are added (0.2.0), and the third for fixes only (0.2.1).
 - **RDP:** more testing of sound, microphone, shared folders, printers,
   several monitors and RD Gateway against different servers.
 - **More than two sessions side by side**, or as tabs.
-- **Video recording on a Mac.** Recording VNC, RDP and SPICE sessions to
-  video works on Windows and Linux; on macOS the Qt that Phosphor is built
-  with can't encode the app's own pictures. The plan is to write the video
-  with Apple's AVFoundation instead. Terminal recording already works on
-  every system.
 
 ### Downloads
 

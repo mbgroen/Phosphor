@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(Phosphor VERSION 0.2.0 LANGUAGES C CXX)
+project(Phosphor VERSION 0.2.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -8,6 +8,16 @@ set(CMAKE_AUTOMOC ON)
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 Svg Network SerialPort Multimedia)
 qt_standard_project_setup(REQUIRES 6.5)
+
+if(APPLE)
+    # Video recording on macOS: AVFoundation, from Objective-C++ with ARC
+    # (Qt's recorder there can't take the app's frames).
+    enable_language(OBJCXX)
+    set(PHOSPHOR_MAC_VIDEO src/sessions/MacVideoWriter.h src/sessions/MacVideoWriter.mm)
+    set_source_files_properties(src/sessions/MacVideoWriter.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
+    set(PHOSPHOR_MAC_VIDEO_LIBS "-framework AVFoundation" "-framework CoreMedia" "-framework CoreVideo"
+                                "-framework Foundation")
+endif()
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(VNCCLIENT REQUIRED IMPORTED_TARGET libvncclient)
@@ -159,6 +169,9 @@ target_include_directories(Phosphor PRIVATE src)
 if(APPLE)
     # Credentials lists the Keychain items older versions saved
     target_link_libraries(Phosphor PRIVATE "-framework Security" "-framework CoreFoundation")
+    # Session recording writes video with AVFoundation on macOS
+    target_sources(Phosphor PRIVATE ${PHOSPHOR_MAC_VIDEO})
+    target_link_libraries(Phosphor PRIVATE ${PHOSPHOR_MAC_VIDEO_LIBS})
 
     # Sign with the "Phosphor Code Signing" certificate when it's in the
     # Keychain, so the Keychain recognises every build as the same app and
@@ -352,6 +365,10 @@ add_executable(phosphor-recording-test EXCLUDE_FROM_ALL
 )
 target_include_directories(phosphor-recording-test PRIVATE src)
 target_link_libraries(phosphor-recording-test PRIVATE Qt6::Gui Qt6::Multimedia PkgConfig::VTERM)
+if(APPLE)
+    target_sources(phosphor-recording-test PRIVATE ${PHOSPHOR_MAC_VIDEO})
+    target_link_libraries(phosphor-recording-test PRIVATE ${PHOSPHOR_MAC_VIDEO_LIBS})
+endif()
 
 # Nearby computers over mDNS: cmake --build build --target phosphor-nearby-test
 add_executable(phosphor-nearby-test EXCLUDE_FROM_ALL
