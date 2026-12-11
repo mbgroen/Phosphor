@@ -82,7 +82,7 @@ something or to say what matters most to you.
 - **The Screen previews switch fits the Settings window** (it stuck out past
   the right edge).
 
-## 0.1.10 (next)
+## 0.1.10 (released)
 
 - **The VNC remote screen can follow the window**, as RDP already does: a
   new choice under Display › Scaling, for servers that allow it such as
@@ -97,7 +97,6 @@ something or to say what matters most to you.
 - **SPICE: self-signed certificates.** A TLS certificate this computer
   doesn't know (libvirt, oVirt, QEMU set up by hand) is shown for you to
   check, as for VNC and RDP, and remembered once you trust it.
-
 - **Side by side.** The ⧉ button in a session's toolbar shows two live
   sessions next to each other; the one you're working in is bright, the
   other dimmed. Drag the line between them to share the space.
