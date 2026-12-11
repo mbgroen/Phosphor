@@ -21,9 +21,9 @@ features are added (0.2.0), and the third for fixes only (0.2.1).
 - **Amber.** Settings › Appearance offers amber as well as phosphor green,
   in light and dark. The light-mode amber is dark enough to read as text.
 - **Clear message when a VNC server locks you out.** After too many failed
-  sign-ins a server refuses new attempts for a while. Phosphor now says
+  sign-ins a server refuses new attempts for a while. Phosphor used to say
   "couldn't reach", which sends you looking in the wrong place.
-- **Cancel an SSH connection at once.** Cancelling can take up to 15 seconds
+- **Cancel an SSH connection at once.** Cancelling could take up to 15 seconds
   while the server doesn't answer.
 - **VNC servers with only VeNCrypt and a self-signed certificate.** Ask
   before trusting the certificate, like Phosphor already does for server keys.
