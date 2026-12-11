@@ -147,6 +147,7 @@ qt_add_qml_module(Phosphor
         icons/folder-plus.svg
         icons/upload.svg
         icons/download.svg
+        icons/split.svg
 )
 
 target_include_directories(Phosphor PRIVATE src)
