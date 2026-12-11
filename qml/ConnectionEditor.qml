@@ -357,6 +357,10 @@ Popup {
                             model: Store.groups.map(g => g.name)
                             editText: editor.conn.group || ""
                             onEditTextChanged: if (editText !== (editor.conn.group || "")) editor.set("group", editText)
+                            // Picking from the list: Qt only copies the item into
+                            // the text when the index changes, and the first item
+                            // already counts as current, so choosing it did nothing.
+                            onActivated: (index) => editor.set("group", textAt(index))
                         }
                     }
                     FormRow {
