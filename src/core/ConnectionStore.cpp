@@ -43,6 +43,7 @@ QVariantMap defaultRdp()
         {"clipboard", true},
         {"audio", true},
         {"microphone", false},
+        {"printers", false},           // this computer's printers, in the remote session
         {"sharedFolder", ""},
         {"monitors", 1},       // 1-4 remote monitors side by side; the window shows one
         {"gateway", ""},

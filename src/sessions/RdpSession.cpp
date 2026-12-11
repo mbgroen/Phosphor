@@ -637,6 +637,14 @@ void RdpSession::configure(rdpContext *context)
     freerdp_settings_set_bool(s, FreeRDP_AudioPlayback, rdp.value("audio", true).toBool() ? TRUE : FALSE);
     freerdp_settings_set_bool(s, FreeRDP_AudioCapture, rdp.value("microphone").toBool() ? TRUE : FALSE);
 
+    // Printers: every printer this computer knows, the default one marked
+    // as such; the remote session prints to them as to its own.
+    if (rdp.value("printers").toBool()) {
+        freerdp_settings_set_bool(s, FreeRDP_RedirectPrinters, TRUE);
+        const char *params[] = {"printer"};
+        freerdp_client_add_device_channel(s, 1, params);
+    }
+
     const QString folder = rdp.value("sharedFolder").toString();
     if (!folder.isEmpty() && QFileInfo(folder).isDir()) {
         const QByteArray name = QFileInfo(folder).fileName().toUtf8();

@@ -621,6 +621,7 @@ Popup {
                                 OptCheck { group: "rdp"; key: "clipboard"; text: qsTr("Share clipboard") }
                                 OptCheck { group: "rdp"; key: "audio"; text: qsTr("Play remote sound on this computer") }
                                 OptCheck { group: "rdp"; key: "microphone"; text: qsTr("Use this computer's microphone") }
+                                OptCheck { group: "rdp"; key: "printers"; text: qsTr("Share this computer's printers") }
                             }
                         }
                         FormRow {
