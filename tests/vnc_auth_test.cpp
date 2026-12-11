@@ -10,6 +10,9 @@
 //   ok                                the session kept working for 3 seconds
 //                                     while we sent mouse moves and clipboard
 //   failed <message>                  the session ended with this error
+// With VNC_RESIZE=<width>x<height> the window is that size and the remote
+// desktop should follow it ("Resize the remote screen to the window"):
+//   resized <width>x<height>          the server changed its desktop to it
 // Exit status 0 for "ok". With VNC_EXPECT_FAIL=1 a failure is expected
 // (wrong password tests) and exit status 0 means it failed cleanly.
 
@@ -40,8 +43,15 @@ int main(int argc, char **argv)
         {"id", "test"}, {"name", "test"}, {"proto", "vnc"}, {"host", QString::fromUtf8(argv[1])},
         {"port", QString::fromUtf8(argv[2]).toInt()}, {"username", user},
         // VNC_AUTH: a sign-in method, as chosen under Advanced (default automatic)
-        {"vnc", QVariantMap{{"quality", "auto"}, {"auth", qEnvironmentVariable("VNC_AUTH", "automatic")}}},
+        {"vnc", QVariantMap{{"quality", "auto"}, {"auth", qEnvironmentVariable("VNC_AUTH", "automatic")},
+                            {"scaling", qEnvironmentVariableIsSet("VNC_RESIZE") ? "resize" : "fit"}}},
     };
+    QSize resizeTo;
+    if (qEnvironmentVariableIsSet("VNC_RESIZE")) {
+        const QStringList wh = qEnvironmentVariable("VNC_RESIZE").split(QLatin1Char('x'));
+        // Phosphor asks for even sizes.
+        if (wh.size() == 2) resizeTo = QSize(wh[0].toInt() & ~1, wh[1].toInt() & ~1);
+    }
 
     VncSession session(connection, password);
     int exitCode = 1;
@@ -77,6 +87,22 @@ int main(int argc, char **argv)
         if (!connected || pictured || session.frameImage().isNull()) return;
         pictured = true;
         printf("connected %dx%d\n", session.frameImage().width(), session.frameImage().height());
+        if (resizeTo.isValid()) {
+            // The window is this size; the desktop should follow within a second.
+            // The new picture arrives after the size change: look until it's there.
+            auto *poll = new QTimer(&app);
+            QObject::connect(poll, &QTimer::timeout, &app, [&, poll] {
+                const QSize now = session.frameImage().size();
+                if (now == resizeTo) { poll->stop(); printf("resized %dx%d\n", now.width(), now.height()); finish(0); }
+            });
+            poll->start(100);
+            session.setViewportSize(resizeTo, 1.0);
+            QTimer::singleShot(5000, &app, [&] {
+                printf("failed still %dx%d\n", session.frameImage().width(), session.frameImage().height());
+                finish(1);
+            });
+            return;
+        }
         // Keep traffic going both ways for a while, then call it good.
         auto *tick = new QTimer(&app);
         auto n = std::make_shared<int>(0);

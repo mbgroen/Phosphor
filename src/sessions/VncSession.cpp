@@ -2,6 +2,7 @@
 #include "VncRsaAes.h"
 #include "VncCertificate.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
@@ -177,7 +178,9 @@ VncSession::VncSession(const QVariantMap &connection, const QString &password, Q
 {
     const QVariantMap vnc = connection.value("vnc").toMap();
     m_viewOnly = vnc.value("viewOnly").toBool();
-    loadZoom(vnc.value("scaling").toString() == QLatin1String("actual") ? 1.0 : 0.0);
+    const QString scaling = vnc.value("scaling").toString();
+    m_resizeRemote = scaling == QLatin1String("resize");
+    loadZoom(scaling == QLatin1String("actual") ? 1.0 : 0.0);
 }
 
 VncSession::~VncSession()
@@ -389,6 +392,7 @@ void VncSession::run()
     bool lost = false;
     while (!m_stop) {
         drainInput(client);
+        maybeResize(client);
         // libvncclient reads ahead: a whole message may already be in its
         // buffer, and WaitForMessage only looks at the socket.
         const int n = client->buffered > 0 ? 1 : WaitForMessage(client, 20000); // 20 ms
@@ -719,6 +723,65 @@ void VncSession::drainInput(rfbClient *client)
         }
         }
     }
+}
+
+// ---------------------------------------------------------------- resizing
+
+void VncSession::setViewportSize(const QSize &devicePixels, qreal devicePixelRatio)
+{
+    if (!m_resizeRemote) return;
+    QMutexLocker lock(&m_viewMutex);
+    m_viewport = devicePixels;
+    m_dpr = devicePixelRatio > 0 ? devicePixelRatio : 1.0;
+    m_viewportChangedAt = QDateTime::currentMSecsSinceEpoch();
+}
+
+void VncSession::maybeResize(rfbClient *client)
+{
+    if (!m_resizeRemote) return;
+    // libvncclient keeps the server's screen layout once the server has sent
+    // one (ExtendedDesktopSize). Servers that never do can't be resized:
+    // their picture is scaled to fit instead.
+    if (client->screen.width == 0 || client->screen.height == 0) return;
+    QSize viewport;
+    qreal dpr = 1.0;
+    qint64 changedAt = 0;
+    {
+        QMutexLocker lock(&m_viewMutex);
+        viewport = m_viewport;
+        dpr = m_dpr;
+        changedAt = m_viewportChangedAt;
+    }
+    if (viewport.isEmpty()) return;
+    // Wait until the window has stopped moving for a moment.
+    if (QDateTime::currentMSecsSinceEpoch() - changedAt < 350) return;
+    // In points, not Retina pixels: a remote desktop doesn't know about the
+    // Mac's scale, and twice the pixels would make its text tiny. Even sizes
+    // keep some servers' encoders happy.
+    QSize want(qRound(viewport.width() / dpr) & ~1, qRound(viewport.height() / dpr) & ~1);
+    want = want.expandedTo(QSize(320, 240)).boundedTo(QSize(8192, 8192));
+    if (want == m_requested) return; // asked already (the server may have said no)
+    m_requested = want;
+    if (want == QSize(client->width, client->height)) return;
+
+    // SetDesktopSize with one screen covering the desktop. Our own message:
+    // libvncclient's SendExtDesktopSize leaves the screen's id, position and
+    // flags uninitialised, which servers then refuse.
+    rfbSetDesktopSizeMsg msg{};
+    msg.type = rfbSetDesktopSize;
+    msg.width = rfbClientSwap16IfLE(uint16_t(want.width()));
+    msg.height = rfbClientSwap16IfLE(uint16_t(want.height()));
+    msg.numberOfScreens = 1;
+    rfbExtDesktopScreen screen{};
+    screen.id = client->screen.id; // as the server sent it, already in its byte order
+    screen.x = 0;
+    screen.y = 0;
+    screen.width = msg.width;
+    screen.height = msg.height;
+    screen.flags = 0;
+    rfbClientLog("Asking for a %dx%d desktop\n", want.width(), want.height());
+    if (WriteToRFBServer(client, reinterpret_cast<char *>(&msg), sz_rfbSetDesktopSizeMsg))
+        WriteToRFBServer(client, reinterpret_cast<char *>(&screen), sz_rfbExtDesktopScreen);
 }
 
 // ---------------------------------------------------------------- RSA-AES
