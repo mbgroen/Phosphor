@@ -33,6 +33,7 @@ qt_add_executable(Phosphor
     src/core/ConnectionStore.h src/core/ConnectionStore.cpp
     src/core/SerialPorts.h src/core/SerialPorts.cpp
     src/core/ConnectionTransfer.h src/core/ConnectionTransfer.cpp
+    src/core/ConnectionSync.h src/core/ConnectionSync.cpp
     src/core/ConnectionFilter.h src/core/ConnectionFilter.cpp
     src/core/NetworkBrowser.h src/core/NetworkBrowser.cpp
     src/core/OpenSsl.h src/core/OpenSsl.cpp
@@ -148,6 +149,7 @@ qt_add_qml_module(Phosphor
         icons/folder-plus.svg
         icons/upload.svg
         icons/download.svg
+        icons/split.svg
 )
 
 target_include_directories(Phosphor PRIVATE src)
@@ -259,6 +261,17 @@ target_link_libraries(phosphor-transfer-test PRIVATE Qt6::Quick PkgConfig::LIBCR
 if(APPLE)
     target_link_libraries(phosphor-transfer-test PRIVATE "-framework Security" "-framework CoreFoundation")
 endif()
+
+# Keeping connections in sync through a folder: cmake --build build --target phosphor-sync-test
+add_executable(phosphor-sync-test EXCLUDE_FROM_ALL
+    tests/sync_test.cpp
+    src/core/ConnectionSync.h src/core/ConnectionSync.cpp
+    src/core/ConnectionStore.h src/core/ConnectionStore.cpp
+    src/core/PreviewCache.h src/core/PreviewCache.cpp
+    src/core/RdpFile.h src/core/RdpFile.cpp
+)
+target_include_directories(phosphor-sync-test PRIVATE src)
+target_link_libraries(phosphor-sync-test PRIVATE Qt6::Quick)
 
 # A serial console against a pseudo-terminal: cmake --build build --target phosphor-serial-test
 add_executable(phosphor-serial-test EXCLUDE_FROM_ALL

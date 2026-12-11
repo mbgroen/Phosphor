@@ -36,6 +36,9 @@ public:
     void sendCtrlAltDel() override;
     void sendClipboardText(const QString &text) override;
     void answerCertificate(int decision) override;
+    // With "Resize the remote screen to the window": ask the server for a
+    // desktop the size of the window (ExtendedDesktopSize), as RDP does.
+    void setViewportSize(const QSize &devicePixels, qreal devicePixelRatio) override;
 
     // libvncclient callbacks (static trampolines in the .cpp)
     char *onGetPassword();
@@ -68,6 +71,7 @@ private:
     // True when the next attempt should use it.
     bool trustCertificate();
     void drainInput(_rfbClient *client);
+    void maybeResize(_rfbClient *client);
     QString classifyFailure(QString *outcome) const;
     // Our own cancellable connect (see run()); the socket is shut down by
     // abortSocket() when the user cancels or closes the session.
@@ -82,6 +86,14 @@ private:
 
     QMutex m_inputMutex;
     QQueue<InputEvent> m_input;
+
+    // the window, for resizing the remote desktop to it
+    bool m_resizeRemote = false;
+    QMutex m_viewMutex;
+    QSize m_viewport;             // device pixels
+    qreal m_dpr = 1.0;
+    qint64 m_viewportChangedAt = 0;
+    QSize m_requested;            // the last size we asked for (protocol thread)
 
     // credentials handshake with the UI thread
     QMutex m_credMutex;

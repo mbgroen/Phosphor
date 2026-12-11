@@ -53,6 +53,12 @@ clip=$(docker exec phosphor-vnc bash -c "DISPLAY=:1 timeout 3 xclip -o -selectio
 wait
 if [ "$clip" = "phosphor test " ]; then echo "PASS clipboard through RA2"; else echo "FAIL clipboard through RA2: '$clip'"; failures=$((failures + 1)); fi
 
+# "Resize the remote screen to the window": the desktop follows the window,
+# also through the encrypted relay, and again when the window changes.
+check "resize to the window"            "resized 1280x720" env VNC_RESIZE=1280x720 "$BIN" 127.0.0.1 5903 tester phosphor
+check "resize through RA2"              "resized 1600x900" env VNC_RESIZE=1600x900 "$BIN" 127.0.0.1 5901 tester phosphor
+check "resize to an odd size (even)"    "resized 1280x720" env VNC_RESIZE=1281x721 "$BIN" 127.0.0.1 5902 tester phosphor-test
+
 # A trusted key isn't asked about again.
 rm -rf "$KEYS"
 check "trust a server key"              ok env VNC_TRUST=always "$BIN" 127.0.0.1 5903 tester phosphor

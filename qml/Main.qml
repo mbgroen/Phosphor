@@ -80,6 +80,34 @@ ApplicationWindow {
         select("session:" + sessionId)
     }
 
+    // Side by side: two live sessions next to each other, [left, right].
+    // It shows while you look at either of them; picking a third session
+    // shows that one alone, and coming back to one of the two shows both.
+    property var splitIds: []
+    property real splitRatio: 0.5
+    readonly property string currentSessionId: showingSession ? selection.substring(8) : ""
+    readonly property bool splitShown: splitIds.length === 2 && splitIds.indexOf(currentSessionId) >= 0
+    function showBeside(sessionId, otherId) {
+        splitIds = [sessionId, otherId]
+        splitRatio = 0.5
+        showSession(sessionId)
+    }
+    function showAlone(sessionId) {
+        splitIds = []
+        showSession(sessionId)
+    }
+    // Clicking into one of the two makes it the one you're working in.
+    onActiveFocusItemChanged: {
+        if (!splitShown) return
+        for (let it = activeFocusItem; it; it = it.parent) {
+            if (it.objectName === "sessionPage") {
+                const sid = it.session ? it.session.sessionId : ""
+                if (sid && sid !== currentSessionId && splitIds.indexOf(sid) >= 0) showSession(sid)
+                return
+            }
+        }
+    }
+
     function goHome() {
         select(ConnectionList.section)
     }
@@ -94,6 +122,18 @@ ApplicationWindow {
             else { openError.text = error; openError.open() }
         }
         function onOpenSessionsChanged() {
+            // Side by side ends when one of the two goes away; show the other.
+            if (window.splitIds.length === 2) {
+                const left = window.splitIds.filter(id => Sessions.session(id))
+                if (left.length < 2) {
+                    const wasShown = window.splitShown
+                    window.splitIds = []
+                    if (wasShown && left.length === 1 && !Sessions.session(window.currentSessionId)) {
+                        window.showSession(left[0])
+                        return
+                    }
+                }
+            }
             // If the session we were looking at went away, go back home.
             if (window.showingSession && !Sessions.session(window.selection.substring(8))) {
                 if (window.fullScreenForSession) window.leaveSessionFullScreen()
@@ -134,6 +174,7 @@ ApplicationWindow {
         }
         visible: window.sidebarOverlay ? x > -width : !(window.showingSession && window.sidebarHiddenInSession)
         selection: window.selection
+        besideSessionId: window.splitShown ? window.splitIds.filter(id => id !== window.currentSessionId)[0] : ""
         onSelected: (key) => { window.sidebarPeek = false; window.select(key) }
         onNewRequested: { window.sidebarPeek = false; editor.create("vnc", window.selection.startsWith("group:") ? { group: window.selection.substring(6) } : null) }
         onSettingsRequested: { window.sidebarPeek = false; settings.open() }
@@ -198,14 +239,52 @@ ApplicationWindow {
             model: Sessions
             SessionPage {
                 required property string sessionId
-                anchors.fill: parent
-                visible: window.selection === "session:" + sessionId
+                // Side by side: 0 = left, 1 = right, -1 = not in it
+                readonly property int splitIndex: window.splitShown ? window.splitIds.indexOf(sessionId) : -1
+                x: splitIndex === 1 ? splitDivider.x + splitDivider.width : 0
+                showSidebarButton: splitIndex !== 1
+                width: splitIndex === 0 ? splitDivider.x
+                     : splitIndex === 1 ? content.width - x : content.width
+                height: content.height
+                visible: splitIndex >= 0 || window.selection === "session:" + sessionId
+                inSplit: splitIndex >= 0
+                active: window.selection === "session:" + sessionId
                 session: Sessions.session(sessionId)
                 sidebarShown: window.sidebarOverlay ? window.sidebarPeek : sidebar.visible
                 fullScreen: window.visibility === Window.FullScreen
                 onClosed: Sessions.close(sessionId)
                 onToggleSidebar: window.toggleSidebar()
                 onToggleFullScreen: window.toggleSessionFullScreen()
+                onShowBeside: (otherId) => window.showBeside(sessionId, otherId)
+                onShowAlone: window.showAlone(sessionId)
+            }
+        }
+
+        // Side by side: a thin line between the two; drag it to share the
+        // space differently, double-click to share it evenly again. Each
+        // side keeps at least 320 points.
+        Rectangle {
+            id: splitDivider
+            readonly property int minPane: 320
+            visible: window.splitShown
+            z: 1
+            width: 1
+            x: Math.round(Math.max(minPane, Math.min(content.width - minPane - width, content.width * window.splitRatio)))
+            height: content.height
+            color: dividerMouse.containsMouse || dividerMouse.pressed ? PTheme.accent : "#2A3436"
+            MouseArea {
+                id: dividerMouse
+                anchors.fill: parent
+                anchors.leftMargin: -4
+                anchors.rightMargin: -4
+                hoverEnabled: true
+                cursorShape: Qt.SplitHCursor
+                onPositionChanged: (m) => {
+                    if (!pressed) return
+                    const px = mapToItem(content, m.x, 0).x
+                    window.splitRatio = Math.max(0, Math.min(1, px / content.width))
+                }
+                onDoubleClicked: window.splitRatio = 0.5
             }
         }
     }

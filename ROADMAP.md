@@ -84,6 +84,9 @@ something or to say what matters most to you.
 
 ## 0.1.10 (next)
 
+- **The VNC remote screen can follow the window**, as RDP already does: a
+  new choice under Display › Scaling, for servers that allow it such as
+  TigerVNC.
 - **SPICE: sound.** The virtual machine's sound plays on this computer, and
   its microphone can be used (off unless you turn it on). Under Devices &
   security.
@@ -111,9 +114,10 @@ something or to say what matters most to you.
 
 ### Sessions
 
-- **Remote resolution that follows the window** for VNC servers that allow
-  it (TigerVNC, wayvnc, RealVNC Server), as RDP already does. macOS Screen
-  Sharing doesn't let a VNC client change it; use zoom there.
+- **Remote resolution that follows the window on more VNC servers.** Phosphor
+  does it for TigerVNC; wayvnc (Raspberry Pi) numbers its screen in a way
+  the VNC library Phosphor uses doesn't accept yet. macOS Screen Sharing
+  doesn't let a VNC client change it; use zoom there.
 - **SPICE: USB devices** (a USB stick or security key in the virtual
   machine). Needs a driver on Windows and extra permissions on macOS, so it
   waits until that can be made painless.

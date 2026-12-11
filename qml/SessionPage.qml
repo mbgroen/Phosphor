@@ -6,11 +6,25 @@ import Phosphor.Core
 // for connecting, signing in and errors.
 Rectangle {
     id: page
+    objectName: "sessionPage" // Main finds the pane that has keyboard focus by this
     property Session session
     signal closed()
     signal toggleFullScreen()
     signal toggleSidebar()
+    // Side by side: show another live session next to this one, or this one alone again.
+    signal showBeside(string otherSessionId)
+    signal showAlone()
     property bool sidebarShown: true
+    // Side by side: shown next to another session, and whether this is the
+    // one you're working in (its shortcuts are the ones that answer).
+    property bool inSplit: false
+    property bool active: true
+    // Only the left one of two shows the sidebar button.
+    property bool showSidebarButton: true
+    // The pane you're not working in is dimmed, so it's always clear where typing goes.
+    readonly property real chromeOpacity: inSplit && !active ? 0.55 : 1
+    // Narrow (side by side): Disconnect shrinks to its ✕.
+    readonly property bool compact: width < 700
     readonly property bool canZoom: !isTerminal && session !== null
     readonly property var zoomLevels: [0.5, 0.75, 1, 1.25, 1.5, 2, 3]
 
@@ -44,17 +58,17 @@ Rectangle {
         setZoom(next)
     }
     Shortcut {
-        enabled: page.canZoom && page.visible
+        enabled: page.canZoom && page.visible && page.active
         sequences: Qt.platform.os === "osx" ? ["Meta+Alt+=", "Meta+Alt++"] : ["Ctrl+Alt+=", "Ctrl+Alt++"]
         onActivated: page.stepZoom(1)
     }
     Shortcut {
-        enabled: page.canZoom && page.visible
+        enabled: page.canZoom && page.visible && page.active
         sequences: Qt.platform.os === "osx" ? ["Meta+Alt+-"] : ["Ctrl+Alt+-"]
         onActivated: page.stepZoom(-1)
     }
     Shortcut {
-        enabled: page.canZoom && page.visible
+        enabled: page.canZoom && page.visible && page.active
         sequences: Qt.platform.os === "osx" ? ["Meta+Alt+0"] : ["Ctrl+Alt+0"]
         onActivated: page.setZoom(0)
     }
@@ -86,10 +100,19 @@ Rectangle {
         height: 46
         color: "#0B0E0F"
         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: "#1F2729" }
+        // Side by side: a line in the accent colour marks the session you're working in.
+        Rectangle {
+            visible: page.inSplit && page.active
+            anchors.bottom: parent.bottom
+            width: parent.width; height: 2
+            color: PTheme.accent
+        }
 
         ToolIcon {
             id: sidebarToggle
             x: 8
+            visible: page.showSidebarButton
+            opacity: page.chromeOpacity
             anchors.verticalCenter: parent.verticalCenter
             iconName: "sidebar"
             tip: page.sidebarShown ? qsTr("Hide sidebar") : qsTr("Show sidebar")
@@ -97,8 +120,9 @@ Rectangle {
         }
         Rectangle {
             id: stateDot
-            anchors.left: sidebarToggle.right
-            anchors.leftMargin: 10
+            anchors.left: sidebarToggle.visible ? sidebarToggle.right : parent.left
+            anchors.leftMargin: sidebarToggle.visible ? 10 : 16
+            opacity: page.chromeOpacity
             anchors.verticalCenter: parent.verticalCenter
             width: 8; height: 8; radius: 4
             color: page.status === "connected" ? PTheme.success
@@ -109,6 +133,10 @@ Rectangle {
             id: titleText
             anchors.left: stateDot.right
             anchors.leftMargin: 9
+            // Never under the buttons: shorten the name when the pane is narrow.
+            width: Math.min(implicitWidth, tools.x - x - 12)
+            elide: Text.ElideRight
+            opacity: page.chromeOpacity
             anchors.verticalCenter: parent.verticalCenter
             text: page.session ? page.session.name : ""
             font.pixelSize: PTheme.fontBody + 1
@@ -121,6 +149,7 @@ Rectangle {
             anchors.right: tools.left
             anchors.rightMargin: 12
             anchors.verticalCenter: parent.verticalCenter
+            opacity: page.chromeOpacity
             elide: Text.ElideRight
             text: {
                 if (!page.session) return ""
@@ -144,6 +173,7 @@ Rectangle {
             anchors.right: parent.right
             anchors.rightMargin: 8
             anchors.verticalCenter: parent.verticalCenter
+            opacity: page.chromeOpacity
             spacing: 2
             // Zoom: a menu with Fit and fixed sizes.
             Rectangle {
@@ -279,13 +309,37 @@ Rectangle {
                 onClicked: page.session.sendCtrlAltDel()
             }
             ToolIcon {
+                id: splitButton
+                visible: Sessions.count > 1 || page.inSplit
+                iconName: "split"
+                tip: page.inSplit ? qsTr("Show only this session") : qsTr("Side by side with another session")
+                checked: page.inSplit || splitMenu.opened
+                onClicked: page.inSplit ? page.showAlone() : splitMenu.popup(splitButton, 0, splitButton.height + 4)
+                Menu {
+                    id: splitMenu
+                    MenuItem { text: qsTr("Show beside this one:"); enabled: false }
+                    Repeater {
+                        model: Sessions
+                        MenuItem {
+                            required property string sessionId
+                            required property string name
+                            readonly property bool other: page.session !== null && sessionId !== page.session.sessionId
+                            visible: other
+                            height: other ? implicitHeight : 0
+                            text: name
+                            onTriggered: page.showBeside(sessionId)
+                        }
+                    }
+                }
+            }
+            ToolIcon {
                 iconName: page.fullScreen ? "collapse" : "expand"
                 tip: page.fullScreen ? qsTr("Exit full screen") : qsTr("Full screen")
                 onClicked: page.toggleFullScreen()
             }
             Rectangle { width: 1; height: 20; color: "#26302F"; anchors.verticalCenter: parent.verticalCenter }
             Rectangle {
-                width: discRow.implicitWidth + 20; height: 28
+                width: page.compact ? 28 : discRow.implicitWidth + 20; height: 28
                 radius: 14
                 anchors.verticalCenter: parent.verticalCenter
                 color: discMouse.containsMouse ? Qt.alpha(PTheme.danger, 0.22) : "transparent"
@@ -295,9 +349,12 @@ Rectangle {
                     anchors.centerIn: parent
                     spacing: 5
                     PIcon { name: "close"; size: 13; color: "#FF8A80"; anchors.verticalCenter: parent.verticalCenter }
-                    Text { text: qsTr("Disconnect"); font.pixelSize: PTheme.fontBody; color: "#FF8A80"; anchors.verticalCenter: parent.verticalCenter }
+                    Text { visible: !page.compact; text: qsTr("Disconnect"); font.pixelSize: PTheme.fontBody; color: "#FF8A80"; anchors.verticalCenter: parent.verticalCenter }
                 }
                 MouseArea { id: discMouse; anchors.fill: parent; hoverEnabled: true; onClicked: page.closed() }
+                ToolTip.visible: page.compact && discMouse.containsMouse
+                ToolTip.delay: 500
+                ToolTip.text: qsTr("Disconnect")
             }
         }
     }
@@ -323,6 +380,7 @@ Rectangle {
             id: view
             session: page.session
             focus: true
+            clickToActivate: page.inSplit && !page.active
             width: flick.fit ? flick.width : Math.max(flick.width, zoomedWidth)
             height: flick.fit ? flick.height : Math.max(flick.height, zoomedHeight)
             // Zoomed in: holding the pointer near an edge of the window
@@ -573,7 +631,9 @@ Rectangle {
         }
     }
 
-    onStatusChanged: if (status === "connected") (isTerminal ? term : view).forceActiveFocus()
+    // Connected: the keyboard goes there, unless it's the side-by-side pane
+    // you're not working in (that would take your typing away).
+    onStatusChanged: if (status === "connected" && (!inSplit || active)) (isTerminal ? term : view).forceActiveFocus()
 
     // Connecting / failed / unsupported overlay
     Column {

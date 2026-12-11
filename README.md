@@ -118,6 +118,9 @@ your system asks once whether you trust them:
   and remembered once you trust it.
 - Picture quality presets, encodings and compression, scaling, view-only mode,
   shared sessions, the remote cursor drawn locally, and a shared clipboard.
+- **The remote screen can follow the window** (Display › Scaling › Resize the
+  remote screen to the window) on servers that allow it, such as TigerVNC.
+  Other servers are scaled to fit.
 - **Files** beside the screen, over SSH to the same computer (Remote Login on
   a Mac): VNC itself has no standard way to move files. Phosphor uses your
   saved SSH connection to that computer, or the VNC account.
@@ -217,11 +220,18 @@ your system asks once whether you trust them:
 - Connections in groups, with favourites (click the star on a card), search,
   and a card or list view. Cards show a live preview of the session, and
   whether the computer is online.
+- **The same connections on all your computers**: in Settings, choose a
+  folder they share (iCloud Drive, Dropbox, OneDrive, a network share) and
+  Phosphor keeps them in sync. Passwords stay on each computer.
 - **Quick connect**: type `workstation.local`, `nas:5901`, `rdp desktop`,
   `ssh me@server`, `spice://vmhost:5900` or `serial` in the search field and
   press Return.
 - Several sessions open at once in the sidebar. **Recently used**, and a
   session log with duration and outcome.
+- **Side by side**: show two live sessions next to each other with the ⧉
+  button in a session's toolbar. The one you're working in is bright, the
+  other dimmed; click it to switch. Drag the line between them to share the
+  space differently.
 - **Zoom** any graphical session (fit, or 50% to 300%), remembered for each
   connection.
 - Light and dark appearance, following your system.
@@ -302,6 +312,7 @@ Most computers need remote access switched on once.
 | Serial consoles | ✅ new in 0.1.6 |
 | Export and import connections (`.phr` files) | ✅ new in 0.1.7 |
 | Export files: passwords protected with Argon2id, strength hint, suggested password | ✅ new in 0.1.8 |
+| Connections kept in sync through a shared folder | ✅ needs testing with more cloud folders |
 | Builds for macOS, Windows (installer and portable) and Linux (AppImage) | ✅ |
 | VNC over TLS ("SSL Encryption" on a Dell iDRAC, x11vnc `-ssl`) | 🔜 |
 | Wake-on-LAN, import from other clients, Telnet, Mosh | 🔜 |
@@ -389,6 +400,7 @@ cmake --build build --target phosphor-rdp-clipboard-test
 tests/rdp_clipboard_test.sh
 
 # VNC sign-in: every RSA-AES type against TigerVNC and wayvnc in Docker,
+# resizing the remote desktop to the window,
 # plus the AES-EAX test vectors and the encrypted relay
 docker build -t phosphor-vnc-test tests/vnc
 docker build -t phosphor-wayvnc-test tests/wayvnc
@@ -417,6 +429,9 @@ build/phosphor-nearby-test
 # password storage (under a test name in the keychain)
 cmake --build build --target phosphor-openssl-test phosphor-sshkeys-test phosphor-credentials-test
 build/phosphor-openssl-test && build/phosphor-sshkeys-test && build/phosphor-credentials-test
+
+# Keeping connections in sync through a folder (uses its own test store):
+cmake --build build --target phosphor-sync-test && build/phosphor-sync-test
 
 # Export and import: what goes in a .phr file, the password encryption,
 # and importing into a test store (your own list is never touched)

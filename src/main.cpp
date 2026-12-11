@@ -12,6 +12,7 @@
 #include "core/ConnectionFilter.h"
 #include "core/ConnectionStore.h"
 #include "core/ConnectionTransfer.h"
+#include "core/ConnectionSync.h"
 #include "core/Credentials.h"
 #include "core/HistoryStore.h"
 #include "core/NetworkBrowser.h"
@@ -107,6 +108,7 @@ int main(int argc, char *argv[])
     SerialPorts serialPorts;
     filter.setSourceModel(&connections);
     ConnectionTransfer transfer(&connections, &credentials);
+    ConnectionSync sync(&connections);
     FileOpener opener(&sessions, &transfer);
     app.installEventFilter(&opener);
     for (const QString &arg : QCoreApplication::arguments().mid(1)) // Linux desktops may pass file:// URLs
@@ -131,6 +133,7 @@ int main(int argc, char *argv[])
     ctx->setContextProperty(QStringLiteral("Nearby"), &nearby);
     ctx->setContextProperty(QStringLiteral("SerialPorts"), &serialPorts);
     ctx->setContextProperty(QStringLiteral("Transfer"), &transfer);
+    ctx->setContextProperty(QStringLiteral("Sync"), &sync);
     ctx->setContextProperty(QStringLiteral("AppVersion"), QStringLiteral(PHOSPHOR_VERSION));
 
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &sessions, &SessionManager::closeAll);
