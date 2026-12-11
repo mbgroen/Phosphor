@@ -8,6 +8,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
+#include <QSet>
 #include <QStandardPaths>
 #include <QUrl>
 #include <QUuid>
@@ -310,22 +311,43 @@ QVariantMap ConnectionStore::normalized(QVariantMap c) const
     return c;
 }
 
+namespace {
+// What a connection is, apart from when it was used or changed.
+QVariantMap content(QVariantMap c)
+{
+    c.remove("lastConnected");
+    c.remove("modified");
+    return c;
+}
+} // namespace
+
+QString ConnectionStore::nowStamp()
+{
+    return QDateTime::currentDateTimeUtc().toString(QStringLiteral("yyyy-MM-ddTHH:mm:ss.zzzZ"));
+}
+
 QString ConnectionStore::save(const QVariantMap &connection)
 {
     QVariantMap c = normalized(connection);
     const QString id = c.value("id").toString();
     const int i = indexOf(id);
+    bool changed = true;
     if (i >= 0) {
         c["lastConnected"] = c.contains("lastConnected") ? c["lastConnected"] : m_items[i].value("lastConnected");
+        changed = content(c) != content(m_items[i]);
+        c["modified"] = changed ? nowStamp() : m_items[i].value("modified");
         m_items[i] = c;
         emit dataChanged(index(i), index(i));
     } else {
+        c["modified"] = nowStamp();
+        m_deleted.remove(id);
         beginInsertRows({}, m_items.size(), m_items.size());
         m_items.append(c);
         endInsertRows();
     }
     persist();
     emit countsChanged();
+    if (changed) emit edited();
     return id;
 }
 
@@ -403,8 +425,10 @@ void ConnectionStore::remove(const QString &id)
     QFile::remove(previewPath(id));
     if (m_previews) m_previews->forget(id);
     m_reachable.remove(id);
+    m_deleted.insert(id, nowStamp());
     persist();
     emit countsChanged();
+    emit edited();
 }
 
 void ConnectionStore::toggleFavorite(const QString &id)
@@ -412,9 +436,11 @@ void ConnectionStore::toggleFavorite(const QString &id)
     const int i = indexOf(id);
     if (i < 0) return;
     m_items[i]["favorite"] = !m_items[i].value("favorite").toBool();
+    m_items[i]["modified"] = nowStamp();
     emit dataChanged(index(i), index(i));
     persist();
     emit countsChanged();
+    emit edited();
 }
 
 void ConnectionStore::clearRecent()
@@ -492,9 +518,15 @@ void ConnectionStore::load()
 {
     QFile f(filePath());
     if (!f.open(QIODevice::ReadOnly)) return;
-    const QJsonArray arr = QJsonDocument::fromJson(f.readAll()).object().value("connections").toArray();
+    const QJsonObject root = QJsonDocument::fromJson(f.readAll()).object();
+    const QJsonArray arr = root.value("connections").toArray();
     for (const QJsonValue &v : arr)
         m_items.append(normalized(v.toObject().toVariantMap()));
+    // Deletions are only needed until every computer has seen them.
+    const QString cutoff = QDateTime::currentDateTimeUtc().addDays(-180).toString(QStringLiteral("yyyy-MM-ddTHH:mm:ss.zzzZ"));
+    const QJsonObject deleted = root.value("deleted").toObject();
+    for (auto it = deleted.begin(); it != deleted.end(); ++it)
+        if (it.value().toString() >= cutoff) m_deleted.insert(it.key(), it.value().toString());
 }
 
 void ConnectionStore::persist() const
@@ -504,6 +536,75 @@ void ConnectionStore::persist() const
         arr.append(QJsonObject::fromVariantMap(c));
     QSaveFile f(filePath());
     if (!f.open(QIODevice::WriteOnly)) return;
-    f.write(QJsonDocument(QJsonObject{{"version", 1}, {"connections", arr}}).toJson());
+    QJsonObject deleted;
+    for (auto it = m_deleted.cbegin(); it != m_deleted.cend(); ++it) deleted.insert(it.key(), it.value());
+    QJsonObject root{{"version", 1}, {"connections", arr}};
+    if (!deleted.isEmpty()) root.insert("deleted", deleted);
+    f.write(QJsonDocument(root).toJson());
     f.commit();
+}
+
+QVariantMap ConnectionStore::syncSnapshot() const
+{
+    QVariantList list;
+    for (QVariantMap c : m_items) {
+        c.remove("lastConnected"); // when you used it here is yours alone
+        list.append(c);
+    }
+    QVariantMap deleted;
+    for (auto it = m_deleted.cbegin(); it != m_deleted.cend(); ++it) deleted.insert(it.key(), it.value());
+    return {{"connections", list}, {"deleted", deleted}};
+}
+
+bool ConnectionStore::applySync(const QVariantList &connections, const QVariantMap &deleted)
+{
+    bool changed = false;
+    // Their deletions: remember them, and remove ours unless we changed it since.
+    for (auto it = deleted.cbegin(); it != deleted.cend(); ++it) {
+        const QString when = it.value().toString();
+        if (when > m_deleted.value(it.key())) m_deleted.insert(it.key(), when);
+        const int i = indexOf(it.key());
+        if (i >= 0 && m_items[i].value("modified").toString() < when) {
+            beginRemoveRows({}, i, i);
+            m_items.removeAt(i);
+            endRemoveRows();
+            QFile::remove(previewPath(it.key()));
+            if (m_previews) m_previews->forget(it.key());
+            m_reachable.remove(it.key());
+            changed = true;
+        }
+    }
+    // Their connections: new ones, and newer versions of ours.
+    QSet<QString> theirIds;
+    for (const QVariant &v : connections) theirIds.insert(v.toMap().value("id").toString());
+    for (const QVariant &v : connections) {
+        QVariantMap c = v.toMap();
+        const QString id = c.value("id").toString();
+        const QString modified = c.value("modified").toString();
+        if (id.isEmpty()) continue;
+        if (m_deleted.contains(id) && m_deleted.value(id) >= modified) continue; // removed here later
+        c.remove("lastConnected");
+        c = normalized(c);
+        c["modified"] = modified;
+        const int i = indexOf(id);
+        if (i < 0) {
+            // Set up on both computers before syncing: keep one, don't add a twin.
+            const QString twin = findMatching(c);
+            if (!twin.isEmpty() && !theirIds.contains(twin)) continue;
+            beginInsertRows({}, m_items.size(), m_items.size());
+            m_items.append(c);
+            endInsertRows();
+            changed = true;
+        } else if (modified > m_items[i].value("modified").toString()) {
+            if (m_items[i].contains("lastConnected")) c["lastConnected"] = m_items[i].value("lastConnected");
+            m_items[i] = c;
+            emit dataChanged(index(i), index(i));
+            changed = true;
+        }
+    }
+    if (changed) {
+        persist();
+        emit countsChanged();
+    }
+    return changed;
 }

@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Dialogs
 
 // Settings: appearance, moving connections, screen previews and about.
 Popup {
@@ -119,6 +120,53 @@ Popup {
                     spacing: 8
                     PButton { iconName: "upload"; text: qsTr("Export…"); enabled: Store.count > 0; onClicked: panel.exportRequested() }
                     PButton { iconName: "download"; text: qsTr("Import…"); onClicked: panel.importRequested() }
+                }
+
+                // Or keep them the same everywhere, through a shared folder.
+                Text {
+                    width: parent.width
+                    topPadding: 8
+                    wrapMode: Text.WordWrap
+                    textFormat: Text.StyledText
+                    text: Sync.enabled
+                          ? qsTr("Kept in sync with your other computers through <b>%1</b>. Passwords stay on each computer.").arg(Sync.folderName)
+                          : qsTr("Or keep them the same on all your computers, through a folder they share, such as iCloud Drive or Dropbox. Passwords stay on each computer.")
+                    font.pixelSize: PTheme.fontBody
+                    color: PTheme.textSecondary
+                }
+                Text {
+                    width: parent.width
+                    visible: Sync.enabled && Sync.status !== ""
+                    wrapMode: Text.WordWrap
+                    text: Sync.status
+                    font.pixelSize: PTheme.fontSmall + 1
+                    color: Sync.problem ? PTheme.danger : PTheme.textTertiary
+                }
+                Row {
+                    spacing: 14
+                    PButton {
+                        visible: !Sync.enabled
+                        kind: "link"
+                        text: qsTr("Keep in sync through a folder…")
+                        onClicked: syncFolderDialog.open()
+                    }
+                    PButton {
+                        visible: Sync.enabled
+                        kind: "link"
+                        text: qsTr("Sync now")
+                        onClicked: Sync.syncNow()
+                    }
+                    PButton {
+                        visible: Sync.enabled
+                        kind: "link"
+                        text: qsTr("Stop syncing")
+                        onClicked: Sync.stop()
+                    }
+                }
+                FolderDialog {
+                    id: syncFolderDialog
+                    title: qsTr("Choose a folder your computers share")
+                    onAccepted: Sync.start(selectedFolder)
                 }
             }
 

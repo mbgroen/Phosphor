@@ -175,6 +175,12 @@ void RemoteView::sendPointer(const QPointF &pos)
 
 void RemoteView::mousePressEvent(QMouseEvent *e)
 {
+    if (m_clickToActivate) {
+        m_swallowClick = true;
+        forceActiveFocus(Qt::MouseFocusReason);
+        e->accept();
+        return;
+    }
     forceActiveFocus(Qt::MouseFocusReason);
     m_buttons = buttonMask(e->buttons());
     sendPointer(e->position());
@@ -183,6 +189,11 @@ void RemoteView::mousePressEvent(QMouseEvent *e)
 
 void RemoteView::mouseReleaseEvent(QMouseEvent *e)
 {
+    if (m_swallowClick) {
+        if (!e->buttons()) m_swallowClick = false;
+        e->accept();
+        return;
+    }
     m_buttons = buttonMask(e->buttons());
     sendPointer(e->position());
     e->accept();
@@ -190,6 +201,7 @@ void RemoteView::mouseReleaseEvent(QMouseEvent *e)
 
 void RemoteView::mouseMoveEvent(QMouseEvent *e)
 {
+    if (m_swallowClick) return;
     m_buttons = buttonMask(e->buttons());
     sendPointer(e->position());
 }

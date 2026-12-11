@@ -23,6 +23,9 @@ class RemoteView : public QQuickItem
     Q_PROPERTY(qreal shownScale READ shownScale NOTIFY layoutChanged)
     // Files from Finder are being dragged over the view (and it would take them).
     Q_PROPERTY(bool dropping READ dropping NOTIFY droppingChanged)
+    // Side by side, the pane you're not working in: a click only makes it
+    // the active one and doesn't reach the remote computer.
+    Q_PROPERTY(bool clickToActivate MEMBER m_clickToActivate NOTIFY clickToActivateChanged)
 
 public:
     explicit RemoteView(QQuickItem *parent = nullptr);
@@ -41,6 +44,7 @@ signals:
     void sessionChanged();
     void layoutChanged();
     void droppingChanged();
+    void clickToActivateChanged();
     // A pinch on the trackpad: zoom by `factor` around `pos` (our coordinates).
     void pinched(qreal factor, QPointF pos);
     // The pointer moved over the view (our coordinates), for edge scrolling.
@@ -74,6 +78,8 @@ private:
     QPointer<Session> m_session;
     bool m_frameDirty = true;
     int m_buttons = 0;
+    bool m_clickToActivate = false;
+    bool m_swallowClick = false; // the activating click, until its release
     QPointF m_lastPos;
     struct PressedKey { quint32 keysym; quint32 scan; quint32 vk; QString text; };
     QHash<int, PressedKey> m_pressed; // native code → what we sent, so key-up matches key-down
