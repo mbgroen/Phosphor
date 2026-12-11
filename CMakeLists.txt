@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Quick QuickControls2 Svg Network SerialPort)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Quick QuickControls2 Svg Network SerialPort Multimedia)
 qt_standard_project_setup(REQUIRES 6.5)
 
 find_package(PkgConfig REQUIRED)
@@ -57,6 +57,7 @@ qt_add_executable(Phosphor
     src/sessions/SerialSession.h src/sessions/SerialSession.cpp
     src/sessions/SpiceLoop.h src/sessions/SpiceLoop.cpp
     src/sessions/SpiceSession.h src/sessions/SpiceSession.cpp
+    src/sessions/SessionAudio.h src/sessions/SessionAudio.cpp
     src/terminal/Terminal.h src/terminal/Terminal.cpp
     src/sftp/SftpWorker.h src/sftp/SftpWorker.cpp
     src/sftp/FileBrowser.h src/sftp/FileBrowser.cpp
@@ -196,6 +197,7 @@ target_link_libraries(Phosphor PRIVATE
     Qt6::Svg
     Qt6::Network
     Qt6::SerialPort
+    Qt6::Multimedia
     PkgConfig::VNCCLIENT
     PkgConfig::LIBCRYPTO
     PkgConfig::SODIUM
@@ -331,10 +333,13 @@ add_executable(phosphor-spice-test EXCLUDE_FROM_ALL
     src/sessions/Session.h src/sessions/Session.cpp
     src/sessions/SpiceLoop.h src/sessions/SpiceLoop.cpp
     src/sessions/SpiceSession.h src/sessions/SpiceSession.cpp
+    src/sessions/SessionAudio.h src/sessions/SessionAudio.cpp
+    src/sessions/VncCertificate.h src/sessions/VncCertificate.cpp
+    src/core/AbortableSocket.h src/core/AbortableSocket.cpp
     src/sessions/KeyMap.h src/sessions/KeyMap.cpp
 )
 target_include_directories(phosphor-spice-test PRIVATE src)
-target_link_libraries(phosphor-spice-test PRIVATE Qt6::Gui PkgConfig::SPICE PkgConfig::FREERDP)
+target_link_libraries(phosphor-spice-test PRIVATE Qt6::Gui Qt6::Multimedia PkgConfig::SPICE PkgConfig::FREERDP PkgConfig::LIBCRYPTO)
 
 # Nearby computers over mDNS: cmake --build build --target phosphor-nearby-test
 add_executable(phosphor-nearby-test EXCLUDE_FROM_ALL
@@ -384,4 +389,5 @@ if(WIN32)
     target_link_libraries(Phosphor PRIVATE ws2_32)
     target_link_libraries(phosphor-vnc-auth-test PRIVATE ws2_32)
     target_link_libraries(phosphor-eax-test PRIVATE ws2_32)
+    target_link_libraries(phosphor-spice-test PRIVATE ws2_32)
 endif()

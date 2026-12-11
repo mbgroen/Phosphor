@@ -44,9 +44,15 @@ int main(int argc, char **argv)
                qPrintable(spice.value("proxy").toString().isEmpty() ? QStringLiteral("direct") : spice.value("proxy").toString()));
     } else if (argc >= 3) {
         password = argc > 3 ? QString::fromUtf8(argv[3]) : QString();
+        QVariantMap spice{{"resize", false}};
+        // SPICE_TLS=1: the port is a TLS port (and the only one).
+        if (qEnvironmentVariableIsSet("SPICE_TLS")) {
+            spice["tlsPort"] = QString::fromUtf8(argv[2]).toInt();
+            spice["tlsOnly"] = true;
+        }
         connection = {
             {"id", "test"}, {"name", "test"}, {"proto", "spice"}, {"host", QString::fromUtf8(argv[1])},
-            {"port", QString::fromUtf8(argv[2]).toInt()}, {"spice", QVariantMap{{"resize", false}}},
+            {"port", QString::fromUtf8(argv[2]).toInt()}, {"spice", spice},
         };
     } else {
         fprintf(stderr, "usage: %s host port [password] | %s file.vv\n", argv[0], argv[0]);
@@ -64,6 +70,14 @@ int main(int argc, char **argv)
         if (++asks > 1) { printf("failed %s\n", qPrintable(session.message())); session.cancelCredentials(); finish(expectFail ? 0 : 1); return; }
         printf("credentials\n");
         session.provideCredentials(QString(), password, false);
+    });
+    // A certificate this computer doesn't know: trust it, unless
+    // SPICE_DISTRUST says to refuse.
+    QObject::connect(&session, &Session::certificateRequested, [&] {
+        const QVariantMap c = session.certificate();
+        printf("certificate %s changed=%d\n", qPrintable(c.value("commonName").toString()), c.value("changed").toBool() ? 1 : 0);
+        session.answerCertificate(qEnvironmentVariableIsSet("SPICE_DISTRUST") ? 0 : 1);
+        if (qEnvironmentVariableIsSet("SPICE_DISTRUST")) finish(expectFail ? 0 : 1);
     });
     QObject::connect(&session, &Session::statusChanged, [&] {
         const auto st = session.statusValue();

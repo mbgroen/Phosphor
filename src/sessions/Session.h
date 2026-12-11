@@ -47,6 +47,10 @@ class Session : public QObject
     // The SSH connection this one goes through ("Connect through" a jump
     // host), while it's being set up or asks something; null without one.
     Q_PROPERTY(Session *tunnelSession READ tunnelSession CONSTANT)
+    // Remote screens: more than one when the computer has several monitors
+    // (SPICE); the window shows one of them at a time.
+    Q_PROPERTY(int displayCount READ displayCount NOTIFY displaysChanged)
+    Q_PROPERTY(int currentDisplay READ currentDisplay WRITE setCurrentDisplay NOTIFY displaysChanged)
 
 public:
     enum class Status { Connecting, Authenticating, Connected, Failed, Closed, Unsupported };
@@ -87,6 +91,9 @@ public:
     QString prompt() const { return m_prompt; }
     QVariantMap certificate() const { return m_certificate; }
     QString askKind() const { return m_askKind; }
+    int displayCount() const { return m_displayCount; }
+    int currentDisplay() const { return m_currentDisplay; }
+    virtual void setCurrentDisplay(int index) { Q_UNUSED(index) }
 
     virtual void start() = 0;
     Q_INVOKABLE virtual void stop() = 0;
@@ -177,6 +184,7 @@ signals:
     void passwordToRemember(const QString &connectionId, const QString &username, const QString &password);
     void finished();
     void filesSessionChanged();
+    void displaysChanged();
 
 protected:
     void setStatus(Status s, const QString &message = {}, const QString &outcome = {});
@@ -201,6 +209,8 @@ protected:
     QVariantMap m_certificate;
     QString m_askKind = QStringLiteral("password");
     QPointer<Session> m_filesSession;
+    int m_displayCount = 1;
+    int m_currentDisplay = 0;
 
     // Through a jump host: call at the start of start(). True means wait:
     // the tunnel is still connecting, and start() runs again once it's up.

@@ -137,6 +137,11 @@ your system asks once whether you trust them:
 - With the SPICE guest agent in the machine, its screen follows the window
   and the clipboard is shared. Drag files onto the window to copy them into
   the machine (its Downloads folder; the desktop on Windows).
+- Its sound plays here, and your microphone can be passed on. Up to four
+  monitors, shown one at a time (switch in the toolbar), and a shared folder
+  the machine opens as a drive (with spice-webdavd in it).
+- A self-signed TLS certificate (libvirt, oVirt) is shown for you to check
+  the first time, then remembered.
 
 ### Terminals and files: SSH and SFTP
 
@@ -241,7 +246,7 @@ your system asks once whether you trust them:
 | Shared clipboard: pictures and files | – | ✅ | – | – | – |
 | Copy files to the remote computer | ✅ ³ | ✅ | ✅ ² | ✅ | – |
 | Copy files from the remote computer | ✅ ³ | ✅ | – | ✅ | – |
-| Sound and microphone | – | ✅ | – | – | – |
+| Sound and microphone | – | ✅ | ✅ | – | – |
 | Encryption | RSA-AES, TLS | TLS, NLA | TLS | ✅ | local cable |
 | Checks the server's identity | server key | certificate | certificate | host key | – |
 | Password saved in the keychain | ✅ | ✅ | ✅ | ✅ (and key passphrases) | – |
@@ -300,6 +305,7 @@ Most computers need remote access switched on once.
 | VNC: Dell iDRAC, choice of sign-in method | ✅ needs testing against more servers |
 | SPICE: display, keyboard and mouse, password, TLS, `.vv` files (Proxmox) | ✅ |
 | SPICE: screen follows the window, clipboard, dragging files in | ✅ needs testing against more machines |
+| SPICE: sound, microphone, several monitors, shared folder, self-signed certificates | ✅ new, needs testing against more machines |
 | SSH terminal, sign-in, `~/.ssh/config`, host keys, SFTP file browser | ✅ |
 | Zoom for every graphical session | ✅ |
 | Connect through a jump host | ✅ new in 0.1.6 |
@@ -326,8 +332,10 @@ spice-gtk, which `scripts/build-spice.sh` builds).
 
 ```bash
 brew install qt cmake ninja pkg-config libvncserver qtkeychain freerdp libssh libvterm \
-    glib json-glib gstreamer pixman jpeg-turbo opus lz4 spice-protocol openssl@4 libsodium
-PKG_CONFIG_PATH="$(brew --prefix openssl@4)/lib/pkgconfig" scripts/build-spice.sh "$PWD/build-deps/spice"
+    glib json-glib gstreamer pixman jpeg-turbo opus lz4 spice-protocol openssl@4 libsodium \
+    libsoup libxml2 gettext
+PKG_CONFIG_PATH="$(brew --prefix openssl@4)/lib/pkgconfig:$(brew --prefix libxml2)/lib/pkgconfig" \
+    scripts/build-spice.sh "$PWD/build-deps/spice"
 export PKG_CONFIG_PATH="$PWD/build-deps/spice/lib/pkgconfig:$(brew --prefix openssl@4)/lib/pkgconfig"
 cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH="$(brew --prefix qt);$(brew --prefix qtkeychain)"
 cmake --build build
@@ -360,7 +368,7 @@ commands from the macOS section.
 Use the **UCRT64** shell of [MSYS2](https://www.msys2.org):
 
 ```bash
-pacman -S --needed zip mingw-w64-ucrt-x86_64-{toolchain,cmake,ninja,pkgconf,qt6-base,qt6-declarative,qt6-svg,qt6-serialport,qt6-tools,freerdp,libvncserver,libssh,libvterm,libsodium,qtkeychain,spice-gtk,nsis}
+pacman -S --needed zip mingw-w64-ucrt-x86_64-{toolchain,cmake,ninja,pkgconf,qt6-base,qt6-declarative,qt6-svg,qt6-serialport,qt6-multimedia,qt6-tools,freerdp,libvncserver,libssh,libvterm,libsodium,qtkeychain,spice-gtk,nsis}
 scripts/package-windows.sh    # -> dist/Phosphor-<version>-windows-x64-setup.exe and -portable.zip
 ```
 

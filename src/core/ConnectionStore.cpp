@@ -84,6 +84,11 @@ QVariantMap defaultSpice()
         {"viewOnly", false},
         {"tlsPort", 0},        // 0 = no TLS port
         {"proxy", ""},         // http://host:3128, as Proxmox uses
+        {"audio", true},       // play the guest's sound
+        {"microphone", false},
+        {"monitors", 1},       // ask the guest for this many (needs the agent)
+        {"sharedFolder", ""},  // a local folder the guest opens through spice-webdavd
+        {"sharedReadOnly", false},
     };
 }
 
