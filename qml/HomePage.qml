@@ -40,6 +40,8 @@ Rectangle {
     readonly property var parsed: query.length > 0 ? QuickConnect.parse(query) : ({})
     readonly property bool looksLikeAddress: parsed.host !== undefined && /[.:@\/\\]|^(vnc|rdp|ssh|spice)\s/i.test(query)
     readonly property bool cards: Prefs.view === "cards"
+    // The "Online" chip is what leaves this section empty.
+    readonly property bool offlineHidden: Prefs.onlineOnly && ConnectionList.count === 0 && ConnectionList.hiddenOffline > 0
 
     function focusSearch() { command.forceActiveFocus(); command.selectAll() }
 
@@ -315,6 +317,23 @@ Rectangle {
                         onClicked: ConnectionList.proto = modelData.k
                     }
                 }
+                // Combines with the protocol chips; remembered between launches.
+                Rectangle {
+                    width: 1; height: 16
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: PTheme.border
+                }
+                Chip {
+                    text: qsTr("Online")
+                    count: Store.onlineCount
+                    dotColor: PTheme.success
+                    on: Prefs.onlineOnly
+                    onClicked: Prefs.onlineOnly = !Prefs.onlineOnly
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 600
+                    ToolTip.text: Prefs.onlineOnly ? qsTr("Showing only computers that answer right now. Click to show all.")
+                                                   : qsTr("Show only computers that answer right now")
+                }
             }
 
             Row {
@@ -463,14 +482,18 @@ Rectangle {
             spacing: 10
             PIcon {
                 anchors.horizontalCenter: parent.horizontalCenter
-                name: page.query.length > 0 ? "search" : (page.section === "favorites" ? "star" : "grid")
+                name: page.query.length > 0 ? "search" : page.offlineHidden ? "pulse"
+                    : (page.section === "favorites" ? "star" : "grid")
                 size: 34
                 color: PTheme.textTertiary
             }
             Text {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
-                text: page.query.length > 0 ? qsTr("No saved connection matches “%1”").arg(page.query)
+                text: page.query.length > 0
+                    ? (ConnectionList.hiddenOffline > 0 ? qsTr("No online connection matches “%1”")
+                                                        : qsTr("No saved connection matches “%1”")).arg(page.query)
+                    : page.offlineHidden ? qsTr("Nothing online right now")
                     : page.section === "favorites" ? qsTr("No favorites yet")
                     : page.section === "recent" ? qsTr("Nothing used yet")
                     : ConnectionList.proto ? qsTr("No %1 connections here").arg(ConnectionList.proto.toUpperCase())
@@ -484,12 +507,20 @@ Rectangle {
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
                 text: page.query.length > 0
-                      ? (page.parsed.host !== undefined ? qsTr("Press Enter to connect to it as an address.") : "")
+                      ? (page.parsed.host !== undefined ? qsTr("Press Enter to connect to it as an address.")
+                         : ConnectionList.hiddenOffline > 0 ? qsTr("Matches that are offline are hidden.") : "")
+                      : page.offlineHidden ? qsTr("The computers here aren't answering, or haven't been checked yet.")
                       : page.section === "favorites" ? qsTr("Click the star on a connection to keep it here.")
                       : page.section === "recent" ? qsTr("Connections you open show up here, most recent first.")
                       : ""
                 font.pixelSize: PTheme.fontBody + 1
                 color: PTheme.textSecondary
+            }
+            PButton {
+                visible: Prefs.onlineOnly && ConnectionList.hiddenOffline > 0
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: qsTr("Show Offline Computers Too")
+                onClicked: Prefs.onlineOnly = false
             }
         }
     }
@@ -518,6 +549,7 @@ Rectangle {
         property bool on: false
         property string iconName: ""
         property color dotColor: "transparent"
+        readonly property alias hovered: chipMouse.containsMouse
         signal clicked()
         width: chipRow.implicitWidth + 22
         height: 28

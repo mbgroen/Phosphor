@@ -43,14 +43,47 @@ void ConnectionFilter::setSearch(const QString &s)
     emit countChanged();
 }
 
+void ConnectionFilter::setOnlineOnly(bool on)
+{
+    if (on == m_onlineOnly) return;
+    m_onlineOnly = on;
+    beginFilterChange();
+    endFilterChange();
+    emit onlineOnlyChanged();
+    emit countChanged();
+}
+
 QString ConnectionFilter::idAt(int row) const
 {
     return data(index(row, 0), ConnectionStore::IdRole).toString();
 }
 
+bool ConnectionFilter::isOnline(const QModelIndex &idx)
+{
+    return idx.data(ConnectionStore::ReachableRole).toString() == QLatin1String("online");
+}
+
+int ConnectionFilter::hiddenOffline() const
+{
+    if (!m_onlineOnly || !sourceModel()) return 0;
+    int n = 0;
+    for (int r = 0, rows = sourceModel()->rowCount(); r < rows; ++r) {
+        const QModelIndex idx = sourceModel()->index(r, 0);
+        if (!isOnline(idx) && acceptsIgnoringOnline(idx)) ++n;
+    }
+    return n;
+}
+
 bool ConnectionFilter::filterAcceptsRow(int sourceRow, const QModelIndex &sourceParent) const
 {
     const QModelIndex idx = sourceModel()->index(sourceRow, 0, sourceParent);
+    if (m_onlineOnly && !isOnline(idx)) // unknown (not checked yet) counts as not online
+        return false;
+    return acceptsIgnoringOnline(idx);
+}
+
+bool ConnectionFilter::acceptsIgnoringOnline(const QModelIndex &idx) const
+{
     if (m_section == QLatin1String("favorites") && !idx.data(ConnectionStore::FavoriteRole).toBool())
         return false;
     if (m_section.startsWith(QLatin1String("group:"))
