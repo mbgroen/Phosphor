@@ -142,10 +142,17 @@ Popup {
                         id: toggle
                         anchors.right: parent.right
                         anchors.top: parent.top
+                        // Only the drawn switch, no padding around it, so it
+                        // ends exactly at the right edge like the text above.
+                        padding: 0
+                        spacing: 0
+                        width: 38
+                        height: 22
                         checked: Prefs.savePreviews
                         onToggled: Prefs.savePreviews = checked
                         indicator: Rectangle {
-                            implicitWidth: 38; implicitHeight: 22
+                            x: 0; y: 0
+                            width: 38; height: 22
                             radius: 11
                             color: toggle.checked ? PTheme.accent : PTheme.borderStrong
                             Rectangle {
