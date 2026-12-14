@@ -1,15 +1,18 @@
 #pragma once
 
 #include <QObject>
+#include <QStringList>
 
 // App-wide preferences, remembered between runs.
 //  - mode: light / dark / follow the system. Sets Qt's colour scheme for the
 //    whole app, so window title bars and native dialogs follow too.
 //  - savePreviews: keep a small picture of each remote screen when a
 //    session ends, shown on the connection cards.
-//  - panAtEdges / showOverview (Advanced): moving around a zoomed-in
-//    remote screen, by holding the pointer near a window edge and with a
-//    small map of the whole screen in a corner. Both on by default.
+//  - panAtEdges / showOverview (in the zoom menu): moving around a
+//    zoomed-in remote screen, by holding the pointer near a window edge and
+//    with a small map of the whole screen in a corner. Both on by default.
+//  - collapsedSections: the sidebar sections that are folded up
+//    ("library", "groups", "live"). All open by default.
 class Preferences : public QObject
 {
     Q_OBJECT
@@ -19,6 +22,7 @@ class Preferences : public QObject
     Q_PROPERTY(bool onlineOnly READ onlineOnly WRITE setOnlineOnly NOTIFY onlineOnlyChanged)
     Q_PROPERTY(bool panAtEdges READ panAtEdges WRITE setPanAtEdges NOTIFY panAtEdgesChanged)
     Q_PROPERTY(bool showOverview READ showOverview WRITE setShowOverview NOTIFY showOverviewChanged)
+    Q_PROPERTY(QStringList collapsedSections READ collapsedSections NOTIFY collapsedSectionsChanged)
 
 public:
     explicit Preferences(QObject *parent = nullptr);
@@ -44,6 +48,10 @@ public:
     bool showOverview() const { return m_showOverview; }
     void setShowOverview(bool on);
 
+    // Sidebar sections folded up, remembered between runs.
+    QStringList collapsedSections() const { return m_collapsed; }
+    Q_INVOKABLE void setSectionCollapsed(const QString &section, bool collapsed);
+
 signals:
     void modeChanged();
     void savePreviewsChanged();
@@ -51,6 +59,7 @@ signals:
     void onlineOnlyChanged();
     void panAtEdgesChanged();
     void showOverviewChanged();
+    void collapsedSectionsChanged();
 
 private:
     void apply();
@@ -60,4 +69,5 @@ private:
     bool m_onlineOnly = false;
     bool m_panAtEdges = true;
     bool m_showOverview = true;
+    QStringList m_collapsed;
 };

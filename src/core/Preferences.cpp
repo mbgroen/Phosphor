@@ -17,6 +17,7 @@ Preferences::Preferences(QObject *parent)
     m_onlineOnly = s.value(QStringLiteral("onlineOnly"), false).toBool();
     m_panAtEdges = s.value(QStringLiteral("panAtEdges"), true).toBool();
     m_showOverview = s.value(QStringLiteral("showOverviewMap"), true).toBool();
+    m_collapsed = s.value(QStringLiteral("sidebarCollapsed")).toStringList();
     s.remove(QStringLiteral("accent")); // the amber accent of 0.1.4–0.1.6
     apply();
 }
@@ -81,4 +82,13 @@ void Preferences::apply()
         hints->setColorScheme(Qt::ColorScheme::Light);
     else
         hints->unsetColorScheme(); // follow the operating system
+}
+
+void Preferences::setSectionCollapsed(const QString &section, bool collapsed)
+{
+    if (collapsed == m_collapsed.contains(section)) return;
+    if (collapsed) m_collapsed.append(section);
+    else m_collapsed.removeAll(section);
+    QSettings().setValue(QStringLiteral("sidebarCollapsed"), m_collapsed);
+    emit collapsedSectionsChanged();
 }

@@ -198,6 +198,16 @@ Two small fixes in the session toolbar:
 - **Keyboard and screen readers** work on the home screen, sidebar, toolbars
   and editor.
 
+## 1.1.0 (released)
+
+- **Sidebar sections that fold up.** Click LIBRARY, GROUPS or LIVE to fold
+  the section up, and click again to open it; a folded section shows how
+  many it holds. Phosphor remembers which are folded. Dragging a connection
+  onto folded GROUPS opens it, and **+** opens it for the new group. Works
+  from the keyboard (Return, Space, ← and →) and with screen readers.
+- **README** brought up to date: Side by Side starts from the session's
+  **…** menu, and the missing keyboard shortcuts are listed.
+
 ## Later
 
 ### Getting there

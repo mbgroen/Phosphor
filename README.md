@@ -257,6 +257,10 @@ your system asks once whether you trust them:
   press Return.
 - Several sessions open at once in the sidebar. **Recently used**, and a
   session log with duration and outcome.
+- **Sidebar sections that fold up**: click LIBRARY, GROUPS or LIVE to fold
+  it, and again to open it, so a long list of groups or sessions still fits.
+  A folded section shows how many it holds, and Phosphor remembers which are
+  folded. Dragging a connection onto folded GROUPS opens it.
 - **Zoom** any graphical session (fit, or 50% to 300%), remembered for each
   connection. It enlarges the picture, so it works with every server. For
   RDP to Windows you can let Windows draw larger instead, which stays sharp
@@ -331,6 +335,7 @@ Most computers need remote access switched on once.
 | All shortcuts | ⌘/ | Ctrl+Shift+/ |
 | Move between connections, connect | arrow keys, Return | arrow keys, Return |
 | Star or unstar the selected connection | Space | Space |
+| Fold a sidebar section up or open it (LIBRARY, GROUPS, LIVE selected) | Return or Space, ← → | Return or Space, ← → |
 | The selected connection's menu (edit, move, delete) | ⌘⌫ or the Menu key | Shift+F10 or the Menu key |
 | Settings | ⌘, | Ctrl+, |
 | Zoom in, out (graphical sessions) | ⌥⌘+ ⌥⌘−, or pinch | Ctrl+Alt++ Ctrl+Alt+− |
@@ -372,6 +377,7 @@ Most computers need remote access switched on once.
 | Moving around a zoomed-in screen: edge panning, overview map, Fit ⇄ zoomed in | ✅ new in 1.0.0 |
 | Files panel beside RDP and SPICE sessions | ✅ new in 1.0.0 |
 | Same fonts on every system (Inter, JetBrains Mono), keyboard and screen-reader support | ✅ new in 1.0.0 |
+| Sidebar sections that fold up (Library, Groups, Live) | ✅ new in 1.1.0 |
 | Builds for macOS, Windows (installer and portable) and Linux (AppImage) | ✅ |
 | VNC over TLS from the first byte ("SSL Encryption" on a Dell iDRAC, x11vnc `-ssl`) | 🔜 |
 | Wake-on-LAN, import from other clients, Telnet, Mosh | 🔜 |

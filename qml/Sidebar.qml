@@ -3,7 +3,9 @@ import QtQuick.Controls.Basic
 import QtQuick.Dialogs
 
 // Left column: library sections, groups and the sessions that are live
-// right now (each with a small live picture of the remote screen).
+// right now (each with a small live picture of the remote screen). Each of
+// the three sections folds up with a click on its title, so a long list of
+// groups or sessions still fits; Phosphor remembers which are folded.
 Rectangle {
     id: sidebar
     // "all" | "favorites" | "recent" | "history" | "group:<name>" | "session:<id>"
@@ -126,7 +128,9 @@ Rectangle {
             width: parent.width
             spacing: 1
 
-            SectionTitle { text: qsTr("LIBRARY") }
+            SectionHeader { id: libraryHeader; section: "library"; title: qsTr("LIBRARY") }
+            Fold {
+            collapsed: libraryHeader.collapsed
             SidebarItem {
                 iconName: "grid"; label: qsTr("All connections"); count: Store.count
                 selected: sidebar.selection === "all"
@@ -155,19 +159,28 @@ Rectangle {
                 selected: sidebar.selection === "nearby"
                 onClicked: sidebar.selected("nearby")
             }
+            }
 
             // Groups: "+" makes one, double-click or right-click renames,
             // and connections can be dragged onto them.
-            Item {
+            SectionHeader {
                 id: groupsHeader
-                width: parent.width
-                height: groupsTitle.implicitHeight
+                section: "groups"
+                title: qsTr("GROUPS")
+                foldedCount: Store.groups.length
                 visible: Store.count > 0 || Store.groups.length > 0
-                HoverHandler { id: groupsHover }
-                SectionTitle { id: groupsTitle; text: qsTr("GROUPS") }
+                // Dragging a connection onto the folded title opens it, so
+                // it can still be dropped on a group.
+                DropArea {
+                    anchors.fill: parent
+                    keys: ["phosphor-connection"]
+                    onEntered: if (groupsHeader.collapsed) springOpen.start()
+                    onExited: springOpen.stop()
+                    Timer { id: springOpen; interval: 600; onTriggered: Prefs.setSectionCollapsed("groups", false) }
+                }
                 Rectangle {
                     id: addGroup
-                    visible: groupsHover.hovered || Store.groups.length === 0
+                    visible: groupsHeader.hovered || Store.groups.length === 0
                     anchors.right: parent.right
                     anchors.rightMargin: 4
                     anchors.bottom: parent.bottom
@@ -179,13 +192,18 @@ Rectangle {
                         id: addGroupMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        onClicked: sidebar.renaming = Store.addGroup()
+                        onClicked: {
+                            Prefs.setSectionCollapsed("groups", false)
+                            sidebar.renaming = Store.addGroup()
+                        }
                     }
                     ToolTip.visible: addGroupMouse.containsMouse
                     ToolTip.delay: 500
                     ToolTip.text: qsTr("New group")
                 }
             }
+            Fold {
+            collapsed: groupsHeader.collapsed
             Repeater {
                 model: Store.groups
                 SidebarItem {
@@ -217,40 +235,23 @@ Rectangle {
                     }
                 }
             }
+            }
 
             // Live sessions
-            Item {
-                width: parent.width
-                height: 34
+            SectionHeader {
+                id: liveHeader
+                section: "live"
+                title: qsTr("LIVE")
+                liveDot: true
+                foldedCount: Sessions.count
                 visible: Sessions.count > 0
-                Row {
-                    anchors.bottom: parent.bottom
-                    anchors.bottomMargin: 5
-                    x: 8
-                    spacing: 6
-                    Rectangle {
-                        width: 7; height: 7; radius: 3.5
-                        color: PTheme.success
-                        anchors.verticalCenter: parent.verticalCenter
-                        SequentialAnimation on opacity {
-                            loops: Animation.Infinite
-                            running: Sessions.count > 0
-                            NumberAnimation { to: 0.35; duration: 900; easing.type: Easing.InOutSine }
-                            NumberAnimation { to: 1; duration: 900; easing.type: Easing.InOutSine }
-                        }
-                    }
-                    Text {
-                        text: qsTr("LIVE")
-                        font.pixelSize: PTheme.fontSmall
-                        font.weight: Font.DemiBold
-                        font.letterSpacing: 0.8
-                        color: PTheme.textTertiary
-                    }
-                }
             }
+            Fold {
+            collapsed: liveHeader.collapsed
             Repeater {
                 model: Sessions
                 LiveItem {}
+            }
             }
         }
     }
@@ -332,14 +333,103 @@ Rectangle {
         onAccepted: sidebar.deleteGroup(group)
     }
 
-    component SectionTitle: Text {
-        topPadding: 16
-        bottomPadding: 5
-        leftPadding: 8
-        font.pixelSize: PTheme.fontSmall
-        font.weight: Font.DemiBold
-        font.letterSpacing: 0.8
-        color: PTheme.textTertiary
+    // A section's title. Click it (or Return / Space, or ← and →) to fold
+    // the section up or open it again. Folded, it says how many it holds.
+    component SectionHeader: Item {
+        id: header
+        property string section
+        property string title
+        property int foldedCount: -1
+        property bool liveDot: false
+        readonly property bool collapsed: Prefs.collapsedSections.indexOf(section) >= 0
+        readonly property bool hovered: headerHover.hovered
+        function toggle() { Prefs.setSectionCollapsed(section, !collapsed) }
+
+        width: parent ? parent.width : 200
+        height: 34
+        activeFocusOnTab: true
+        Accessible.role: Accessible.Button
+        Accessible.name: title.charAt(0) + title.slice(1).toLowerCase()
+        Accessible.description: collapsed ? qsTr("Folded up. Press to show.") : qsTr("Press to fold up.")
+        Accessible.expandable: true
+        Accessible.expanded: !collapsed
+        Accessible.onPressAction: toggle()
+        Accessible.onToggleAction: toggle()
+        Keys.onReturnPressed: toggle()
+        Keys.onSpacePressed: toggle()
+        Keys.onLeftPressed: Prefs.setSectionCollapsed(section, true)
+        Keys.onRightPressed: Prefs.setSectionCollapsed(section, false)
+
+        HoverHandler { id: headerHover }
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: header.toggle()
+        }
+        FocusRing { shown: header.activeFocus; gap: 0 }
+        ToolTip.visible: headerHover.hovered
+        ToolTip.delay: 900
+        ToolTip.text: header.collapsed ? qsTr("Show") : qsTr("Fold up")
+
+        Row {
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 5
+            x: 4
+            spacing: 5
+            PIcon {
+                name: "chevron"
+                size: 11
+                rotation: header.collapsed ? 0 : 90
+                Behavior on rotation { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                color: headerHover.hovered || header.activeFocus ? PTheme.textSecondary : PTheme.textTertiary
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Rectangle {
+                visible: header.liveDot
+                width: 7; height: 7; radius: 3.5
+                color: PTheme.success
+                anchors.verticalCenter: parent.verticalCenter
+                SequentialAnimation on opacity {
+                    loops: Animation.Infinite
+                    running: header.liveDot && header.visible
+                    NumberAnimation { to: 0.35; duration: 900; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 1; duration: 900; easing.type: Easing.InOutSine }
+                }
+            }
+            Text {
+                text: header.title
+                font.pixelSize: PTheme.fontSmall
+                font.weight: Font.DemiBold
+                font.letterSpacing: 0.8
+                color: headerHover.hovered || header.activeFocus ? PTheme.textSecondary : PTheme.textTertiary
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Text {
+                visible: header.collapsed && header.foldedCount > 0
+                text: header.foldedCount
+                font.pixelSize: PTheme.fontSmall
+                font.family: PTheme.monoFamily
+                color: PTheme.textTertiary
+                anchors.verticalCenter: parent.verticalCenter
+            }
+        }
+    }
+
+    // The items under a SectionHeader; slides shut when it's folded up.
+    component Fold: Item {
+        id: fold
+        property bool collapsed: false
+        default property alias content: inner.data
+        width: parent ? parent.width : 200
+        height: collapsed ? 0 : inner.implicitHeight
+        visible: height > 0
+        clip: true
+        Behavior on height { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+        Column {
+            id: inner
+            width: parent.width
+            spacing: 1
+        }
     }
 
     // One live session: small screen picture, name, state, and a close button
