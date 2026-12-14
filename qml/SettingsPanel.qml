@@ -278,14 +278,52 @@ Popup {
                 Column {
                     width: parent.width
                     spacing: 10
-                    PButton {
-                        kind: "link"
-                        text: (panel.advanced ? "▾ " : "▸ ") + qsTr("Advanced")
-                        onClicked: {
+                    // Disclosure: a chevron icon (the same in every font) that turns.
+                    Item {
+                        id: advancedToggle
+                        width: advRow.implicitWidth + 8
+                        height: 24
+                        activeFocusOnTab: true
+                        function toggle() {
                             panel.advanced = !panel.advanced
                             // Bring the settings that just opened into view.
                             if (panel.advanced) Qt.callLater(() => scroller.contentY = Math.max(0, scroller.contentHeight - scroller.height))
                         }
+                        Accessible.role: Accessible.Button
+                        Accessible.name: qsTr("Advanced")
+                        Accessible.checkable: true
+                        Accessible.checked: panel.advanced
+                        Accessible.onPressAction: toggle()
+                        Keys.onReturnPressed: toggle()
+                        Keys.onSpacePressed: toggle()
+                        FocusRing { shown: advancedToggle.activeFocus; gap: 0; cornerRadius: 4 }
+                        Row {
+                            id: advRow
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 4
+                            PIcon {
+                                name: "chevron"
+                                size: 14
+                                color: PTheme.accent
+                                rotation: panel.advanced ? 90 : 0
+                                Behavior on rotation { NumberAnimation { duration: 120 } }
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                            Text {
+                                text: qsTr("Advanced")
+                                font.pixelSize: PTheme.fontBody
+                                color: PTheme.accent
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                        }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: advancedToggle.toggle() }
+                    }
+                    Text {
+                        visible: panel.advanced
+                        text: qsTr("Zoomed-in sessions")
+                        font.pixelSize: PTheme.fontBody
+                        font.weight: Font.DemiBold
+                        color: PTheme.textSecondary
                     }
                     SwitchRow {
                         visible: panel.advanced

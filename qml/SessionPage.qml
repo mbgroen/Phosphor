@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtCore
 import Phosphor.Core
 
 // A live remote session: toolbar on top, remote screen below, and overlays
@@ -94,6 +95,32 @@ Rectangle {
         enabled: page.canZoom && page.visible && page.active
         sequences: Qt.platform.os === "osx" ? ["Meta+Alt+0"] : ["Ctrl+Alt+0"]
         onActivated: page.toggleFit(page.pointerAnchor())
+    }
+    // Move around a zoomed-in screen with the keyboard: half a window a press.
+    function panBy(fx, fy) {
+        if (!flick.scrolls) return
+        flick.contentX = Math.max(0, Math.min(flick.contentWidth - flick.width, flick.contentX + fx * flick.width / 2))
+        flick.contentY = Math.max(0, Math.min(flick.contentHeight - flick.height, flick.contentY + fy * flick.height / 2))
+    }
+    Shortcut {
+        enabled: flick.scrolls && page.visible && page.active
+        sequences: Qt.platform.os === "osx" ? ["Meta+Alt+Left"] : ["Ctrl+Alt+Left"]
+        onActivated: page.panBy(-1, 0)
+    }
+    Shortcut {
+        enabled: flick.scrolls && page.visible && page.active
+        sequences: Qt.platform.os === "osx" ? ["Meta+Alt+Right"] : ["Ctrl+Alt+Right"]
+        onActivated: page.panBy(1, 0)
+    }
+    Shortcut {
+        enabled: flick.scrolls && page.visible && page.active
+        sequences: Qt.platform.os === "osx" ? ["Meta+Alt+Up"] : ["Ctrl+Alt+Up"]
+        onActivated: page.panBy(0, -1)
+    }
+    Shortcut {
+        enabled: flick.scrolls && page.visible && page.active
+        sequences: Qt.platform.os === "osx" ? ["Meta+Alt+Down"] : ["Ctrl+Alt+Down"]
+        onActivated: page.panBy(0, 1)
     }
     property bool fullScreen: false
     color: PTheme.chromeBg
@@ -593,8 +620,11 @@ Rectangle {
         }
     }
 
-    // Overview map: the whole remote screen, small, in the bottom-right
-    // corner, with a frame round the part in the window. Drag the frame or
+    // Overview map: the whole remote screen, small, in a bottom corner, with
+    // a frame round the part in the window. It appears in the corner away
+    // from the pointer (and stays there while it's shown, so you can reach
+    // it), so it doesn't cover what you're working on, such as a Windows
+    // clock and tray in the bottom right. Drag the frame or
     // click in the map to go there. It fades away when nothing moves, and
     // comes back while the view slides or when the pointer rests on it.
     Item {
@@ -609,9 +639,10 @@ Rectangle {
         readonly property real maxH: Math.min(150, flick.height * 0.28)
         width: Math.round(Math.min(maxW, maxH * aspect))
         height: Math.round(width / aspect)
-        anchors.right: flick.right
+        // Which bottom corner: picked while it's hidden, kept while it's shown.
+        property bool onLeft: false
+        x: onLeft ? flick.x + 18 : flick.x + flick.width - width - 18
         anchors.bottom: flick.bottom
-        anchors.rightMargin: 18
         anchors.bottomMargin: 18
         // Stays "visible" while faded out, so resting the pointer on it is noticed.
         visible: enabledHere
@@ -620,8 +651,17 @@ Rectangle {
 
         function wake() {
             if (!enabledHere) return
+            if (!shown) placeAwayFromPointer()
             awake = true
             idle.restart()
+        }
+        function placeAwayFromPointer() {
+            if (view.pointerInside && view.edgePos.x >= 0) onLeft = view.edgePos.x > flick.width / 2
+        }
+        // While the pointer is on the map, it stays.
+        Connections {
+            target: mapHover
+            function onHoveredChanged() { if (mapHover.hovered && overview.shown) idle.restart() }
         }
         Timer { id: idle; interval: 2000; onTriggered: overview.awake = false }
         onEnabledHereChanged: if (!enabledHere) { awake = false; peeked = false }
@@ -629,8 +669,9 @@ Rectangle {
         // The pointer rests on the (hidden) map for a moment: show it. Not
         // straight away, so a click there on the remote screen still lands.
         HoverHandler { id: mapHover; enabled: overview.enabledHere }
+        // 0.8 s, so resting on a tray icon or a button there doesn't bring it up.
         Timer {
-            interval: 300
+            interval: 800
             running: mapHover.hovered && !overview.shown && !edgeScroll.panning
             onTriggered: overview.peeked = true
         }
@@ -655,14 +696,28 @@ Rectangle {
             session: overview.enabledHere ? page.session : null
             visible: overview.opacity > 0 // nothing to draw while it's faded out
         }
-        // The part that's in the window
+        // Darken what's outside the window's part, so the frame stands out on
+        // any picture (a green wallpaper included).
+        Rectangle { x: 0; y: 0; width: parent.width; height: viewFrame.y; color: Qt.rgba(0, 0, 0, 0.35) }
+        Rectangle { x: 0; y: viewFrame.y + viewFrame.height; width: parent.width; height: parent.height - y; color: Qt.rgba(0, 0, 0, 0.35) }
+        Rectangle { x: 0; y: viewFrame.y; width: viewFrame.x; height: viewFrame.height; color: Qt.rgba(0, 0, 0, 0.35) }
+        Rectangle { x: viewFrame.x + viewFrame.width; y: viewFrame.y; width: parent.width - x; height: viewFrame.height; color: Qt.rgba(0, 0, 0, 0.35) }
+        // The part that's in the window: a dark outline round a glowing one.
+        Rectangle {
+            x: viewFrame.x - 1; y: viewFrame.y - 1
+            width: viewFrame.width + 2; height: viewFrame.height + 2
+            radius: 3
+            color: "transparent"
+            border.color: Qt.rgba(0, 0, 0, 0.6)
+            border.width: 1
+        }
         Rectangle {
             id: viewFrame
             x: overview.width * flick.contentX / Math.max(1, flick.contentWidth)
             y: overview.height * flick.contentY / Math.max(1, flick.contentHeight)
             width: Math.min(overview.width, overview.width * flick.width / Math.max(1, flick.contentWidth))
             height: Math.min(overview.height, overview.height * flick.height / Math.max(1, flick.contentHeight))
-            color: Qt.alpha(PTheme.glow, 0.12)
+            color: Qt.alpha(PTheme.glow, 0.08)
             border.color: PTheme.glow
             border.width: 1.5
             radius: 2
@@ -781,14 +836,17 @@ Rectangle {
         property point lastPos: Qt.point(-1, -1)
         onRunningChanged: { enteredAt = 0; panning = false }
         onTriggered: {
-            const zone = 60       // px from the window edge where it starts
+            // px from the window edge where it starts: at most 60, and at most
+            // 12% of that side, so a narrow pane (side by side) isn't mostly zone.
+            const zoneX = Math.max(26, Math.min(60, flick.width * 0.12))
+            const zoneY = Math.max(26, Math.min(60, flick.height * 0.12))
             const fullAt = 14     // px from the edge where it's at full speed
             const maxSpeed = 16   // px per tick at full speed (about 1000 px a second)
             const wait = 300      // ms in the zone before it moves
             const x = view.edgePos.x, y = view.edgePos.y
             const w = flick.width, h = flick.height
             // 0 outside the zone, rising smoothly to 1 near the edge.
-            function push(d) {
+            function push(d, zone) {
                 if (d >= zone) return 0
                 const t = Math.max(0, Math.min(1, (zone - d) / (zone - fullAt)))
                 return t * t * (3 - 2 * t)
@@ -797,12 +855,13 @@ Rectangle {
             if (x >= 0 && y >= 0 && x <= w && y <= h) {
                 const maxX = flick.contentWidth - w, maxY = flick.contentHeight - h
                 // Only towards a side there's more of the screen on.
-                if (x < zone && flick.contentX > 0) dx = -push(x)
-                else if (x > w - zone && flick.contentX < maxX) dx = push(w - x)
-                if (y < zone && flick.contentY > 0) dy = -push(y)
-                else if (y > h - zone && flick.contentY < maxY) dy = push(h - y)
-                // Resting on the overview map is for the map, unless already sliding.
-                if (!panning && overview.enabledHere && overview.contains(overview.mapFromItem(flick, x, y))) { dx = 0; dy = 0 }
+                if (x < zoneX && flick.contentX > 0) dx = -push(x, zoneX)
+                else if (x > w - zoneX && flick.contentX < maxX) dx = push(w - x, zoneX)
+                if (y < zoneY && flick.contentY > 0) dy = -push(y, zoneY)
+                else if (y > h - zoneY && flick.contentY < maxY) dy = push(h - y, zoneY)
+                // Resting on the map while it's shown is for the map, unless
+                // already sliding. Hidden, its corner pans like any other.
+                if (!panning && overview.shown && overview.contains(overview.mapFromItem(flick, x, y))) { dx = 0; dy = 0 }
             }
             const moved = Math.abs(x - lastPos.x) + Math.abs(y - lastPos.y)
             lastPos = Qt.point(x, y)
@@ -1270,6 +1329,48 @@ Rectangle {
             Keys.onEnterPressed: certCard.changed ? refuseButton.clicked() : trustButton.clicked()
             Keys.onEscapePressed: refuseButton.clicked()
         }
+    }
+
+    // The first time a screen is zoomed in past the window: how to move
+    // around. Once, for all sessions.
+    Settings { id: hints; category: "hints"; property bool zoomPanShown: false }
+    Connections {
+        target: flick
+        function onScrollsChanged() {
+            if (flick.scrolls && !hints.zoomPanShown && page.active) {
+                hints.zoomPanShown = true
+                zoomHint.opacity = 1
+                zoomHintTimer.restart()
+            }
+        }
+    }
+    Rectangle {
+        id: zoomHint
+        z: 20
+        opacity: 0
+        visible: opacity > 0
+        anchors.horizontalCenter: flick.horizontalCenter
+        anchors.top: flick.top
+        anchors.topMargin: 16
+        width: Math.min(zoomHintText.implicitWidth + 32, flick.width - 40)
+        height: zoomHintText.implicitHeight + 18
+        radius: 12
+        color: PTheme.toast
+        Behavior on opacity { NumberAnimation { duration: 250 } }
+        Text {
+            id: zoomHintText
+            anchors.centerIn: parent
+            width: Math.min(implicitWidth, parent.width - 32)
+            wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignHCenter
+            text: (Prefs.panAtEdges ? qsTr("To move around, rest the pointer near an edge") : qsTr("To move around"))
+                  + (Prefs.showOverview ? qsTr(", use the map in the corner") : "")
+                  + qsTr(", or press %1 and an arrow key.").arg(PTheme.keys("⌥⌘", "Ctrl+Alt"))
+            font.pixelSize: PTheme.fontBody
+            color: PTheme.chromeText
+        }
+        MouseArea { anchors.fill: parent; onClicked: zoomHint.opacity = 0 }
+        Timer { id: zoomHintTimer; interval: 7000; onTriggered: zoomHint.opacity = 0 }
     }
 
     SessionRecorder {

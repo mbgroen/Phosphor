@@ -153,18 +153,29 @@ QSGNode *RemoteView::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
     }
     if (m_frameDirty || !node->texture()) {
         QSGTexture *tex = nullptr;
+        QImage thumb;
+        const qreal dpr = window()->effectiveDevicePixelRatio();
+        const QSize px = (targetRect().size() * dpr).toSize().expandedTo(QSize(1, 1));
         {
             QMutexLocker lock(&m_session->frameMutex());
             const QImage &frame = m_session->frameImage();
             if (!frame.isNull() && m_thumbnail) {
-                // Scaled down here, smoothly, so text and edges don't shimmer
-                // the way a large picture drawn very small does.
-                const qreal dpr = window()->effectiveDevicePixelRatio();
-                const QSize px = (targetRect().size() * dpr).toSize().expandedTo(QSize(1, 1));
-                tex = window()->createTextureFromImage(frame.scaled(px, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+                // Under the lock only a quick step down to three times the
+                // map's size (the session waits for the lock to draw the next
+                // frame); the smooth part is done after it, below. A large
+                // screen (5K, several monitors) doesn't hold the session up.
+                const QSize mid = (px * 3).boundedTo(frame.size());
+                thumb = mid.width() * 1.2 < frame.width()
+                            ? frame.scaled(mid, Qt::KeepAspectRatio, Qt::FastTransformation)
+                            : frame.copy();
             } else if (!frame.isNull()) {
                 tex = window()->createTextureFromImage(frame);
             }
+        }
+        if (!thumb.isNull()) {
+            // Smoothly, so text and edges don't shimmer the way a large
+            // picture drawn very small does.
+            tex = window()->createTextureFromImage(thumb.scaled(px, Qt::KeepAspectRatio, Qt::SmoothTransformation));
         }
         if (tex) node->setTexture(tex);
         m_frameDirty = false;
