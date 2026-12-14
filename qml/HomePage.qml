@@ -169,6 +169,7 @@ Rectangle {
                 color: PTheme.accent
             }
             Text {
+                font.family: PTheme.fontFamily
                 anchors.left: updateIcon.right
                 anchors.leftMargin: 10
                 anchors.right: updateActions.left
@@ -219,6 +220,7 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 10
                 Text {
+                    font.family: PTheme.fontFamily
                     text: page.title
                     font.pixelSize: PTheme.fontDisplay
                     font.weight: Font.Bold
@@ -228,6 +230,7 @@ Rectangle {
                 // The total is in the sidebar and on the All chip already;
                 // here only how many a filter leaves.
                 Text {
+                    font.family: PTheme.fontFamily
                     visible: page.query.length > 0 || ConnectionList.proto !== "" || Prefs.onlineOnly
                     text: qsTr("%1 shown").arg(ConnectionList.count)
                     font.pixelSize: PTheme.fontBody
@@ -379,6 +382,7 @@ Rectangle {
                 color: PTheme.surface
                 border.color: PTheme.border
                 Text {
+                    font.family: PTheme.fontFamily
                     id: hintText
                     anchors.centerIn: parent
                     text: page.query.length > 0 ? qsTr("↵ to connect") : (Qt.platform.os === "osx" ? "⌘K" : "Ctrl+K")
@@ -390,6 +394,7 @@ Rectangle {
 
         // While the bar is focused and empty: what you can type.
         Text {
+            font.family: PTheme.fontFamily
             visible: command.activeFocus && page.query.length === 0
             width: parent.width
             leftPadding: 4
@@ -449,6 +454,7 @@ Rectangle {
                 spacing: 8
                 visible: page.query.length > 0
                 Text {
+                    font.family: PTheme.fontFamily
                     text: qsTr("Enter:")
                     font.pixelSize: PTheme.fontBody
                     color: PTheme.textTertiary
@@ -574,6 +580,7 @@ Rectangle {
             width: parent.width
             spacing: 12
             Text {
+                font.family: PTheme.fontFamily
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 text: qsTr("What would you like to connect to?")
@@ -582,6 +589,7 @@ Rectangle {
                 color: PTheme.text
             }
             Text {
+                font.family: PTheme.fontFamily
                 width: Math.min(parent.width, 600)
                 anchors.horizontalCenter: parent.horizontalCenter
                 horizontalAlignment: Text.AlignHCenter
@@ -619,6 +627,7 @@ Rectangle {
                 color: PTheme.textTertiary
             }
             Text {
+                font.family: PTheme.fontFamily
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 text: page.query.length > 0
@@ -634,6 +643,7 @@ Rectangle {
                 color: PTheme.text
             }
             Text {
+                font.family: PTheme.fontFamily
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
@@ -713,6 +723,7 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
             }
             Text {
+                font.family: PTheme.fontFamily
                 text: chip.text
                 font.pixelSize: PTheme.fontBody
                 font.weight: chip.on ? Font.DemiBold : Font.Normal
@@ -760,8 +771,8 @@ Rectangle {
                 PIcon { anchors.centerIn: parent; name: PTheme.protoIcon(preset.proto); size: 20; color: PTheme.protoColor(preset.proto) }
             }
             Item { width: 1; height: 4 }
-            Text { text: preset.title; font.pixelSize: PTheme.fontBody + 1; font.weight: Font.DemiBold; color: PTheme.text }
-            Text { text: preset.detail; font.pixelSize: PTheme.fontSmall + 1; color: PTheme.textSecondary }
+            Text { font.family: PTheme.fontFamily; text: preset.title; font.pixelSize: PTheme.fontBody + 1; font.weight: Font.DemiBold; color: PTheme.text }
+            Text { font.family: PTheme.fontFamily; text: preset.detail; font.pixelSize: PTheme.fontSmall + 1; color: PTheme.textSecondary }
         }
         MouseArea {
             id: presetMouse

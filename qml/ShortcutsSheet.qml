@@ -50,6 +50,7 @@ Popup {
             width: parent.width
             spacing: 14
             Text {
+                font.family: PTheme.fontFamily
                 text: qsTr("Keyboard Shortcuts")
                 font.pixelSize: PTheme.fontTitle
                 font.weight: Font.Bold
@@ -62,6 +63,7 @@ Popup {
                     width: content.width
                     spacing: 6
                     Text {
+                        font.family: PTheme.fontFamily
                         text: modelData.title
                         font.pixelSize: PTheme.fontBody
                         font.weight: Font.DemiBold
@@ -74,6 +76,7 @@ Popup {
                             width: content.width
                             height: 24
                             Text {
+                                font.family: PTheme.fontFamily
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: parent.width - keyText.width - 16
                                 elide: Text.ElideRight
@@ -90,6 +93,7 @@ Popup {
                                 color: PTheme.surface
                                 border.color: PTheme.border
                                 Text {
+                                    font.family: PTheme.fontFamily
                                     id: keyText
                                     anchors.centerIn: parent
                                     text: modelData[1]

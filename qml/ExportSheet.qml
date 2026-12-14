@@ -84,12 +84,14 @@ Popup {
             width: parent.width - 44
             spacing: 4
             Text {
+                font.family: PTheme.fontFamily
                 text: qsTr("Export connections")
                 font.pixelSize: PTheme.fontTitle
                 font.weight: Font.Bold
                 color: PTheme.text
             }
             Text {
+                font.family: PTheme.fontFamily
                 width: parent.width
                 wrapMode: Text.WordWrap
                 text: qsTr("Choose what goes in the file. Open it in Phosphor on another computer to add these connections there.")
@@ -155,6 +157,7 @@ Popup {
                             color: row.isGroup ? PTheme.textSecondary : PTheme.protoColor(row.modelData.proto)
                         }
                         Text {
+                            font.family: PTheme.fontFamily
                             anchors.verticalCenter: parent.verticalCenter
                             text: row.isGroup ? (row.modelData.name || qsTr("No group")) : row.modelData.name
                             font.pixelSize: PTheme.fontBody
@@ -202,6 +205,7 @@ Popup {
             spacing: 10
 
             Text {
+                font.family: PTheme.fontFamily
                 visible: sheet.addedNames.length > 0
                 width: parent.width
                 wrapMode: Text.WordWrap
@@ -229,6 +233,7 @@ Popup {
                         checked: sheet.withPasswords && sheet.passwordCount > 0
                     }
                     Text {
+                        font.family: PTheme.fontFamily
                         x: 28
                         anchors.verticalCenter: parent.verticalCenter
                         text: sheet.passwordCount > 0
@@ -254,6 +259,7 @@ Popup {
                     width: parent.width
                     spacing: 6
                     Text {
+                        font.family: PTheme.fontFamily
                         width: parent.width
                         wrapMode: Text.WordWrap
                         text: qsTr("The passwords are encrypted with a password you choose here. Whoever imports the file needs it, so send it to them separately, not with the file. Without it, the connections are added without passwords.")
@@ -297,6 +303,7 @@ Popup {
                             }
                         }
                         Text {
+                            font.family: PTheme.fontFamily
                             anchors.verticalCenter: parent.verticalCenter
                             text: sheet.strength === 0 ? qsTr("Too short: use at least %1 characters.").arg(sheet.minLength)
                                 : sheet.strength === 1 ? qsTr("Weak: easy to guess. Make it longer, or use a suggested one.")
@@ -307,6 +314,7 @@ Popup {
                         }
                     }
                     Text {
+                        font.family: PTheme.fontFamily
                         text: pass2.text.length > 0 && pass1.text !== pass2.text ? qsTr("The two passwords aren't the same.") : ""
                         visible: text !== ""
                         font.pixelSize: PTheme.fontSmall + 1
@@ -343,6 +351,7 @@ Popup {
                             }
                         }
                         Text {
+                            font.family: PTheme.fontFamily
                             id: copied
                             visible: false
                             anchors.verticalCenter: parent.verticalCenter
@@ -359,6 +368,7 @@ Popup {
                 width: parent.width
                 height: 32
                 Text {
+                    font.family: PTheme.fontFamily
                     anchors.verticalCenter: parent.verticalCenter
                     text: sheet.allIds.length === 1 ? qsTr("1 connection") : qsTr("%1 connections").arg(sheet.allIds.length)
                     font.pixelSize: PTheme.fontBody

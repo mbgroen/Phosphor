@@ -11,6 +11,7 @@ Item {
     height: Math.max(30, holder.childrenRect.height) + (hint ? hintText.implicitHeight + 3 : 0)
 
     Text {
+        font.family: PTheme.fontFamily
         text: row.label
         width: 150
         horizontalAlignment: Text.AlignRight
@@ -25,6 +26,7 @@ Item {
         height: childrenRect.height
     }
     Text {
+        font.family: PTheme.fontFamily
         id: hintText
         visible: row.hint !== ""
         x: 166

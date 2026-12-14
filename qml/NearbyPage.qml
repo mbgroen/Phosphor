@@ -34,6 +34,7 @@ Rectangle {
         Column {
             spacing: 4
             Text {
+                font.family: PTheme.fontFamily
                 text: qsTr("Nearby")
                 font.pixelSize: PTheme.fontDisplay
                 font.weight: Font.Bold
@@ -54,6 +55,7 @@ Rectangle {
                     }
                 }
                 Text {
+                    font.family: PTheme.fontFamily
                     text: Nearby.searching ? qsTr("Looking for computers on your network…")
                                            : qsTr("Computers on your network you can connect to")
                     font.pixelSize: PTheme.fontBody
@@ -128,6 +130,7 @@ Rectangle {
                             spacing: 6
                             width: parent.width
                             Text {
+                                font.family: PTheme.fontFamily
                                 width: Math.min(implicitWidth, parent.width - badge.width - 6)
                                 text: machine.name
                                 elide: Text.ElideRight
@@ -187,6 +190,7 @@ Rectangle {
             color: PTheme.textTertiary
         }
         Text {
+            font.family: PTheme.fontFamily
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
             text: Nearby.searching ? qsTr("Looking around…") : qsTr("No computers found")
@@ -195,6 +199,7 @@ Rectangle {
             color: PTheme.text
         }
         Text {
+            font.family: PTheme.fontFamily
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap

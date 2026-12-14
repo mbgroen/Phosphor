@@ -12,6 +12,7 @@ Rectangle {
     color: "transparent"
     border.color: PTheme.borderStrong
     Text {
+        font.family: PTheme.fontFamily
         id: t
         anchors.centerIn: parent
         text: parent.label

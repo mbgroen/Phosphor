@@ -4,6 +4,8 @@
 #include <QStringList>
 
 // App-wide preferences, remembered between runs.
+//  - theme: the look (qml/Themes.js): "phosphor" (default), "amber",
+//    "macos", "windows11" or "ubuntu". Each has a light and a dark side.
 //  - mode: light / dark / follow the system. Sets Qt's colour scheme for the
 //    whole app, so window title bars and native dialogs follow too.
 //  - savePreviews: keep a small picture of each remote screen when a
@@ -16,6 +18,7 @@
 class Preferences : public QObject
 {
     Q_OBJECT
+    Q_PROPERTY(QString theme READ theme WRITE setTheme NOTIFY themeChanged)
     Q_PROPERTY(QString mode READ mode WRITE setMode NOTIFY modeChanged)
     Q_PROPERTY(bool savePreviews READ savePreviews WRITE setSavePreviews NOTIFY savePreviewsChanged)
     Q_PROPERTY(QString view READ view WRITE setView NOTIFY viewChanged)
@@ -26,6 +29,13 @@ class Preferences : public QObject
 
 public:
     explicit Preferences(QObject *parent = nullptr);
+
+    QString theme() const { return m_theme; }
+    void setTheme(const QString &theme);
+
+    // The theme's interface font becomes the application's font, so text
+    // that names no font follows the theme too.
+    Q_INVOKABLE void useFont(const QString &family);
 
     QString mode() const { return m_mode; } // "system" | "light" | "dark"
     void setMode(const QString &mode);
@@ -53,6 +63,7 @@ public:
     Q_INVOKABLE void setSectionCollapsed(const QString &section, bool collapsed);
 
 signals:
+    void themeChanged();
     void modeChanged();
     void savePreviewsChanged();
     void viewChanged();
@@ -63,6 +74,7 @@ signals:
 
 private:
     void apply();
+    QString m_theme = QStringLiteral("phosphor");
     QString m_mode = QStringLiteral("system");
     bool m_savePreviews = true;
     QString m_view = QStringLiteral("cards");

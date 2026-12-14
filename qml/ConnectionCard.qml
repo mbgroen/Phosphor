@@ -66,6 +66,7 @@ Item {
                 opacity: card.live ? 1 : 0.92
             }
             Image { // scanlines over everything: the phosphor look
+                visible: PTheme.scanlines
                 anchors.fill: parent
                 source: Qt.resolvedUrl("icons/scanlines.svg")
                 fillMode: Image.Tile
@@ -108,6 +109,7 @@ Item {
                 radius: 5
                 color: Qt.rgba(0, 0, 0, 0.55)
                 Text {
+                    font.family: PTheme.fontFamily
                     id: tag
                     anchors.centerIn: parent
                     text: card.proto.toUpperCase()
@@ -151,6 +153,7 @@ Item {
                         }
                     }
                     Text {
+                        font.family: PTheme.fontFamily
                         text: card.live ? qsTr("Live now") : (card.reachable === "online" ? qsTr("Online") : qsTr("Offline"))
                         font.pixelSize: 10
                         font.weight: Font.Medium
@@ -175,6 +178,7 @@ Item {
                         anchors.centerIn: parent
                         spacing: 6
                         Text {
+                            font.family: PTheme.fontFamily
                             text: card.live ? qsTr("Show") : qsTr("Connect")
                             font.pixelSize: PTheme.fontBody
                             font.weight: Font.DemiBold
@@ -203,6 +207,7 @@ Item {
                     width: parent.width
                     spacing: 6
                     Text {
+                        font.family: PTheme.fontFamily
                         id: nameText
                         width: Math.min(implicitWidth, parent.width - osBadge.width - 6)
                         text: card.name
@@ -222,6 +227,7 @@ Item {
                     color: PTheme.textSecondary
                 }
                 Text {
+                    font.family: PTheme.fontFamily
                     width: parent.width
                     text: card.lastConnectedText
                     elide: Text.ElideRight

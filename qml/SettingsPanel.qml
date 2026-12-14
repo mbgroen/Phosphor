@@ -1,14 +1,15 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Dialogs
+import "Themes.js" as Themes
 
-// Settings: appearance, moving connections, screen previews, updates and about.
+// Settings: theme and appearance, moving connections, screen previews, updates and about.
 Popup {
     id: panel
     modal: true
     dim: true
     anchors.centerIn: Overlay.overlay
-    width: 440
+    width: 480
     padding: 0
     background: Rectangle { radius: PTheme.radiusLarge; color: PTheme.window; border.color: PTheme.border }
 
@@ -19,6 +20,7 @@ Popup {
             width: parent.width
             height: 56
             Text {
+                font.family: PTheme.fontFamily
                 x: 22
                 anchors.verticalCenter: parent.verticalCenter
                 text: qsTr("Settings")
@@ -53,63 +55,113 @@ Popup {
                 id: body
                 x: 22
                 width: parent.width - 44
-                topPadding: 18
-                bottomPadding: 20
-                spacing: 18
+                topPadding: 14
+                bottomPadding: 16
+                spacing: 14
 
-                // Appearance
+                // Appearance: the theme, and light or dark. Kept short, so the
+                // whole panel still fits on a laptop screen.
                 Column {
                     width: parent.width
                     spacing: 8
                     Label2 { text: qsTr("Appearance") }
                     Row {
-                        id: modes
+                        id: themeRow
                         width: parent.width
-                        spacing: 8
+                        spacing: 6
                         Repeater {
-                            model: [{ k: "system", t: qsTr("System") }, { k: "light", t: qsTr("Light") }, { k: "dark", t: qsTr("Dark") }]
+                            model: Themes.swatches(PTheme.dark)
                             Rectangle {
-                                id: modeTile
+                                id: themeTile
                                 required property var modelData
-                                readonly property bool on: Prefs.mode === modelData.k
-                                width: (modes.width - 16) / 3
-                                height: 74
+                                readonly property bool on: PTheme.themeId === modelData.id
+                                width: (themeRow.width - 4 * themeRow.spacing) / 5
+                                height: 54
                                 radius: PTheme.radius
-                                color: PTheme.surfaceRaised
+                                color: tileMouse.containsMouse && !on ? PTheme.rowHover : PTheme.surfaceRaised
                                 border.color: on ? PTheme.accent : PTheme.border
                                 border.width: on ? 2 : 1
-                                // Tiny window sketch in that mode
+                                activeFocusOnTab: true
+                                Accessible.role: Accessible.RadioButton
+                                Accessible.name: modelData.name
+                                Accessible.checked: on
+                                Accessible.onPressAction: Prefs.theme = modelData.id
+                                Keys.onSpacePressed: Prefs.theme = modelData.id
+                                Keys.onReturnPressed: Prefs.theme = modelData.id
+                                FocusRing { shown: themeTile.activeFocus; gap: 1 }
+                                // Tiny window in that theme's colours
                                 Rectangle {
-                                    x: 10; y: 10
-                                    width: parent.width - 20; height: 34
-                                    radius: 5
-                                    gradient: modeTile.modelData.k === "system" ? sysGrad : null
-                                    color: modeTile.modelData.k === "dark" ? "#121618" : "#F4F7F6"
-                                    border.color: PTheme.border
-                                    Rectangle { x: 5; y: 5; width: 14; height: parent.height - 10; radius: 2; color: modeTile.modelData.k === "dark" ? "#0D1012" : "#E0E7E4" }
-                                    Rectangle { x: 24; y: 7; width: parent.width - 32; height: 5; radius: 2; color: PTheme.glow; opacity: 0.9 }
-                                    Rectangle { x: 24; y: 16; width: (parent.width - 32) * 0.6; height: 4; radius: 2; color: modeTile.modelData.k === "dark" ? "#364346" : "#C4D0CC" }
+                                    x: 6; y: 6
+                                    width: parent.width - 12; height: 24
+                                    radius: 4
+                                    color: themeTile.modelData.window
+                                    border.color: Qt.alpha(PTheme.text, 0.12)
+                                    clip: true
+                                    Rectangle { x: 1; y: 1; width: 11; height: parent.height - 2; radius: 3; color: themeTile.modelData.sidebar }
+                                    Rectangle { x: 3; y: 5; width: 7; height: 3; radius: 1.5; color: themeTile.modelData.accent }
+                                    Rectangle { x: 15; y: 4; width: (parent.width - 21) / 2; height: parent.height - 8; radius: 2; color: themeTile.modelData.screen
+                                        Rectangle { anchors.centerIn: parent; width: 5; height: 5; radius: 2.5; color: themeTile.modelData.glow } }
+                                    Rectangle { x: 18 + (parent.width - 21) / 2; y: 4; width: (parent.width - 21) / 2; height: parent.height - 8; radius: 2; color: themeTile.modelData.screen }
                                 }
                                 Text {
+                                    font.family: PTheme.fontFamily
                                     anchors.bottom: parent.bottom
-                                    anchors.bottomMargin: 8
+                                    anchors.bottomMargin: 5
                                     anchors.horizontalCenter: parent.horizontalCenter
-                                    text: modeTile.modelData.t
-                                    font.pixelSize: PTheme.fontBody
-                                    font.weight: modeTile.on ? Font.DemiBold : Font.Normal
-                                    color: modeTile.on ? PTheme.accent : PTheme.text
+                                    width: parent.width - 6
+                                    horizontalAlignment: Text.AlignHCenter
+                                    elide: Text.ElideRight
+                                    text: themeTile.modelData.short
+                                    font.pixelSize: PTheme.fontSmall
+                                    font.weight: themeTile.on ? Font.DemiBold : Font.Normal
+                                    color: themeTile.on ? PTheme.accentText : PTheme.text
                                 }
-                                MouseArea { anchors.fill: parent; onClicked: Prefs.mode = modeTile.modelData.k }
+                                MouseArea { id: tileMouse; anchors.fill: parent; hoverEnabled: true; onClicked: Prefs.theme = themeTile.modelData.id }
                             }
                         }
                     }
-                    Gradient {
-                        id: sysGrad
-                        orientation: Gradient.Horizontal
-                        GradientStop { position: 0.0; color: "#F4F7F6" }
-                        GradientStop { position: 0.5; color: "#F4F7F6" }
-                        GradientStop { position: 0.501; color: "#121618" }
-                        GradientStop { position: 1.0; color: "#121618" }
+                    // System / Light / Dark, as a slim switch
+                    Rectangle {
+                        id: modes
+                        width: parent.width
+                        height: 30
+                        radius: PTheme.radius
+                        color: PTheme.surface
+                        border.color: PTheme.border
+                        Row {
+                            anchors.fill: parent
+                            anchors.margins: 2
+                            Repeater {
+                                model: [{ k: "system", t: qsTr("System") }, { k: "light", t: qsTr("Light") }, { k: "dark", t: qsTr("Dark") }]
+                                Rectangle {
+                                    id: modeSeg
+                                    required property var modelData
+                                    readonly property bool on: Prefs.mode === modelData.k
+                                    width: (modes.width - 4) / 3
+                                    height: modes.height - 4
+                                    radius: PTheme.radius - 2
+                                    color: on ? PTheme.surfaceRaised : (segMouse.containsMouse ? PTheme.rowHover : "transparent")
+                                    border.color: on ? PTheme.border : "transparent"
+                                    activeFocusOnTab: true
+                                    Accessible.role: Accessible.RadioButton
+                                    Accessible.name: modelData.t
+                                    Accessible.checked: on
+                                    Accessible.onPressAction: Prefs.mode = modelData.k
+                                    Keys.onSpacePressed: Prefs.mode = modelData.k
+                                    Keys.onReturnPressed: Prefs.mode = modelData.k
+                                    FocusRing { shown: modeSeg.activeFocus; gap: 0 }
+                                    Text {
+                                        font.family: PTheme.fontFamily
+                                        anchors.centerIn: parent
+                                        text: modeSeg.modelData.t
+                                        font.pixelSize: PTheme.fontBody
+                                        font.weight: modeSeg.on ? Font.DemiBold : Font.Normal
+                                        color: modeSeg.on ? PTheme.accentText : PTheme.textSecondary
+                                    }
+                                    MouseArea { id: segMouse; anchors.fill: parent; hoverEnabled: true; onClicked: Prefs.mode = modeSeg.modelData.k }
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -120,6 +172,7 @@ Popup {
                     Label2 { text: qsTr("Connections") }
                     // Keep them the same everywhere, through a shared folder.
                     Text {
+                        font.family: PTheme.fontFamily
                         width: parent.width
                         wrapMode: Text.WordWrap
                         textFormat: Text.StyledText
@@ -130,6 +183,7 @@ Popup {
                         color: PTheme.textSecondary
                     }
                     Text {
+                        font.family: PTheme.fontFamily
                         width: parent.width
                         visible: Sync.enabled && Sync.status !== ""
                         wrapMode: Text.WordWrap
@@ -174,6 +228,7 @@ Popup {
                         width: parent.width
                         height: Math.max(previewText.implicitHeight, 24)
                         Text {
+                            font.family: PTheme.fontFamily
                             id: previewText
                             width: parent.width - toggle.width - 16
                             wrapMode: Text.WordWrap
@@ -205,6 +260,7 @@ Popup {
                         width: parent.width
                         height: Math.max(updateText.implicitHeight, 24)
                         Text {
+                            font.family: PTheme.fontFamily
                             id: updateText
                             width: parent.width - updateToggle.width - 16
                             wrapMode: Text.WordWrap
@@ -230,6 +286,7 @@ Popup {
                             onClicked: Updates.checkNow()
                         }
                         Text {
+                            font.family: PTheme.fontFamily
                             anchors.verticalCenter: parent.verticalCenter
                             width: panel.width - 44 - 12 - 110
                             elide: Text.ElideRight
@@ -272,12 +329,14 @@ Popup {
                         spacing: 3
                         anchors.verticalCenter: parent.verticalCenter
                         Text {
+                            font.family: PTheme.fontFamily
                             text: "Phosphor " + AppVersion
                             font.pixelSize: PTheme.fontLarge
                             font.weight: Font.Bold
                             color: PTheme.text
                         }
                         Text {
+                            font.family: PTheme.fontFamily
                             width: parent.width
                             wrapMode: Text.WordWrap
                             text: qsTr("Free, open-source remote desktop for VNC, RDP, SPICE, SSH and serial. GNU GPL v3. Built with Qt, FreeRDP, libvncclient, spice-gtk and libssh.")
@@ -321,6 +380,7 @@ Popup {
 
     // A section heading.
     component Label2: Text {
+        font.family: PTheme.fontFamily
         font.pixelSize: PTheme.fontBody
         font.weight: Font.DemiBold
         color: PTheme.text

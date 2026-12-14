@@ -73,6 +73,7 @@ Window {
         width: Math.min(parent.width - 80, 420)
         spacing: 8
         Text {
+            font.family: PTheme.fontFamily
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
             text: qsTr("Can't play this file")
@@ -81,6 +82,7 @@ Window {
             font.weight: Font.DemiBold
         }
         Text {
+            font.family: PTheme.fontFamily
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
@@ -109,6 +111,7 @@ Window {
                 onClicked: { player.toggle(); screen.forceActiveFocus() }
             }
             Text {
+                font.family: PTheme.fontFamily
                 anchors.verticalCenter: parent.verticalCenter
                 text: win.clock(player.position)
                 color: PTheme.chromeText
@@ -156,6 +159,7 @@ Window {
             anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
             spacing: 12
             Text {
+                font.family: PTheme.fontFamily
                 id: durationText
                 anchors.verticalCenter: parent.verticalCenter
                 text: win.clock(player.duration)
@@ -173,6 +177,7 @@ Window {
                 border.width: 1
                 border.color: PTheme.chromeDivider
                 Text {
+                    font.family: PTheme.fontFamily
                     id: speedText
                     anchors.centerIn: parent
                     text: (player.speed === 0.5 ? "½" : player.speed) + "×"
@@ -199,6 +204,7 @@ Window {
                 spacing: 6
                 TickBox { anchors.verticalCenter: parent.verticalCenter; width: 16; height: 16; checked: player.shortenPauses }
                 Text {
+                    font.family: PTheme.fontFamily
                     anchors.verticalCenter: parent.verticalCenter
                     text: qsTr("Skip pauses")
                     color: PTheme.chromeText

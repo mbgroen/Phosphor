@@ -17,12 +17,14 @@ Rectangle {
         Column {
             spacing: 4
             Text {
+                font.family: PTheme.fontFamily
                 text: qsTr("Session log")
                 font.pixelSize: PTheme.fontDisplay
                 font.weight: Font.Bold
                 color: PTheme.text
             }
             Text {
+                font.family: PTheme.fontFamily
                 text: History.summary
                 font.pixelSize: PTheme.fontBody
                 color: PTheme.textSecondary
@@ -58,6 +60,7 @@ Rectangle {
             width: list.width
             height: 40
             Text {
+                font.family: PTheme.fontFamily
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: 8
                 text: parent.section
@@ -140,6 +143,7 @@ Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 1
                     Text {
+                        font.family: PTheme.fontFamily
                         width: parent.width
                         text: entry.name
                         elide: Text.ElideRight
@@ -166,6 +170,7 @@ Rectangle {
                     radius: 11
                     color: Qt.alpha(entry.tone, 0.13)
                     Text {
+                        font.family: PTheme.fontFamily
                         id: badgeText
                         anchors.centerIn: parent
                         text: entry.outcomeText
@@ -199,6 +204,7 @@ Rectangle {
             spacing: 10
             PIcon { anchors.horizontalCenter: parent.horizontalCenter; name: "history"; size: 34; color: PTheme.textTertiary }
             Text {
+                font.family: PTheme.fontFamily
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: qsTr("No sessions yet")
                 font.pixelSize: PTheme.fontLarge + 1
@@ -206,6 +212,7 @@ Rectangle {
                 color: PTheme.text
             }
             Text {
+                font.family: PTheme.fontFamily
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: qsTr("Every connection you make is logged here: when, how long and how it ended.")
                 font.pixelSize: PTheme.fontBody + 1

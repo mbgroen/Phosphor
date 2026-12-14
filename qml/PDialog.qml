@@ -41,6 +41,7 @@ Popup {
         Keys.onReturnPressed: (dlg.destructive && cancelButton.activeFocus) ? dlg.reject() : dlg.accept()
         Keys.onEnterPressed: (dlg.destructive && cancelButton.activeFocus) ? dlg.reject() : dlg.accept()
         Text {
+            font.family: PTheme.fontFamily
             width: parent.width
             text: dlg.text
             wrapMode: Text.WordWrap
@@ -49,6 +50,7 @@ Popup {
             color: PTheme.text
         }
         Text {
+            font.family: PTheme.fontFamily
             width: parent.width
             visible: dlg.informativeText !== ""
             text: dlg.informativeText

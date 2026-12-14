@@ -208,6 +208,16 @@ Two small fixes in the session toolbar:
 - **README** brought up to date: Side by Side starts from the session's
   **…** menu, and the missing keyboard shortcuts are listed.
 
+## 1.2.0 (in testing)
+
+- **Themes.** Settings › Appearance offers five: Phosphor (the default),
+  Phosphor Amber, macOS, Windows 11 and Ubuntu. Each has a light and a dark
+  side, so System, Light and Dark work as before. A theme sets the colours,
+  the fonts, the corners and small touches (scan lines on screen previews,
+  how the selected sidebar row is marked); icons keep their shapes and take
+  the theme's colours. Switching is instant. The Settings panel stays short
+  enough to fit on a laptop screen.
+
 ## Later
 
 ### Getting there

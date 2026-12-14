@@ -58,6 +58,7 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
         }
         Text {
+            font.family: PTheme.fontFamily
             text: "Phosphor"
             font.pixelSize: PTheme.fontTitle
             font.weight: Font.Bold
@@ -86,6 +87,7 @@ Rectangle {
             spacing: 7
             PIcon { name: "plus"; size: 16; color: PTheme.accent; anchors.verticalCenter: parent.verticalCenter }
             Text {
+                font.family: PTheme.fontFamily
                 text: qsTr("New connection")
                 font.pixelSize: PTheme.fontBody
                 font.weight: Font.DemiBold
@@ -94,6 +96,7 @@ Rectangle {
             }
         }
         Text {
+            font.family: PTheme.fontFamily
             anchors.right: parent.right
             anchors.rightMargin: 10
             anchors.verticalCenter: parent.verticalCenter
@@ -273,6 +276,7 @@ Rectangle {
             spacing: 9
             PIcon { name: "gear"; size: 17; color: PTheme.textSecondary; anchors.verticalCenter: parent.verticalCenter }
             Text {
+                font.family: PTheme.fontFamily
                 text: qsTr("Settings")
                 font.pixelSize: PTheme.fontBody + 1
                 color: PTheme.textSecondary
@@ -287,6 +291,7 @@ Rectangle {
             }
         }
         Text {
+            font.family: PTheme.fontFamily
             anchors.right: parent.right
             anchors.rightMargin: 10
             anchors.verticalCenter: parent.verticalCenter
@@ -397,6 +402,7 @@ Rectangle {
                 }
             }
             Text {
+                font.family: PTheme.fontFamily
                 text: header.title
                 font.pixelSize: PTheme.fontSmall
                 font.weight: Font.DemiBold
@@ -486,6 +492,7 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             spacing: 2
             Text {
+                font.family: PTheme.fontFamily
                 width: parent.width
                 text: live.name
                 elide: Text.ElideRight
@@ -501,6 +508,7 @@ Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                 }
                 Text {
+                    font.family: PTheme.fontFamily
                     text: live.status === "connected" ? qsTr("Connected")
                         : live.status === "connecting" ? qsTr("Connecting…")
                         : live.status === "authenticating" ? qsTr("Waiting for sign-in")

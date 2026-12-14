@@ -82,6 +82,7 @@ Rectangle {
         width: parent.width - 1
         height: 42
         Text {
+            font.family: PTheme.fontFamily
             x: 14
             anchors.verticalCenter: parent.verticalCenter
             text: qsTr("Files")
@@ -187,6 +188,7 @@ Rectangle {
         color: Qt.alpha(PTheme.danger, 0.14)
         border.color: Qt.alpha(PTheme.danger, 0.45)
         Text {
+            font.family: PTheme.fontFamily
             id: errText
             x: 10; y: 8
             width: parent.width - 40
@@ -213,9 +215,9 @@ Rectangle {
         x: 1
         width: parent.width - 1
         height: 22
-        Text { x: 40; anchors.verticalCenter: parent.verticalCenter; text: qsTr("Name"); font.pixelSize: PTheme.fontSmall; color: panel.textFaint }
-        Text { x: parent.width - 196; width: 70; horizontalAlignment: Text.AlignRight; anchors.verticalCenter: parent.verticalCenter; text: qsTr("Size"); font.pixelSize: PTheme.fontSmall; color: panel.textFaint; visible: panel.width > 330 }
-        Text { x: parent.width - 116; anchors.verticalCenter: parent.verticalCenter; text: qsTr("Modified"); font.pixelSize: PTheme.fontSmall; color: panel.textFaint; visible: panel.width > 330 }
+        Text { font.family: PTheme.fontFamily; x: 40; anchors.verticalCenter: parent.verticalCenter; text: qsTr("Name"); font.pixelSize: PTheme.fontSmall; color: panel.textFaint }
+        Text { font.family: PTheme.fontFamily; x: parent.width - 196; width: 70; horizontalAlignment: Text.AlignRight; anchors.verticalCenter: parent.verticalCenter; text: qsTr("Size"); font.pixelSize: PTheme.fontSmall; color: panel.textFaint; visible: panel.width > 330 }
+        Text { font.family: PTheme.fontFamily; x: parent.width - 116; anchors.verticalCenter: parent.verticalCenter; text: qsTr("Modified"); font.pixelSize: PTheme.fontSmall; color: panel.textFaint; visible: panel.width > 330 }
         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: panel.line }
     }
 
@@ -260,6 +262,7 @@ Rectangle {
                      : row.kind === "text" ? "#5AA8F0" : panel.textDim
             }
             Text {
+                font.family: PTheme.fontFamily
                 x: 40
                 width: (panel.width > 330 ? parent.width - 196 : parent.width - 20) - x - 8
                 anchors.verticalCenter: parent.verticalCenter
@@ -280,6 +283,7 @@ Rectangle {
                 color: panel.textDim
             }
             Text {
+                font.family: PTheme.fontFamily
                 x: parent.width - 116
                 width: 108
                 anchors.verticalCenter: parent.verticalCenter
@@ -359,6 +363,7 @@ Rectangle {
             visible: list.count === 0 && panel.files && !panel.files.loading
             PIcon { anchors.horizontalCenter: parent.horizontalCenter; name: "folder"; size: 30; color: panel.textFaint }
             Text {
+                font.family: PTheme.fontFamily
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
@@ -395,6 +400,7 @@ Rectangle {
                 spacing: 6
                 PIcon { anchors.horizontalCenter: parent.horizontalCenter; name: "upload"; size: 26; color: PTheme.glow }
                 Text {
+                    font.family: PTheme.fontFamily
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: qsTr("Upload to %1").arg(panel.files ? panel.files.path : "")
                     font.pixelSize: PTheme.fontBody
@@ -416,6 +422,7 @@ Rectangle {
         color: PTheme.chromeSunken
         Rectangle { width: parent.width; height: 1; color: panel.line }
         Text {
+            font.family: PTheme.fontFamily
             x: 14
             y: 10
             text: panel.transfers && panel.transfers.activeCount > 0
@@ -425,6 +432,7 @@ Rectangle {
             color: panel.textDim
         }
         Text {
+            font.family: PTheme.fontFamily
             anchors.right: parent.right
             anchors.rightMargin: 14
             y: 10
@@ -460,6 +468,7 @@ Rectangle {
                     color: tr.state === "failed" ? PTheme.danger : tr.state === "done" ? PTheme.glow : panel.textDim
                 }
                 Text {
+                    font.family: PTheme.fontFamily
                     x: 38; y: 8
                     width: parent.width - x - 44
                     text: tr.name
@@ -483,6 +492,7 @@ Rectangle {
                     }
                 }
                 Text {
+                    font.family: PTheme.fontFamily
                     x: 38
                     y: tr.active ? 33 : 27
                     width: parent.width - x - 44
@@ -521,7 +531,7 @@ Rectangle {
         color: PTheme.chromeRaised
         border.color: panel.line
         Behavior on opacity { NumberAnimation { duration: 200 } }
-        Text { id: toastText; anchors.centerIn: parent; text: toast.message; font.pixelSize: PTheme.fontSmall + 1; color: panel.text }
+        Text { font.family: PTheme.fontFamily; id: toastText; anchors.centerIn: parent; text: toast.message; font.pixelSize: PTheme.fontSmall + 1; color: panel.text }
         Timer { id: toastTimer; interval: 2200; onTriggered: toast.opacity = 0 }
     }
 
@@ -663,6 +673,7 @@ Rectangle {
         contentItem: Column {
             spacing: 10
             Text {
+                font.family: PTheme.fontFamily
                 text: nameDialog.mode === "mkdir" ? qsTr("New folder in %1").arg(panel.files ? panel.files.path : "")
                                                   : qsTr("Rename “%1”").arg(nameDialog.original)
                 width: parent.width
@@ -678,6 +689,7 @@ Rectangle {
                 color: PTheme.chromeSunken
                 border.color: Qt.alpha(PTheme.accent, 0.7)
                 TextInput {
+                    font.family: PTheme.fontFamily
                     id: nameField
                     anchors.fill: parent
                     anchors.leftMargin: 10
@@ -744,6 +756,7 @@ Rectangle {
             spacing: 12
             PIcon { anchors.horizontalCenter: parent.horizontalCenter; name: "folder"; size: 30; color: panel.textFaint }
             Text {
+                font.family: PTheme.fontFamily
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap

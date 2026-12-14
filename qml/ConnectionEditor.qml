@@ -136,6 +136,7 @@ Popup {
             Layout.fillWidth: true
             Layout.preferredHeight: 62
             Text {
+                font.family: PTheme.fontFamily
                 x: 22
                 anchors.verticalCenter: parent.verticalCenter
                 text: editor.isNew ? qsTr("New connection") : qsTr("Edit connection")
@@ -160,6 +161,7 @@ Popup {
                         color: on ? PTheme.accent : PTheme.surfaceRaised
                         border.color: on ? PTheme.accent : PTheme.border
                         Text {
+                            font.family: PTheme.fontFamily
                             anchors.centerIn: parent
                             text: modelData.t
                             font.pixelSize: PTheme.fontBody
@@ -266,7 +268,7 @@ qsTr("Advanced")]
                                     required property var modelData
                                     width: portBox.width
                                     contentItem: Column {
-                                        Text { text: modelData.name; color: PTheme.text; font.pixelSize: PTheme.fontBody }
+                                        Text { font.family: PTheme.fontFamily; text: modelData.name; color: PTheme.text; font.pixelSize: PTheme.fontBody }
                                         Text { text: modelData.detail; color: PTheme.textTertiary; font.pixelSize: PTheme.fontSmall; font.family: PTheme.monoFamily }
                                     }
                                 }
@@ -801,6 +803,7 @@ qsTr("Advanced")]
                                     onMoved: editor.setOpt("vnc", "compressLevel", value)
                                 }
                                 Text {
+                                    font.family: PTheme.fontFamily
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: compress.value < 0 ? qsTr("Automatic") : compress.value
                                     font.pixelSize: PTheme.fontBody
@@ -870,6 +873,7 @@ qsTr("Advanced")]
                         width: parent.width - 44
                         spacing: 12
                         Text {
+                            font.family: PTheme.fontFamily
                             width: parent.width
                             wrapMode: Text.Wrap
                             text: qsTr("Almost all equipment uses 8 data bits, no parity and 1 stop bit (8N1). Change these only if its manual says so.")
