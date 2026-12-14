@@ -9,5 +9,5 @@ Expected (both under the SIL Open Font License 1.1, which allows this):
 - `Inter-Variable.ttf` — https://github.com/rsms/inter
 - `JetBrainsMono-Variable.ttf` — https://github.com/JetBrains/JetBrainsMono
 
-Keep each font's `OFL.txt` licence file next to it. Without any fonts here,
+Their licences are `Inter-OFL.txt` and `JetBrainsMono-OFL.txt`. Without any fonts here,
 Phosphor uses the system's fonts.
