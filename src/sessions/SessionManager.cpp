@@ -282,8 +282,14 @@ Session *SessionManager::openFiles(const QString &sessionId)
     const QVariantMap remote = s->connection();
     QVariantMap c;
     QString password;
-    QString sshId = m_connections->findMatching({{"proto", "ssh"}, {"host", remote.value("host")}});
-    if (sshId.isEmpty()) sshId = m_connections->findForHost(QStringLiteral("ssh"), remote.value("host").toString());
+    // Through a jump host the name is the jump host's to resolve, so don't
+    // look it up among saved connections: go the same way as the session.
+    const bool viaJump = !remote.value("via").toString().isEmpty();
+    QString sshId;
+    if (!viaJump) {
+        sshId = m_connections->findMatching({{"proto", "ssh"}, {"host", remote.value("host")}});
+        if (sshId.isEmpty()) sshId = m_connections->findForHost(QStringLiteral("ssh"), remote.value("host").toString());
+    }
     if (!sshId.isEmpty()) {
         c = m_connections->get(sshId);
         if (m_credentials->hasSavedPassword(sshId)) password = m_credentials->password(sshId);
@@ -291,6 +297,7 @@ Session *SessionManager::openFiles(const QString &sessionId)
         const QString id = s->connectionId() + QStringLiteral(":ssh");
         c = {{"id", id}, {"name", s->name()}, {"proto", "ssh"}, {"host", remote.value("host")},
              {"username", remote.value("username")}, {"transient", true}};
+        if (viaJump) c["via"] = remote.value("via");
         if (m_credentials->hasSavedPassword(id)) password = m_credentials->password(id);
         else if (!remote.value("username").toString().isEmpty() && m_credentials->hasSavedPassword(s->connectionId()))
             password = m_credentials->password(s->connectionId()); // a Mac: the same account
@@ -301,6 +308,7 @@ Session *SessionManager::openFiles(const QString &sessionId)
         m_credentials->setPassword(id, pw);
     });
     s->setFilesSession(f);
+    attachTunnel(f);
     f->start();
     return f;
 }
