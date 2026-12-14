@@ -20,14 +20,22 @@ Popup {
     readonly property bool hasSavedPassword: !isNew && !forgetPassword && Credentials.revision >= 0
                                              && Credentials.hasSavedPassword(conn.id || "")
     signal saved(string connectionId, bool connectNow)
+    // Save was pressed without an address: say so next to the field.
+    property bool missingAddress: false
+    // What the connection looked like when the editor opened, to tell
+    // whether Escape or Cancel would throw changes away.
+    property string initialState: ""
+    readonly property bool dirty: JSON.stringify(conn) !== initialState || password !== "" || forgetPassword
 
     modal: true
     dim: true
+    focus: true
     anchors.centerIn: Overlay.overlay
     width: Math.min(640, parent ? parent.width - 60 : 640)
     height: Math.min(660, parent ? parent.height - 60 : 660)
     padding: 0
-    closePolicy: Popup.CloseOnEscape
+    // Escape asks first when something was changed (see tryClose).
+    closePolicy: Popup.NoAutoClose
 
     background: Rectangle {
         radius: 12
@@ -42,6 +50,8 @@ Popup {
         forgetPassword = false
         typingGroup = false
         tabs.currentIndex = 0
+        missingAddress = false
+        initialState = JSON.stringify(conn)
         open()
     }
 
@@ -53,6 +63,8 @@ Popup {
         forgetPassword = false
         typingGroup = false
         tabs.currentIndex = 0
+        missingAddress = false
+        initialState = JSON.stringify(conn)
         open()
     }
 
@@ -80,8 +92,20 @@ Popup {
         conn = Systems.apply(c, os)
     }
 
+    // Escape or Cancel: close, but ask first if that would lose changes.
+    function tryClose() {
+        if (dirty) discardConfirm.open()
+        else close()
+    }
+
     function save(connectNow) {
-        if (!conn.host || conn.host.trim() === "") { (conn.proto === "serial" ? portBox : hostField).forceActiveFocus(); return }
+        if (!conn.host || conn.host.trim() === "") {
+            // Show where: the General tab, the field outlined, a line under it.
+            missingAddress = true
+            tabs.currentIndex = 0
+            Qt.callLater(() => (conn.proto === "serial" ? portBox : hostField).forceActiveFocus())
+            return
+        }
         const id = Store.save(conn)
         if (password !== "") Credentials.setPassword(id, password)
         else if (forgetPassword) Credentials.removePassword(id)
@@ -89,8 +113,23 @@ Popup {
         saved(id, connectNow)
     }
 
+    PDialog {
+        id: discardConfirm
+        text: editor.isNew ? qsTr("Discard this new connection?") : qsTr("Discard your changes?")
+        informativeText: editor.isNew ? qsTr("It hasn't been saved yet.") : qsTr("The connection keeps the settings it had before.")
+        confirmText: qsTr("Discard")
+        cancelText: qsTr("Keep Editing")
+        destructive: true
+        onAccepted: editor.close()
+    }
+
     contentItem: ColumnLayout {
         spacing: 0
+        // Return saves and connects (a multi-line field keeps its Return);
+        // Escape closes, asking first if something changed.
+        Keys.onReturnPressed: editor.save(true)
+        Keys.onEnterPressed: editor.save(true)
+        Keys.onEscapePressed: editor.tryClose()
 
         // Title + protocol choice
         Item {
@@ -145,8 +184,7 @@ Popup {
             Repeater {
                 model: [qsTr("General"),
                         PTheme.isTextProto(editor.conn.proto) ? qsTr("Terminal") : qsTr("Display"),
-                        editor.conn.proto === "rdp" ? qsTr("Devices & gateway")
-                        : editor.conn.proto === "spice" ? qsTr("Devices & security") : qsTr("Advanced")]
+qsTr("Advanced")]
                 TabButton {
                     required property string modelData
                     required property int index
@@ -202,7 +240,9 @@ Popup {
                         width: parent.width - 44
                         visible: editor.conn.proto === "serial"
                         label: qsTr("Port")
-                        hint: portBox.ports.length === 0
+                        hintColor: editor.missingAddress ? PTheme.danger : PTheme.textTertiary
+                        hint: editor.missingAddress ? qsTr("Choose or type the port to save this connection.")
+                              : portBox.ports.length === 0
                               ? qsTr("No serial cable found. Plug in the USB serial adapter, then click Refresh, or type the port (COM3, /dev/ttyUSB0).")
                               : qsTr("Phosphor finds this adapter again if it's plugged into another USB socket.")
                         Row {
@@ -273,7 +313,9 @@ Popup {
                         width: parent.width - 44
                         visible: editor.conn.proto !== "serial"
                         label: qsTr("Address")
-                        hint: editor.conn.proto === "vnc" ? qsTr("Host name or IP. For VNC display :1 use port 5901.")
+                        hintColor: editor.missingAddress ? PTheme.danger : PTheme.textTertiary
+                        hint: editor.missingAddress ? qsTr("Add an address to save this connection.")
+                              : editor.conn.proto === "vnc" ? qsTr("Host name or IP. For VNC display :1 use port 5901.")
                               : editor.conn.proto === "spice" ? qsTr("The computer running the virtual machine, and the SPICE port of its display. For Proxmox, open the console's .vv file instead (Import).")
                               : ""
                         Row {
@@ -285,7 +327,8 @@ Popup {
                                 mono: true
                                 text: editor.conn.host || ""
                                 placeholderText: "workstation.example.lan"
-                                onTextEdited: editor.set("host", text.trim())
+                                error: editor.missingAddress
+                                onTextEdited: { editor.set("host", text.trim()); if (text.trim() !== "") editor.missingAddress = false }
                             }
                             PTextField {
                                 width: 90
@@ -422,9 +465,25 @@ Popup {
                             onToggled: editor.set("favorite", checked)
                         }
                     }
+                    FormRow {
+                        width: parent.width - 44
+                        label: qsTr("Notes")
+                        ScrollView {
+                            width: parent.width
+                            height: 80
+                            TextArea {
+                                text: editor.conn.notes || ""
+                                wrapMode: TextEdit.Wrap
+                                color: PTheme.text
+                                font.pixelSize: PTheme.fontBody
+                                onTextChanged: if (text !== (editor.conn.notes || "")) editor.set("notes", text)
+                                background: Rectangle { radius: PTheme.radius; color: PTheme.surfaceRaised; border.color: PTheme.border }
+                            }
+                        }
+                    }
                 }
 
-                // ---------- Display / Terminal ----------
+                // ---------- Display (with devices) / Terminal ----------
                 Column {
                     padding: 22
                     spacing: 12
@@ -513,6 +572,45 @@ Popup {
                                 OptCheck { group: "rdp"; key: "ignoreCert"; text: qsTr("Accept the server's certificate without asking") }
                             }
                         }
+                        FormRow {
+                            label: qsTr("Devices")
+                            Column {
+                                spacing: 4
+                                OptCheck { group: "rdp"; key: "clipboard"; text: qsTr("Share clipboard") }
+                                OptCheck { group: "rdp"; key: "audio"; text: qsTr("Play remote sound on this computer") }
+                                OptCheck { group: "rdp"; key: "microphone"; text: qsTr("Use this computer's microphone") }
+                                OptCheck { group: "rdp"; key: "printers"; text: qsTr("Share this computer's printers") }
+                            }
+                        }
+                        FormRow {
+                            label: qsTr("Shared folder")
+                            hint: qsTr("A local folder the remote computer can open as a drive.")
+                            Row {
+                                spacing: 8
+                                width: parent.width
+                                PTextField {
+                                    width: parent.width - rdpFolderButton.width - 8
+                                    mono: true
+                                    text: editor.opt("rdp", "sharedFolder") || ""
+                                    placeholderText: qsTr("None")
+                                    onTextEdited: editor.setOpt("rdp", "sharedFolder", text.trim())
+                                }
+                                PButton {
+                                    id: rdpFolderButton
+                                    text: qsTr("Choose…")
+                                    onClicked: rdpFolderDialog.open()
+                                }
+                            }
+                            FolderDialog {
+                                id: rdpFolderDialog
+                                title: qsTr("Folder to share with the remote computer")
+                                onAccepted: {
+                                    let path = decodeURIComponent(selectedFolder.toString().replace(/^file:\/\//, ""))
+                                    if (/^\/[A-Za-z]:\//.test(path)) path = path.substring(1) // Windows: /C:/…
+                                    editor.setOpt("rdp", "sharedFolder", path)
+                                }
+                            }
+                        }
                     }
 
                     // SPICE
@@ -531,6 +629,60 @@ Popup {
                                 spacing: 4
                                 OptCheck { group: "spice"; key: "viewOnly"; text: qsTr("View only (don't send mouse and keyboard)") }
                                 OptCheck { group: "spice"; key: "clipboard"; text: qsTr("Share clipboard (needs the guest agent)") }
+                            }
+                        }
+                        FormRow {
+                            label: qsTr("Devices")
+                            Column {
+                                spacing: 4
+                                OptCheck { group: "spice"; key: "audio"; text: qsTr("Play the virtual machine's sound on this computer") }
+                                OptCheck { group: "spice"; key: "microphone"; text: qsTr("Use this computer's microphone") }
+                            }
+                        }
+                        FormRow {
+                            label: qsTr("Monitors")
+                            hint: qsTr("The virtual machine needs as many displays (heads) and the SPICE guest agent. The window shows one monitor at a time; switch in the toolbar.")
+                            Choice {
+                                group: "spice"; key: "monitors"
+                                options: [{ k: 1, t: qsTr("One") }, { k: 2, t: qsTr("Two") }, { k: 3, t: qsTr("Three") }, { k: 4, t: qsTr("Four") }]
+                            }
+                        }
+                        FormRow {
+                            label: qsTr("Shared folder")
+                            hint: qsTr("A folder on this computer the virtual machine can open. Needs spice-webdavd in the virtual machine (part of the Windows guest tools).")
+                            Column {
+                                spacing: 6
+                                width: parent.width
+                                Row {
+                                    spacing: 8
+                                    width: parent.width
+                                    PTextField {
+                                        id: spiceFolder
+                                        width: parent.width - spiceFolderButton.width - 8
+                                        mono: true
+                                        text: editor.opt("spice", "sharedFolder") || ""
+                                        placeholderText: qsTr("None")
+                                        onTextEdited: editor.setOpt("spice", "sharedFolder", text.trim())
+                                    }
+                                    PButton {
+                                        id: spiceFolderButton
+                                        text: qsTr("Choose…")
+                                        onClicked: spiceFolderDialog.open()
+                                    }
+                                }
+                                OptCheck {
+                                    visible: !!editor.opt("spice", "sharedFolder")
+                                    group: "spice"; key: "sharedReadOnly"; text: qsTr("Read only")
+                                }
+                            }
+                            FolderDialog {
+                                id: spiceFolderDialog
+                                title: qsTr("Folder to share with the virtual machine")
+                                onAccepted: {
+                                    let path = decodeURIComponent(selectedFolder.toString().replace(/^file:\/\//, ""))
+                                    if (/^\/[A-Za-z]:\//.test(path)) path = path.substring(1) // Windows: /C:/…
+                                    editor.setOpt("spice", "sharedFolder", path)
+                                }
                             }
                         }
                     }
@@ -556,7 +708,7 @@ Popup {
                     }
                 }
 
-                // ---------- Advanced / Devices ----------
+                // ---------- Advanced ----------
                 Column {
                     padding: 22
                     spacing: 12
@@ -649,27 +801,6 @@ Popup {
                         width: parent.width - 44
                         spacing: 12
                         FormRow {
-                            label: qsTr("Devices")
-                            Column {
-                                spacing: 4
-                                OptCheck { group: "rdp"; key: "clipboard"; text: qsTr("Share clipboard") }
-                                OptCheck { group: "rdp"; key: "audio"; text: qsTr("Play remote sound on this computer") }
-                                OptCheck { group: "rdp"; key: "microphone"; text: qsTr("Use this computer's microphone") }
-                                OptCheck { group: "rdp"; key: "printers"; text: qsTr("Share this computer's printers") }
-                            }
-                        }
-                        FormRow {
-                            label: qsTr("Shared folder")
-                            hint: qsTr("A local folder the remote computer can open as a drive.")
-                            PTextField {
-                                width: parent.width
-                                mono: true
-                                text: editor.opt("rdp", "sharedFolder") || ""
-                                placeholderText: qsTr("None")
-                                onTextEdited: editor.setOpt("rdp", "sharedFolder", text)
-                            }
-                        }
-                        FormRow {
                             label: qsTr("RD Gateway")
                             PTextField {
                                 width: parent.width
@@ -694,60 +825,6 @@ Popup {
                         visible: editor.conn.proto === "spice"
                         width: parent.width - 44
                         spacing: 12
-                        FormRow {
-                            label: qsTr("Devices")
-                            Column {
-                                spacing: 4
-                                OptCheck { group: "spice"; key: "audio"; text: qsTr("Play the virtual machine's sound on this computer") }
-                                OptCheck { group: "spice"; key: "microphone"; text: qsTr("Use this computer's microphone") }
-                            }
-                        }
-                        FormRow {
-                            label: qsTr("Monitors")
-                            hint: qsTr("The virtual machine needs as many displays (heads) and the SPICE guest agent. The window shows one monitor at a time; switch in the toolbar.")
-                            Choice {
-                                group: "spice"; key: "monitors"
-                                options: [{ k: 1, t: qsTr("One") }, { k: 2, t: qsTr("Two") }, { k: 3, t: qsTr("Three") }, { k: 4, t: qsTr("Four") }]
-                            }
-                        }
-                        FormRow {
-                            label: qsTr("Shared folder")
-                            hint: qsTr("A folder on this computer the virtual machine can open. Needs spice-webdavd in the virtual machine (part of the Windows guest tools).")
-                            Column {
-                                spacing: 6
-                                width: parent.width
-                                Row {
-                                    spacing: 8
-                                    width: parent.width
-                                    PTextField {
-                                        id: spiceFolder
-                                        width: parent.width - spiceFolderButton.width - 8
-                                        mono: true
-                                        text: editor.opt("spice", "sharedFolder") || ""
-                                        placeholderText: qsTr("None")
-                                        onTextEdited: editor.setOpt("spice", "sharedFolder", text.trim())
-                                    }
-                                    PButton {
-                                        id: spiceFolderButton
-                                        text: qsTr("Choose…")
-                                        onClicked: spiceFolderDialog.open()
-                                    }
-                                }
-                                OptCheck {
-                                    visible: !!editor.opt("spice", "sharedFolder")
-                                    group: "spice"; key: "sharedReadOnly"; text: qsTr("Read only")
-                                }
-                            }
-                            FolderDialog {
-                                id: spiceFolderDialog
-                                title: qsTr("Folder to share with the virtual machine")
-                                onAccepted: {
-                                    let path = decodeURIComponent(selectedFolder.toString().replace(/^file:\/\//, ""))
-                                    if (/^\/[A-Za-z]:\//.test(path)) path = path.substring(1) // Windows: /C:/…
-                                    editor.setOpt("spice", "sharedFolder", path)
-                                }
-                            }
-                        }
                         FormRow {
                             label: qsTr("TLS port")
                             hint: qsTr("For a display that encrypts with TLS (QEMU's tls-port). A certificate this computer doesn't know is shown to you to check the first time.")
@@ -908,22 +985,6 @@ Popup {
                         }
                     }
 
-                    FormRow {
-                        width: parent.width - 44
-                        label: qsTr("Notes")
-                        ScrollView {
-                            width: parent.width
-                            height: 80
-                            TextArea {
-                                text: editor.conn.notes || ""
-                                wrapMode: TextEdit.Wrap
-                                color: PTheme.text
-                                font.pixelSize: PTheme.fontBody
-                                onTextChanged: if (text !== (editor.conn.notes || "")) editor.set("notes", text)
-                                background: Rectangle { radius: PTheme.radius; color: PTheme.surfaceRaised; border.color: PTheme.border }
-                            }
-                        }
-                    }
                 }
             }
         }
@@ -940,7 +1001,7 @@ Popup {
                 anchors.rightMargin: 20
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 8
-                PButton { text: qsTr("Cancel"); onClicked: editor.close() }
+                PButton { text: qsTr("Cancel"); onClicked: editor.tryClose() }
                 PButton { text: qsTr("Save"); onClicked: editor.save(false) }
                 PButton { kind: "primary"; text: qsTr("Save and connect"); onClicked: editor.save(true) }
             }

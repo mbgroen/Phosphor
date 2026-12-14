@@ -606,24 +606,23 @@ Rectangle {
         onAccepted: panel.files.download(names, selectedFolder)
     }
 
-    MessageDialog {
+    PDialog {
         id: deleteConfirm
         property var names: []
         text: names.length === 1 ? qsTr("Delete “%1”?").arg(names[0]) : qsTr("Delete %1 items?").arg(names.length)
         informativeText: qsTr("They're deleted from the server right away, including everything inside folders. This can't be undone.")
-        buttons: MessageDialog.Cancel | MessageDialog.Ok
-        onButtonClicked: (button) => {
-            if (button === MessageDialog.Ok) { panel.files.remove(names); panel.clearSelection() }
-        }
+        confirmText: qsTr("Delete")
+        destructive: true
+        onAccepted: { panel.files.remove(names); panel.clearSelection() }
     }
-    MessageDialog {
+    PDialog {
         id: replaceConfirm
         property var urls: []
         property var names: []
         text: names.length === 1 ? qsTr("Replace “%1”?").arg(names[0]) : qsTr("Replace %1 items?").arg(names.length)
         informativeText: qsTr("Something with the same name is already in %1. Uploading replaces it.").arg(panel.files ? panel.files.path : "")
-        buttons: MessageDialog.Cancel | MessageDialog.Ok
-        onButtonClicked: (button) => { if (button === MessageDialog.Ok) panel.files.upload(urls) }
+        confirmText: qsTr("Replace")
+        onAccepted: panel.files.upload(urls)
     }
 
     // New folder / rename

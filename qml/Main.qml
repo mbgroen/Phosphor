@@ -402,8 +402,8 @@ ApplicationWindow {
         onActivated: settings.open()
     }
 
-    MessageDialog {
+    PDialog {
         id: openError
-        buttons: MessageDialog.Ok
+        showCancel: false
     }
 }

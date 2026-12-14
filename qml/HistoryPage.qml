@@ -214,11 +214,12 @@ Rectangle {
         }
     }
 
-    MessageDialog {
+    PDialog {
         id: clearConfirm
         text: qsTr("Clear the session log?")
         informativeText: qsTr("This removes the list of past sessions. Your saved connections stay.")
-        buttons: MessageDialog.Cancel | MessageDialog.Ok
-        onButtonClicked: (button) => { if (button === MessageDialog.Ok) History.clear() }
+        confirmText: qsTr("Clear")
+        destructive: true
+        onAccepted: History.clear()
     }
 }

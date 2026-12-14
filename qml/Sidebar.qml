@@ -307,14 +307,14 @@ Rectangle {
         if (selection === "group:" + name) selected("all")
         Store.removeGroup(name)
     }
-    MessageDialog {
+    PDialog {
         id: deleteGroupConfirm
         property string group
         property int groupCount: 0
         text: qsTr("Delete the group “%1”?").arg(group)
         informativeText: groupCount === 1 ? qsTr("Its connection is kept, without a group.")
                                           : qsTr("Its %1 connections are kept, without a group.").arg(groupCount)
-        buttons: MessageDialog.Cancel | MessageDialog.Ok
+        confirmText: qsTr("Delete Group")
         onAccepted: sidebar.deleteGroup(group)
     }
 

@@ -1062,6 +1062,8 @@ Rectangle {
         color: PTheme.surfaceRaised
         border.color: changed ? PTheme.danger : PTheme.border
         border.width: changed ? 2 : 1
+        // Take the keyboard, so Return and Escape answer the card.
+        onVisibleChanged: if (visible) certColumn.forceActiveFocus()
 
         Column {
             id: certColumn
@@ -1146,17 +1148,37 @@ Rectangle {
                     }
                 }
             }
+            // A key that changed may mean someone is in between: then the
+            // safe answer is the main button (and Return), and trusting the
+            // new key is a red button you have to reach on purpose.
             Row {
                 anchors.right: parent.right
                 spacing: 8
-                PButton { text: qsTr("Don't connect"); onClicked: page.asker.answerCertificate(0) }
-                PButton { text: qsTr("Only this time"); onClicked: page.asker.answerCertificate(2) }
                 PButton {
+                    visible: certCard.changed
+                    kind: "danger"
+                    text: qsTr("Trust the new one")
+                    onClicked: page.asker.answerCertificate(1)
+                }
+                Item { visible: certCard.changed; width: 8; height: 1 }
+                PButton {
+                    id: refuseButton
+                    kind: certCard.changed ? "primary" : "secondary"
+                    text: qsTr("Don't connect")
+                    onClicked: page.asker.answerCertificate(0)
+                }
+                PButton { visible: !certCard.changed; text: qsTr("Only this time"); onClicked: page.asker.answerCertificate(2) }
+                PButton {
+                    id: trustButton
+                    visible: !certCard.changed
                     kind: "primary"
-                    text: certCard.changed ? qsTr("Trust the new one") : qsTr("Trust and connect")
+                    text: qsTr("Trust and connect")
                     onClicked: page.asker.answerCertificate(1)
                 }
             }
+            Keys.onReturnPressed: certCard.changed ? refuseButton.clicked() : trustButton.clicked()
+            Keys.onEnterPressed: certCard.changed ? refuseButton.clicked() : trustButton.clicked()
+            Keys.onEscapePressed: refuseButton.clicked()
         }
     }
 

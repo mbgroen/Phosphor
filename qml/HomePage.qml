@@ -722,22 +722,21 @@ Rectangle {
         onAccepted: Store.exportRdpFile(connectionId, selectedFile)
     }
 
-    MessageDialog {
+    PDialog {
         id: fileError
-        buttons: MessageDialog.Ok
+        showCancel: false
     }
 
-    MessageDialog {
+    PDialog {
         id: deleteConfirm
         property string connectionId
         text: qsTr("Delete “%1”?").arg(Store.get(connectionId).name || "")
         informativeText: qsTr("The connection, its saved password and its screen preview are removed from this computer.")
-        buttons: MessageDialog.Cancel | MessageDialog.Ok
-        onButtonClicked: (button) => {
-            if (button === MessageDialog.Ok) {
-                Credentials.removePassword(connectionId)
-                Store.remove(connectionId)
-            }
+        confirmText: qsTr("Delete")
+        destructive: true
+        onAccepted: {
+            Credentials.removePassword(connectionId)
+            Store.remove(connectionId)
         }
     }
 }
