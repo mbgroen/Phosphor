@@ -276,11 +276,9 @@ your system asks once whether you trust them:
   you can copy.
 - **Updates itself.** A new version is downloaded in the background, checked
   against its signature, and installed when you quit.
-- **Themes.** Phosphor (the default), Phosphor Amber, macOS, Windows 11 and
-  Ubuntu, each in light and dark. Pick one in Settings › Appearance; light and
-  dark follow your system, or choose one there too. The macOS, Windows 11 and
-  Ubuntu themes use that system's own font when it's installed, and Phosphor's
-  bundled Inter elsewhere.
+- **Themes.** Phosphor (the default), Phosphor Amber and Blue, each in light
+  and dark. Pick one in Settings › Appearance; light and dark follow your
+  system, or choose one there too.
 
 <img src="docs/screenshots/player.png" width="820" alt="A terminal recording playing in Phosphor: htop on a server, with the timeline, speed and Skip pauses below it">
 

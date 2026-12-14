@@ -210,8 +210,8 @@ Two small fixes in the session toolbar:
 
 ## 1.2.0 (in testing)
 
-- **Themes.** Settings › Appearance offers five: Phosphor (the default),
-  Phosphor Amber, macOS, Windows 11 and Ubuntu. Each has a light and a dark
+- **Themes.** Settings › Appearance offers three: Phosphor (the default),
+  Phosphor Amber and Blue. Each has a light and a dark
   side, so System, Light and Dark work as before. A theme sets the colours,
   the fonts, the corners and small touches (scan lines on screen previews,
   how the selected sidebar row is marked); icons keep their shapes and take

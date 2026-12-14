@@ -4,8 +4,8 @@
 #include <QStringList>
 
 // App-wide preferences, remembered between runs.
-//  - theme: the look (qml/Themes.js): "phosphor" (default), "amber",
-//    "macos", "windows11" or "ubuntu". Each has a light and a dark side.
+//  - theme: the look (qml/Themes.js): "phosphor" (default), "amber" or
+//    "blue". Each has a light and a dark side.
 //  - mode: light / dark / follow the system. Sets Qt's colour scheme for the
 //    whole app, so window title bars and native dialogs follow too.
 //  - savePreviews: keep a small picture of each remote screen when a

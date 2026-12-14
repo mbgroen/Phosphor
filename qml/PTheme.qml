@@ -91,7 +91,7 @@ QtObject {
     // Fonts: the theme lists families to try and the first one installed
     // wins. "$app" is the font Phosphor brings, the same on macOS, Windows
     // and Linux (src/main.cpp loads them and sets AppFont / AppMonoFont);
-    // "$system" is the operating system's own (SystemFont).
+    // without them, the operating system's own (SystemFont).
     readonly property string appFont: typeof AppFont !== "undefined" && AppFont !== "" ? AppFont
                                     : (typeof SystemFont !== "undefined" ? SystemFont : "")
     readonly property string appMono: typeof AppMonoFont !== "undefined" && AppMonoFont !== "" ? AppMonoFont
@@ -101,7 +101,6 @@ QtObject {
         for (let i = 0; i < list.length; ++i) {
             const f = list[i]
             if (f === "$app") return fallback
-            if (f === "$system") { if (typeof SystemFont !== "undefined" && SystemFont !== "") return SystemFont; continue }
             if (installedFonts.indexOf(f) >= 0) return f
         }
         return fallback

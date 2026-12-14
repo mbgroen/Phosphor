@@ -159,8 +159,8 @@ int main(int argc, char *argv[])
     // Phosphor's own fonts (fonts/ in the source), so text looks and fits the
     // same on macOS, Windows and Linux. A file whose name has "Mono" in it is
     // the monospaced one. Without them, PTheme falls back to the system's.
-    // The operating system's own interface font, before ours replaces it
-    // (the macOS theme uses it).
+    // The operating system's own interface font, before ours replaces it:
+    // PTheme's fallback when Phosphor's fonts are missing.
     ctx->setContextProperty(QStringLiteral("SystemFont"), QFontDatabase::systemFont(QFontDatabase::GeneralFont).family());
     QString appFont, appMonoFont;
     const QDir fontDir(QStringLiteral(":/fonts"));

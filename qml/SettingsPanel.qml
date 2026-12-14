@@ -70,12 +70,13 @@ Popup {
                         width: parent.width
                         spacing: 6
                         Repeater {
+                            id: themeTiles
                             model: Themes.swatches(PTheme.dark)
                             Rectangle {
                                 id: themeTile
                                 required property var modelData
                                 readonly property bool on: PTheme.themeId === modelData.id
-                                width: (themeRow.width - 4 * themeRow.spacing) / 5
+                                width: (themeRow.width - (themeTiles.count - 1) * themeRow.spacing) / themeTiles.count
                                 height: 54
                                 radius: PTheme.radius
                                 color: tileMouse.containsMouse && !on ? PTheme.rowHover : PTheme.surfaceRaised
