@@ -222,8 +222,10 @@ your system asks once whether you trust them:
 
 <img src="docs/screenshots/side-by-side.png" width="820" alt="Two sessions in one window: an SSH terminal on the left and an RDP desktop on the right">
 
-- Show two live sessions next to each other, of any kind: the ⧉ button in a
-  session's toolbar lists the others that are open.
+- Show two live sessions next to each other, of any kind: **Side by Side
+  With** in a session's **…** menu lists the others that are open. While
+  they're side by side, the ⧉ button in the toolbar shows one on its own
+  again.
 - The one you're working in is bright, the other dimmed; click it to switch.
   Drag the line between them to share the space differently.
 - Remote screens that follow the window follow their half of it.
@@ -270,7 +272,7 @@ your system asks once whether you trust them:
   you can copy.
 - **Updates itself.** A new version is downloaded in the background, checked
   against its signature, and installed when you quit.
-- Light and dark appearance, following your system.
+- Light and dark appearance: follows your system, or choose one in Settings.
 
 <img src="docs/screenshots/player.png" width="820" alt="A terminal recording playing in Phosphor: htop on a server, with the timeline, speed and Skip pauses below it">
 
@@ -328,12 +330,15 @@ Most computers need remote access switched on once.
 | Session log | ⇧⌘H | Ctrl+Shift+H |
 | All shortcuts | ⌘/ | Ctrl+Shift+/ |
 | Move between connections, connect | arrow keys, Return | arrow keys, Return |
+| Star or unstar the selected connection | Space | Space |
+| The selected connection's menu (edit, move, delete) | ⌘⌫ or the Menu key | Shift+F10 or the Menu key |
 | Settings | ⌘, | Ctrl+, |
 | Zoom in, out (graphical sessions) | ⌥⌘+ ⌥⌘−, or pinch | Ctrl+Alt++ Ctrl+Alt+− |
 | Switch between Fit and zoomed in | ⌥⌘0, or a two-finger double tap | Ctrl+Alt+0 |
 | Move around while zoomed in | ⌥⌘ + arrow keys | Ctrl+Alt + arrow keys |
 | Copy and paste (terminal) | ⌘C ⌘V | Ctrl+Shift+C Ctrl+Shift+V |
 | Text size (terminal) | ⌘+ ⌘− | Ctrl+Shift++ Ctrl+Shift+− |
+| Recordings: play or pause, 5 seconds back or forward, slower or faster | Space, ← →, [ ] | Space, ← →, [ ] |
 
 ## Status and roadmap
 
@@ -363,8 +368,12 @@ Most computers need remote access switched on once.
 | Playing terminal recordings (`.cast`, also from asciinema) | ✅ new in 0.3.0 |
 | Updates from within Phosphor, signed and checked | ✅ new in 0.3.0 (the Mac app, the Windows installer, the AppImage) |
 | Online filter on the home screen | ✅ new in 0.4.0 |
+| Groups you arrange by hand (drag, rename, delete) | ✅ new in 0.5.0 |
+| Moving around a zoomed-in screen: edge panning, overview map, Fit ⇄ zoomed in | ✅ new in 1.0.0 |
+| Files panel beside RDP and SPICE sessions | ✅ new in 1.0.0 |
+| Same fonts on every system (Inter, JetBrains Mono), keyboard and screen-reader support | ✅ new in 1.0.0 |
 | Builds for macOS, Windows (installer and portable) and Linux (AppImage) | ✅ |
-| VNC over TLS ("SSL Encryption" on a Dell iDRAC, x11vnc `-ssl`) | 🔜 |
+| VNC over TLS from the first byte ("SSL Encryption" on a Dell iDRAC, x11vnc `-ssl`) | 🔜 |
 | Wake-on-LAN, import from other clients, Telnet, Mosh | 🔜 |
 | Signed and notarized downloads | 🔜 |
 
@@ -504,7 +513,7 @@ described in [packaging/macos/SIGNING.md](packaging/macos/SIGNING.md).
 
 ```
 src/core/       connection store, history, keychain, quick-connect parser, .rdp and .vv files,
-                Nearby (mDNS), reachability, serial port list
+                Nearby (mDNS), reachability, serial port list, sync, export and import, updates
 src/sessions/   Session base class; VNC (libvncclient), RDP (FreeRDP), SPICE (spice-client-glib),
                 SSH (libssh) and serial (Qt SerialPort) sessions; jump-host tunnels; remote screen view;
                 session recording
@@ -512,6 +521,7 @@ src/terminal/   terminal screen (libvterm), scrollback, selection and the termin
 src/sftp/       SFTP transfers on the SSH thread, remote folder model, transfer list
 qml/            the interface (one theme file: qml/PTheme.qml)
 icons/          line icons and the app icon (icons/app.svg)
+fonts/          Inter and JetBrains Mono (SIL Open Font License 1.1)
 packaging/      macOS bundle files, Windows icon and installer, Linux desktop entry
 scripts/        dependency builds and packaging for each system; scripts/make-icons.sh
 tests/          end-to-end tests against real servers
