@@ -506,8 +506,6 @@ Rectangle {
                                 text: name
                                 onTriggered: page.showBeside(sessionId)
                             }
-                            onObjectAdded: (index, object) => besideMenu.insertItem(index, object)
-                            onObjectRemoved: (index, object) => besideMenu.removeItem(object)
                         }
                     }
                     MenuItem {
