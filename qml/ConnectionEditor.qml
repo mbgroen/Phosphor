@@ -542,6 +542,17 @@ qsTr("Advanced")]
                             }
                         }
                         FormRow {
+                            label: qsTr("Zoom")
+                            // Only while the desktop follows the window: a fixed size is always zoomed as a picture.
+                            visible: !/^\d+x\d+$/.test(String(editor.opt("rdp", "resolution") || ""))
+                            hint: qsTr("Enlarging the picture works with every server. Windows can also draw everything larger itself, which stays sharp; many Linux servers ignore that.")
+                            Choice {
+                                group: "rdp"; key: "zoom"
+                                options: [{ k: "picture", t: qsTr("Enlarge the picture") },
+                                          { k: "remote", t: qsTr("Let the computer draw larger") }]
+                            }
+                        }
+                        FormRow {
                             label: qsTr("Monitors")
                             hint: qsTr("The remote computer gets this many monitors, side by side, each the size of the window. The window shows one at a time; switch in the toolbar.")
                             Choice {

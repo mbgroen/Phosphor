@@ -30,13 +30,14 @@ Rectangle {
     // Narrow (side by side): Disconnect shrinks to its ✕.
     readonly property bool compact: width < 700
     readonly property bool canZoom: !isTerminal && session !== null
-    readonly property var zoomLevels: [0.5, 0.75, 1, 1.25, 1.5, 2, 3]
+    // Drawn larger by the server, nothing below 100%: Windows won't draw smaller.
+    readonly property var zoomLevels: session && session.zoomScalesRemote ? [1, 1.25, 1.5, 2, 3] : [0.5, 0.75, 1, 1.25, 1.5, 2, 3]
 
     // Zoom so the point under `anchor` (in the view, default its middle)
     // stays where it is. 0 = fit the window.
     function setZoom(z, anchor) {
         if (!session) return
-        if (session.zoomScalesRemote) { session.zoom = z; return } // RDP: Windows draws it larger
+        if (session.zoomScalesRemote) { session.zoom = z; return } // the server draws it larger
         const before = view.shownScale
         const a = anchor !== undefined ? anchor : Qt.point(flick.contentX + flick.width / 2, flick.contentY + flick.height / 2)
         const fx = a.x - flick.contentX, fy = a.y - flick.contentY
@@ -59,18 +60,20 @@ Rectangle {
         if (!view.pointerInside || view.edgePos.x < 0) return undefined
         return Qt.point(view.edgePos.x + flick.contentX, view.edgePos.y + flick.contentY)
     }
-    // Smart zoom: Fit ⇄ 100%, around the point under the pointer.
-    // (RDP draws the screen at the window's size, so there it's just Fit.)
+    // Smart zoom: Fit ⇄ 100%, around the point under the pointer. When
+    // the remote screen already fits at about 100% (RDP and SPICE follow the
+    // window), 200% instead, so there's always a step to see.
+    readonly property real smartZoom: session && session.zoom <= 0 && (session.zoomScalesRemote || Math.abs(view.shownScale * session.pixelRatio - 1) < 0.1) ? 2 : 1
     function toggleFit(anchor) {
         if (!canZoom || status !== "connected") return
-        if (session.zoomScalesRemote || session.zoom > 0) setZoom(0)
-        else setZoom(1, anchor)
+        if (session.zoom > 0) setZoom(0)
+        else setZoom(smartZoom, anchor)
     }
-    // What's shown now, as a zoom (RDP: Fit is 100%).
+    // What's shown now, as a zoom (1 = 100%).
     function currentZoom() {
         if (!session) return 1
         if (session.zoomScalesRemote) return session.zoom > 0 ? session.zoom : 1
-        return view.shownScale
+        return view.shownScale * session.pixelRatio
     }
     // One step bigger (+1) or smaller (-1), from whatever is shown now.
     function stepZoom(dir) {
@@ -128,8 +131,9 @@ Rectangle {
     readonly property string status: session ? session.status : ""
     readonly property bool isTerminal: session !== null && PTheme.isTextProto(session.proto)
     property bool filesShown: false
-    // VNC: the Files panel runs over its own SSH connection to the same computer.
-    readonly property bool hasFiles: session !== null && (session.proto === "ssh" || session.proto === "vnc")
+    // Every session has Files. Beside a remote screen (VNC, RDP, SPICE) the
+    // panel runs over its own SSH connection to the same computer.
+    readonly property bool hasFiles: session !== null && session.proto !== "serial"
     readonly property var filesConn: !isTerminal && session ? session.filesSession : null
     // Whoever is asking to sign in: the session, the jump host it goes
     // through, or the Files panel's SSH connection.
@@ -251,23 +255,18 @@ Rectangle {
                 }
                 ToolTip.visible: zoomMouse.containsMouse && !zoomMenu.opened
                 ToolTip.delay: 500
-                ToolTip.text: Qt.platform.os === "osx" ? qsTr("Zoom (⌥⌘+ / ⌥⌘−, or pinch). ⌥⌘0 or a two-finger double tap switches between Fit and 100%.")
-                                                       : qsTr("Zoom (Ctrl+Alt++ / Ctrl+Alt+−). Ctrl+Alt+0 switches between Fit and 100%.")
+                ToolTip.text: Qt.platform.os === "osx" ? qsTr("Zoom (⌥⌘+ / ⌥⌘−, or pinch). ⌥⌘0 or a two-finger double tap switches between Fit and a closer look.")
+                                                       : qsTr("Zoom (Ctrl+Alt++ / Ctrl+Alt+−). Ctrl+Alt+0 switches between Fit and a closer look.")
                 Menu {
                     id: zoomMenu
-                    // Smart zoom, same as ⌥⌘0. RDP has no 100% apart from Fit.
+                    // Smart zoom, same as ⌥⌘0.
                     PMenuItem {
-                        readonly property bool shown: page.session !== null && !page.session.zoomScalesRemote
-                        visible: shown
-                        height: shown ? implicitHeight : 0
-                        text: page.session && page.session.zoom > 0 ? qsTr("Back to Fit") : qsTr("Zoom to 100%")
+                        text: page.session && page.session.zoom > 0 ? qsTr("Back to Fit")
+                              : qsTr("Zoom to %1%").arg(Math.round(page.smartZoom * 100))
                         keys: PTheme.keys("⌥⌘0", "Ctrl+Alt+0")
                         onTriggered: page.toggleFit()
                     }
-                    MenuSeparator {
-                        visible: page.session !== null && !page.session.zoomScalesRemote
-                        height: visible ? implicitHeight : 0
-                    }
+                    MenuSeparator {}
                     MenuItem {
                         text: qsTr("Fit to window")
                         checkable: true
@@ -281,11 +280,12 @@ Rectangle {
                             required property real modelData
                             text: Math.round(modelData * 100) + "%"
                             checkable: true
-                            checked: page.session && Math.abs(page.session.zoom - modelData) < 0.001
+                            checked: page.session !== null && page.session.zoom > 0 && Math.abs(page.session.zoom - modelData) < 0.001
                             onTriggered: page.setZoom(modelData)
                         }
                     }
-                    // How to move around once zoomed in; the same for every session.
+                    // How to move around once zoomed in; the same for every session
+                    // (not when the server draws larger: then it always fits).
                     MenuSeparator {
                         visible: page.session !== null && !page.session.zoomScalesRemote
                         height: visible ? implicitHeight : 0
@@ -587,7 +587,7 @@ Rectangle {
         visible: page.status === "connected" && !page.isTerminal
         readonly property bool fit: page.session ? page.session.scaleToFit : true
         // Zoomed in, with more remote screen than fits: there's somewhere to go.
-        readonly property bool scrolls: visible && !fit && page.session !== null && !page.session.zoomScalesRemote
+        readonly property bool scrolls: visible && !fit && page.session !== null
                                         && (contentWidth > width + 0.5 || contentHeight > height + 0.5)
         contentWidth: view.width
         contentHeight: view.height
@@ -977,8 +977,14 @@ Rectangle {
             if (f.status === "connected") return ""
             if (f.status === "authenticating") return qsTr("Sign in with SSH to see the files on %1.").arg(f.host)
             if (f.status === "connecting") return qsTr("Connecting to %1 over SSH…").arg(f.host)
-            return f.message !== "" ? qsTr("Files use SSH (Remote Login on a Mac). %1").arg(f.message)
-                                    : qsTr("Files use SSH, and %1 isn't connected.").arg(f.host)
+            // RDP and SPICE move files without SSH: say how.
+            const other = page.session.proto === "rdp" || page.session.proto === "spice"
+                ? qsTr("You can still drag files onto the window to copy them there, or copy and paste them.") + " "
+                : ""
+            const how = page.session.proto === "rdp"
+                ? qsTr("To browse the files on %1, turn on SSH there (OpenSSH Server on Windows).").arg(f.host)
+                : qsTr("Files use SSH (Remote Login on a Mac).")
+            return other + how + (f.message !== "" ? "\n\n" + f.message : "")
         }
         canRetry: page.filesConn !== null && (page.filesConn.status === "failed" || page.filesConn.status === "closed")
         onRetry: Sessions.openFiles(page.session.sessionId)

@@ -30,7 +30,7 @@ Popup {
             [qsTr("Keyboard shortcuts"), PTheme.keys("⌘/", "Ctrl+Shift+/")] ] },
         { title: qsTr("Remote screens (VNC, RDP, SPICE)"), rows: [
             [qsTr("Zoom in / out"), PTheme.keys("⌥⌘+ / ⌥⌘−", "Ctrl+Alt++ / Ctrl+Alt+−")],
-            [qsTr("Switch between Fit and 100%"), PTheme.keys("⌥⌘0", "Ctrl+Alt+0")],
+            [qsTr("Switch between Fit and zoomed in"), PTheme.keys("⌥⌘0", "Ctrl+Alt+0")],
             [qsTr("Move around while zoomed in"), PTheme.keys("⌥⌘ + arrow keys", "Ctrl+Alt + arrow keys")] ] },
         { title: qsTr("Terminals (SSH, serial)"), rows: [
             [qsTr("Larger / smaller text"), PTheme.keys("⌘+ / ⌘−", "Ctrl+Shift++ / Ctrl+Shift+−")] ] },

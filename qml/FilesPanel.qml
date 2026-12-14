@@ -3,13 +3,13 @@ import QtQuick.Controls.Basic
 import QtQuick.Dialogs
 
 // The remote file browser beside an SSH terminal (SFTP over the same
-// connection) or a VNC screen (SFTP over its own SSH connection): browse,
-// drop files in to upload, download, rename, delete.
+// connection) or a remote screen, VNC, RDP or SPICE (SFTP over its own SSH
+// connection): browse, drop files in to upload, download, rename, delete.
 Rectangle {
     id: panel
     property var files: null                 // FileBrowser
-    property bool hasTerminal: true          // false beside a VNC screen: no "in the terminal" items
-    property string note: ""                 // while its own connection isn't ready (VNC: SSH)
+    property bool hasTerminal: true          // false beside a remote screen: no "in the terminal" items
+    property string note: ""                 // while its own SSH connection isn't ready
     property bool canRetry: false
     signal retry()
     readonly property var transfers: files ? files.transfers : null

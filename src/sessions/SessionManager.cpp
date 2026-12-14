@@ -277,20 +277,22 @@ Session *SessionManager::openFiles(const QString &sessionId)
         if (f->statusValue() == Session::Status::Failed || f->statusValue() == Session::Status::Closed) f->reconnect();
         return f;
     }
-    const QVariantMap vnc = s->connection();
+    // Files beside a remote screen: SSH to the same computer, through a saved
+    // SSH connection to it when there is one.
+    const QVariantMap remote = s->connection();
     QVariantMap c;
     QString password;
-    QString sshId = m_connections->findMatching({{"proto", "ssh"}, {"host", vnc.value("host")}});
-    if (sshId.isEmpty()) sshId = m_connections->findForHost(QStringLiteral("ssh"), vnc.value("host").toString());
+    QString sshId = m_connections->findMatching({{"proto", "ssh"}, {"host", remote.value("host")}});
+    if (sshId.isEmpty()) sshId = m_connections->findForHost(QStringLiteral("ssh"), remote.value("host").toString());
     if (!sshId.isEmpty()) {
         c = m_connections->get(sshId);
         if (m_credentials->hasSavedPassword(sshId)) password = m_credentials->password(sshId);
     } else {
         const QString id = s->connectionId() + QStringLiteral(":ssh");
-        c = {{"id", id}, {"name", s->name()}, {"proto", "ssh"}, {"host", vnc.value("host")},
-             {"username", vnc.value("username")}, {"transient", true}};
+        c = {{"id", id}, {"name", s->name()}, {"proto", "ssh"}, {"host", remote.value("host")},
+             {"username", remote.value("username")}, {"transient", true}};
         if (m_credentials->hasSavedPassword(id)) password = m_credentials->password(id);
-        else if (!vnc.value("username").toString().isEmpty() && m_credentials->hasSavedPassword(s->connectionId()))
+        else if (!remote.value("username").toString().isEmpty() && m_credentials->hasSavedPassword(s->connectionId()))
             password = m_credentials->password(s->connectionId()); // a Mac: the same account
     }
     c["filesOnly"] = true;

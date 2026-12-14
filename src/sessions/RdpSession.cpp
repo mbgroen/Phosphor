@@ -342,10 +342,11 @@ RdpSession::RdpSession(const QVariantMap &connection, const QString &password, Q
         m_domain = m_username.left(slash);
         m_username = m_username.mid(slash + 1);
     }
-    // The remote desktop follows the window, so it always fits; zoom changes
-    // the display scale Windows draws at instead (see desiredSize()).
+    // The remote desktop follows the window while it fits; zoom enlarges the
+    // picture, as for VNC and SPICE, so it works with every RDP server. Or,
+    // as an option, the server draws everything larger (see desiredSize()).
     loadZoom(0);
-    m_zoomScale = m_zoom > 0 ? m_zoom : 1;
+    m_zoomScale = zoomScalesRemote() && m_zoom > 0 ? m_zoom : 1;
 }
 
 RdpSession::~RdpSession()
@@ -520,7 +521,9 @@ QSize RdpSession::desiredSize(int *scale) const
     } else {
         if (size.isEmpty()) size = QSize(qRound(1600 * dpr), qRound(1000 * dpr));
         if (!retina) size = QSize(qRound(size.width() / dpr), qRound(size.height() / dpr));
-        // Zoom: Windows draws everything that much larger, still sharp.
+        // At the Mac's full Retina resolution the server draws at 200%, so
+        // everything is its usual size, only sharp. Zoom drawn by the server
+        // multiplies that.
         qreal zoom = 1;
         {
             QMutexLocker lock(&m_viewMutex);
@@ -1158,19 +1161,32 @@ void RdpSession::sendCtrlAltDel()
 
 bool RdpSession::zoomScalesRemote() const
 {
-    // Not with a fixed resolution: then the picture is zoomed, as for VNC.
+    // An option, and not with a fixed resolution: that's zoomed as a picture.
     static const QRegularExpression fixed(QStringLiteral("^\\d+x\\d+$"));
-    return !fixed.match(m_connection.value("rdp").toMap().value("resolution").toString()).hasMatch();
+    const QVariantMap rdp = m_connection.value("rdp").toMap();
+    return rdp.value("zoom").toString() == QLatin1String("remote") && !fixed.match(rdp.value("resolution").toString()).hasMatch();
 }
 
 void RdpSession::zoomChanged()
 {
+    if (!zoomScalesRemote()) return;
     {
         QMutexLocker lock(&m_viewMutex);
         m_zoomScale = m_zoom > 0 ? m_zoom : 1;
         m_viewportChangedAt = QDateTime::currentMSecsSinceEpoch();
     }
     if (m_wake) SetEvent(m_wake);
+}
+
+qreal RdpSession::pixelRatio() const
+{
+    // A fixed resolution is shown as it is; one that follows the window at
+    // full Retina resolution has dpr remote pixels to a point.
+    static const QRegularExpression fixed(QStringLiteral("^\\d+x\\d+$"));
+    const QVariantMap rdp = m_connection.value("rdp").toMap();
+    if (fixed.match(rdp.value("resolution").toString()).hasMatch() || !rdp.value("retina", true).toBool()) return 1.0;
+    QMutexLocker lock(&m_viewMutex);
+    return m_dpr;
 }
 
 void RdpSession::setViewportSize(const QSize &devicePixels, qreal devicePixelRatio)

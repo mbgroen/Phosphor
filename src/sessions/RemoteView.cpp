@@ -114,18 +114,18 @@ qreal RemoteView::contentHeight() const
 
 qreal RemoteView::zoomedWidth() const
 {
-    return m_session ? m_session->frameWidth() * qMax<qreal>(m_session->zoom(), 0) : 0;
+    return m_session ? m_session->frameWidth() * qMax<qreal>(m_session->zoom(), 0) / m_session->pixelRatio() : 0;
 }
 
 qreal RemoteView::zoomedHeight() const
 {
-    return m_session ? m_session->frameHeight() * qMax<qreal>(m_session->zoom(), 0) : 0;
+    return m_session ? m_session->frameHeight() * qMax<qreal>(m_session->zoom(), 0) / m_session->pixelRatio() : 0;
 }
 
 qreal RemoteView::shownScale() const
 {
     if (!m_session || m_session->frameWidth() <= 0) return 1;
-    if (!m_session->scaleToFit() && !m_thumbnail) return m_session->zoom();
+    if (!m_session->scaleToFit() && !m_thumbnail) return m_session->zoom() / m_session->pixelRatio();
     return qMin(width() / m_session->frameWidth(), height() / m_session->frameHeight());
 }
 
