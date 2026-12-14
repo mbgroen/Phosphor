@@ -91,7 +91,7 @@ your system asks once whether you trust them:
 
 ### Remote desktops: RDP
 
-<img src="docs/screenshots/rdp-session.png" width="820" alt="An RDP session to a Linux desktop, reached through a jump host">
+<img src="docs/screenshots/rdp-session.png" width="820" alt="An RDP session to a Linux desktop through a jump host, zoomed to 200%, with its files beside it">
 
 - Windows Remote Desktop, **GNOME Remote Desktop**, xrdp and other RDP servers,
   including GNOME's remote login, which hands you over to your own session.
@@ -111,7 +111,7 @@ your system asks once whether you trust them:
 
 ### Remote desktops: VNC
 
-<img src="docs/screenshots/vnc-session.png" width="820" alt="A VNC session to a Linux desktop, reached through a jump host">
+<img src="docs/screenshots/vnc-session.png" width="820" alt="A VNC session to a Linux desktop">
 
 - Works with any VNC server: macOS Screen Sharing, Raspberry Pi OS (wayvnc
   and RealVNC Server), RealVNC Server, TigerVNC, TightVNC, x11vnc, UltraVNC,
