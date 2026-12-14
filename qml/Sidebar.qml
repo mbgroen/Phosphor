@@ -53,7 +53,7 @@ Rectangle {
         y: 16
         spacing: 9
         Image {
-            source: Qt.resolvedUrl("icons/app.svg")
+            source: PTheme.logo // in the theme's colour
             sourceSize: Qt.size(26, 26)
             anchors.verticalCenter: parent.verticalCenter
         }

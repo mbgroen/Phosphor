@@ -77,6 +77,8 @@ QtObject {
     // "fill") and whether screen previews get CRT scan lines.
     readonly property string selectionStyle: t.shape.selection
     readonly property bool scanlines: t.shape.scanlines
+    // The logo at the top of the sidebar, in the theme's colour.
+    readonly property url logo: Qt.resolvedUrl("icons/" + t.shape.logo + ".svg")
 
     // Per-protocol tint, used for small labels and placeholder glyphs
     // onGlass: drawn on the always-dark screen placeholder, so use the bright tints.

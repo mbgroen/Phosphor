@@ -11,6 +11,8 @@
 //   shape.selection: how the selected sidebar row is marked: "bar" (the
 //     accent bar at its edge) or "fill" (only the tint).
 //   shape.scanlines: faint lines over screen previews, like a CRT.
+//   shape.logo: the Phosphor logo at the top of the sidebar, in the theme's
+//     colour (icons/<logo>.svg). The app's own icon stays green.
 //   proto: protocol tints on light surfaces; glass: on the always-dark
 //     screen previews, and in dark mode.
 
@@ -26,7 +28,7 @@ var neutralChrome = {
 var themes = {
     phosphor: {
         name: "Phosphor",
-        shape: { fonts: ["$app"], mono: ["$app"], radius: 8, radiusLarge: 12, selection: "bar", scanlines: true },
+        shape: { fonts: ["$app"], mono: ["$app"], radius: 8, radiusLarge: 12, selection: "bar", scanlines: true, logo: "app" },
         light: {
             accent: "#0B7F60", accentHover: "#096B51", accentText: "#0A7559", accentSoft: "#DDF3EA", onAccent: "#FFFFFF",
             window: "#F4F7F6", sidebar: "#E8EEEC", sidebarSelected: "#D5E1DD", surface: "#EEF2F1", surfaceRaised: "#FFFFFF",
@@ -57,9 +59,8 @@ var themes = {
     // Amber monochrome terminals: warm neutrals with an amber glow, just as
     // Phosphor pairs graphite with green. Monospaced type throughout.
     amber: {
-        name: "Phosphor Amber",
-        short: "Amber",
-        shape: { fonts: ["JetBrains Mono", "$app"], mono: ["$app"], radius: 4, radiusLarge: 6, selection: "bar", scanlines: true },
+        name: "Amber",
+        shape: { fonts: ["JetBrains Mono", "$app"], mono: ["$app"], radius: 4, radiusLarge: 6, selection: "bar", scanlines: true, logo: "app-amber" },
         light: {
             accent: "#A65A00", accentHover: "#8C4B00", accentText: "#8C4B00", accentSoft: "#F3E0BA", onAccent: "#FFFFFF",
             window: "#F6F0E2", sidebar: "#EDE3CB", sidebarSelected: "#E2D2AC", surface: "#F0E8D6", surfaceRaised: "#FFFBF1",
@@ -88,7 +89,7 @@ var themes = {
     // content layer, small corners.
     blue: {
         name: "Blue",
-        shape: { fonts: ["$app"], mono: ["$app"], radius: 4, radiusLarge: 8, selection: "bar", scanlines: false },
+        shape: { fonts: ["$app"], mono: ["$app"], radius: 4, radiusLarge: 8, selection: "bar", scanlines: false, logo: "app-blue" },
         light: {
             accent: "#005FB8", accentHover: "#1975C5", accentText: "#005FB8", accentSoft: "#E0ECF8", onAccent: "#FFFFFF",
             window: "#F9F9F9", sidebar: "#F0F0F0", sidebarSelected: "#E3E3E3", surface: "#F3F3F3", surfaceRaised: "#FFFFFF",
@@ -131,7 +132,7 @@ function resolve(id, dark) {
 function swatches(dark) {
     return order.map(function (id) {
         var r = resolve(id, dark)
-        return { id: id, name: themes[id].name, short: themes[id].short || themes[id].name, window: r.window, sidebar: r.sidebar, accent: r.accent,
+        return { id: id, name: themes[id].name, window: r.window, sidebar: r.sidebar, accent: r.accent,
                  screen: r.screen, line: r.border, glow: r.glow }
     })
 }

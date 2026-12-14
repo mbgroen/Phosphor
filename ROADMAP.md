@@ -211,11 +211,12 @@ Two small fixes in the session toolbar:
 ## 1.2.0 (in testing)
 
 - **Themes.** Settings › Appearance offers three: Phosphor (the default),
-  Phosphor Amber and Blue. Each has a light and a dark
+  Amber and Blue. Each has a light and a dark
   side, so System, Light and Dark work as before. A theme sets the colours,
   the fonts, the corners and small touches (scan lines on screen previews,
   how the selected sidebar row is marked); icons keep their shapes and take
-  the theme's colours. Switching is instant. The Settings panel stays short
+  the theme's colours, and so does the logo at the top of the sidebar. The
+  app's icon in the Dock, taskbar and Finder stays green. Switching is instant. The Settings panel stays short
   enough to fit on a laptop screen.
 
 ## Later

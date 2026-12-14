@@ -127,6 +127,8 @@ qt_add_qml_module(Phosphor
         qml/PMenuItem.qml
     RESOURCES
         icons/app.svg
+        icons/app-amber.svg
+        icons/app-blue.svg
         icons/record.svg
         icons/nearby.svg
         icons/grid.svg

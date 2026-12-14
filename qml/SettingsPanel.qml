@@ -112,7 +112,7 @@ Popup {
                                     width: parent.width - 6
                                     horizontalAlignment: Text.AlignHCenter
                                     elide: Text.ElideRight
-                                    text: themeTile.modelData.short
+                                    text: themeTile.modelData.name
                                     font.pixelSize: PTheme.fontSmall
                                     font.weight: themeTile.on ? Font.DemiBold : Font.Normal
                                     color: themeTile.on ? PTheme.accentText : PTheme.text

@@ -276,7 +276,7 @@ your system asks once whether you trust them:
   you can copy.
 - **Updates itself.** A new version is downloaded in the background, checked
   against its signature, and installed when you quit.
-- **Themes.** Phosphor (the default), Phosphor Amber and Blue, each in light
+- **Themes.** Phosphor (the default), Amber and Blue, each in light
   and dark. Pick one in Settings › Appearance; light and dark follow your
   system, or choose one there too.
 
