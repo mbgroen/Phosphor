@@ -1,5 +1,6 @@
 #include "Preferences.h"
 
+#include <QFont>
 #include <QGuiApplication>
 #include <QSettings>
 #include <QStyleHints>
@@ -11,6 +12,7 @@ Preferences::Preferences(QObject *parent)
     const QString saved = s.value(QStringLiteral("appearance"), QStringLiteral("system")).toString();
     if (saved == QLatin1String("light") || saved == QLatin1String("dark"))
         m_mode = saved;
+    m_theme = s.value(QStringLiteral("theme"), m_theme).toString();
     m_savePreviews = s.value(QStringLiteral("savePreviews"), true).toBool();
     m_view = s.value(QStringLiteral("view"), QStringLiteral("cards")).toString() == QLatin1String("list")
                  ? QStringLiteral("list") : QStringLiteral("cards");
@@ -20,6 +22,23 @@ Preferences::Preferences(QObject *parent)
     m_collapsed = s.value(QStringLiteral("sidebarCollapsed")).toStringList();
     s.remove(QStringLiteral("accent")); // the amber accent of 0.1.4–0.1.6
     apply();
+}
+
+void Preferences::setTheme(const QString &theme)
+{
+    // Unknown names are kept as given; PTheme falls back to Phosphor.
+    if (theme.isEmpty() || theme == m_theme) return;
+    m_theme = theme;
+    QSettings().setValue(QStringLiteral("theme"), m_theme);
+    emit themeChanged();
+}
+
+void Preferences::useFont(const QString &family)
+{
+    if (family.isEmpty() || QGuiApplication::font().family() == family) return;
+    QFont f(family);
+    f.setPointSizeF(QGuiApplication::font().pointSizeF());
+    QGuiApplication::setFont(f);
 }
 
 void Preferences::setMode(const QString &mode)

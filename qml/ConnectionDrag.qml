@@ -30,6 +30,7 @@ Rectangle {
         spacing: 6
         PIcon { name: PTheme.protoIcon(ghost.proto); size: 14; color: PTheme.protoColor(ghost.proto); anchors.verticalCenter: parent.verticalCenter }
         Text {
+            font.family: PTheme.fontFamily
             id: label
             text: ghost.name
             width: Math.min(implicitWidth, 260 - 44)

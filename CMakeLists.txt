@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(Phosphor VERSION 1.1.0 LANGUAGES C CXX)
+project(Phosphor VERSION 1.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -113,6 +113,7 @@ qt_add_qml_module(Phosphor
         qml/PIcon.qml
         qml/OsBadge.qml
         qml/Systems.js
+        qml/Themes.js
         qml/NearbyPage.qml
         qml/FormRow.qml
         qml/FilesPanel.qml
@@ -126,6 +127,8 @@ qt_add_qml_module(Phosphor
         qml/PMenuItem.qml
     RESOURCES
         icons/app.svg
+        icons/app-amber.svg
+        icons/app-blue.svg
         icons/record.svg
         icons/nearby.svg
         icons/grid.svg

@@ -34,9 +34,10 @@ Rectangle {
     border.width: dropHighlight ? 1.5 : 0
     border.color: PTheme.accent
 
-    // Glow bar on the selected item
+    // Glow bar on the selected item (themes that mark it with a fill only
+    // leave it out)
     Rectangle {
-        visible: sideItem.selected
+        visible: sideItem.selected && PTheme.selectionStyle === "bar"
         x: 0
         anchors.verticalCenter: parent.verticalCenter
         width: 3; height: 16; radius: 1.5
@@ -55,6 +56,7 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
         }
         Text {
+            font.family: PTheme.fontFamily
             visible: !sideItem.editing
             text: sideItem.label
             font.pixelSize: PTheme.fontBody + 1

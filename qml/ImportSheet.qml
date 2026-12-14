@@ -106,6 +106,7 @@ Popup {
             width: parent.width - 44
             spacing: 4
             Text {
+                font.family: PTheme.fontFamily
                 text: qsTr("Import connections")
                 font.pixelSize: PTheme.fontTitle
                 font.weight: Font.Bold
@@ -134,6 +135,7 @@ Popup {
                     width: parent.width - 24
                     spacing: 8
                     Text {
+                        font.family: PTheme.fontFamily
                         width: parent.width
                         wrapMode: Text.WordWrap
                         text: sheet.unlocked
@@ -156,6 +158,7 @@ Popup {
                         PButton { text: qsTr("Unlock"); enabled: passField.text.length > 0; onClicked: sheet.tryUnlock() }
                     }
                     Text {
+                        font.family: PTheme.fontFamily
                         visible: sheet.wrongPassword
                         text: qsTr("That password doesn't open this file.")
                         font.pixelSize: PTheme.fontSmall + 1
@@ -230,6 +233,7 @@ Popup {
                                 color: row.isGroup ? PTheme.textSecondary : PTheme.protoColor(row.item.proto)
                             }
                             Text {
+                                font.family: PTheme.fontFamily
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: row.isGroup ? (row.modelData.name || qsTr("No group")) : row.item.name
                                 font.pixelSize: PTheme.fontBody
@@ -255,6 +259,7 @@ Popup {
                             spacing: 10
                             leftPadding: 23
                             Text {
+                                font.family: PTheme.fontFamily
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: row.isGroup ? "" : qsTr("Already here as “%1”").arg(row.item.matchName)
                                 font.pixelSize: PTheme.fontSmall + 1
@@ -273,6 +278,7 @@ Popup {
                                     color: on ? PTheme.accentSoft : "transparent"
                                     border.color: on ? PTheme.accent : PTheme.border
                                     Text {
+                                        font.family: PTheme.fontFamily
                                         id: segText
                                         anchors.centerIn: parent
                                         text: seg.modelData.t
@@ -313,6 +319,7 @@ Popup {
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 16
             Text {
+                font.family: PTheme.fontFamily
                 anchors.verticalCenter: parent.verticalCenter
                 text: sheet.chosenCount === 1 ? qsTr("1 connection") : qsTr("%1 connections").arg(sheet.chosenCount)
                 font.pixelSize: PTheme.fontBody

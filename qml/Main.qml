@@ -5,6 +5,8 @@ import QtQuick.Dialogs
 
 ApplicationWindow {
     id: window
+    // Controls (buttons, fields) take the theme's font from the window.
+    font.family: PTheme.fontFamily
     width: 1240
     height: 780
     minimumWidth: 900
@@ -413,6 +415,7 @@ ApplicationWindow {
         color: PTheme.toast
         Behavior on opacity { NumberAnimation { duration: 180 } }
         Text {
+            font.family: PTheme.fontFamily
             id: toastText
             anchors.verticalCenter: parent.verticalCenter
             x: 16

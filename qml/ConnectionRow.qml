@@ -101,6 +101,7 @@ Rectangle {
             width: parent.flexible * 0.34
             spacing: 6
             Text {
+                font.family: PTheme.fontFamily
                 width: Math.min(implicitWidth, parent.width - badges.width - 6)
                 text: row.name
                 elide: Text.ElideRight
@@ -148,6 +149,7 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
         }
         Text {
+            font.family: PTheme.fontFamily
             width: parent.flexible * 0.14
             text: row.group
             elide: Text.ElideRight
@@ -156,6 +158,7 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
         }
         Text {
+            font.family: PTheme.fontFamily
             width: parent.flexible * 0.22
             text: row.live ? qsTr("Live now") : row.lastConnectedText
             elide: Text.ElideRight
@@ -202,6 +205,7 @@ Rectangle {
                 anchors.centerIn: parent
                 spacing: 5
                 Text {
+                    font.family: PTheme.fontFamily
                     text: row.live ? qsTr("Show") : qsTr("Connect")
                     font.pixelSize: PTheme.fontBody
                     font.weight: Font.DemiBold

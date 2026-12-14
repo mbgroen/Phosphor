@@ -186,6 +186,7 @@ Rectangle {
                  : PTheme.warning
         }
         Text {
+            font.family: PTheme.fontFamily
             id: titleText
             anchors.left: stateDot.right
             anchors.leftMargin: 9
@@ -579,7 +580,7 @@ Rectangle {
                     anchors.centerIn: parent
                     spacing: 5
                     PIcon { name: "close"; size: 13; color: PTheme.chromeDanger; anchors.verticalCenter: parent.verticalCenter }
-                    Text { visible: !page.compact; text: qsTr("Disconnect"); font.pixelSize: PTheme.fontBody; color: PTheme.chromeDanger; anchors.verticalCenter: parent.verticalCenter }
+                    Text { font.family: PTheme.fontFamily; visible: !page.compact; text: qsTr("Disconnect"); font.pixelSize: PTheme.fontBody; color: PTheme.chromeDanger; anchors.verticalCenter: parent.verticalCenter }
                 }
                 MouseArea { id: discMouse; anchors.fill: parent; hoverEnabled: true; onClicked: page.closed() }
                 ToolTip.visible: page.compact && discMouse.containsMouse
@@ -804,6 +805,7 @@ Rectangle {
             width: dropText.implicitWidth + 32; height: 40; radius: 20
             color: Qt.rgba(0, 0, 0, 0.75)
             Text {
+                font.family: PTheme.fontFamily
                 id: dropText
                 anchors.centerIn: parent
                 text: page.session && page.session.proto === "rdp" ? qsTr("Drop to copy, then paste in a folder on %1").arg(page.session ? page.session.host : "")
@@ -841,6 +843,7 @@ Rectangle {
             color: PTheme.glow
         }
         Text {
+            font.family: PTheme.fontFamily
             id: noticeText
             anchors.centerIn: parent
             width: Math.min(implicitWidth, parent.width - 40)
@@ -967,6 +970,7 @@ Rectangle {
             color: Qt.alpha(PTheme.glow, 0.16)
             border.color: Qt.alpha(PTheme.glow, 0.5)
             Text {
+                font.family: PTheme.fontFamily
                 id: scrollText
                 anchors.centerIn: parent
                 text: qsTr("%1 lines up · click to return").arg(term.scroll)
@@ -1067,6 +1071,7 @@ Rectangle {
                 color: page.status === "failed" ? PTheme.danger : PTheme.chromeTextTertiary
             }
             Text {
+                font.family: PTheme.fontFamily
                 anchors.verticalCenter: parent.verticalCenter
                 text: page.session ? (page.session.message || qsTr("Disconnected")) : ""
                 font.pixelSize: PTheme.fontBody
@@ -1108,6 +1113,7 @@ Rectangle {
             color: PTheme.chromeTextTertiary
         }
         Text {
+            font.family: PTheme.fontFamily
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
             text: page.status === "connecting" ? (page.session ? page.session.message : "")
@@ -1119,6 +1125,7 @@ Rectangle {
             color: PTheme.chromeText
         }
         Text {
+            font.family: PTheme.fontFamily
             width: parent.width
             visible: page.status !== "connecting"
             horizontalAlignment: Text.AlignHCenter
@@ -1177,6 +1184,7 @@ Rectangle {
             anchors.margins: 20
             spacing: 10
             Text {
+                font.family: PTheme.fontFamily
                 text: !page.asker ? ""
                       : page.asker.askKind === "passphrase" ? qsTr("Unlock your key")
                       : page.asker.askKind === "answer" ? qsTr("%1 asks a question").arg(page.asker.name)
@@ -1186,6 +1194,7 @@ Rectangle {
                 color: PTheme.text
             }
             Text {
+                font.family: PTheme.fontFamily
                 width: parent.width
                 wrapMode: Text.WordWrap
                 text: !page.asker ? ""
@@ -1272,6 +1281,7 @@ Rectangle {
                 spacing: 10
                 PIcon { name: "shield"; size: 22; color: certCard.changed ? PTheme.danger : PTheme.accent; anchors.verticalCenter: parent.verticalCenter }
                 Text {
+                    font.family: PTheme.fontFamily
                     text: (certCard.hostKey || certCard.vncKey) && certCard.changed ? qsTr("This server's key has changed")
                         : certCard.changed ? qsTr("This computer's identity has changed")
                         : certCard.cert.redirect ? qsTr("Continue to your session?")
@@ -1283,6 +1293,7 @@ Rectangle {
                 }
             }
             Text {
+                font.family: PTheme.fontFamily
                 width: parent.width
                 wrapMode: Text.WordWrap
                 text: certCard.vncKey
@@ -1302,6 +1313,7 @@ Rectangle {
                 color: certCard.changed ? PTheme.danger : PTheme.textSecondary
             }
             Text {
+                font.family: PTheme.fontFamily
                 width: parent.width
                 visible: certCard.cert.mismatch === true && !certCard.changed
                 wrapMode: Text.WordWrap
@@ -1333,7 +1345,7 @@ Rectangle {
                             visible: modelData.v !== "" && modelData.v !== ":"
                             width: details.width
                             spacing: 8
-                            Text { width: 78; text: modelData.k; font.pixelSize: PTheme.fontSmall + 1; color: PTheme.textTertiary }
+                            Text { font.family: PTheme.fontFamily; width: 78; text: modelData.k; font.pixelSize: PTheme.fontSmall + 1; color: PTheme.textTertiary }
                             Text {
                                 width: parent.width - 86
                                 text: modelData.v
@@ -1407,6 +1419,7 @@ Rectangle {
         color: PTheme.toast
         Behavior on opacity { NumberAnimation { duration: 250 } }
         Text {
+            font.family: PTheme.fontFamily
             id: zoomHintText
             anchors.centerIn: parent
             width: Math.min(implicitWidth, parent.width - 32)
@@ -1451,6 +1464,7 @@ Rectangle {
             anchors.centerIn: parent
             spacing: 12
             Text {
+                font.family: PTheme.fontFamily
                 anchors.verticalCenter: parent.verticalCenter
                 width: Math.min(implicitWidth, recordNotice.parent.width - 160)
                 elide: Text.ElideMiddle
@@ -1461,6 +1475,7 @@ Rectangle {
             }
             // Terminal recordings play in Phosphor itself.
             Text {
+                font.family: PTheme.fontFamily
                 visible: recordNotice.error === "" && recordNotice.path.toLowerCase().endsWith(".cast")
                 anchors.verticalCenter: parent.verticalCenter
                 text: qsTr("Play")
@@ -1476,6 +1491,7 @@ Rectangle {
                 }
             }
             Text {
+                font.family: PTheme.fontFamily
                 visible: recordNotice.error === ""
                 anchors.verticalCenter: parent.verticalCenter
                 text: Qt.platform.os === "osx" ? qsTr("Show in Finder") : qsTr("Show")
