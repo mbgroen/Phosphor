@@ -593,14 +593,14 @@ Rectangle {
                 visible: chip.iconName !== ""
                 name: chip.iconName
                 size: 14
-                color: chip.on ? PTheme.accent : PTheme.textSecondary
+                color: chip.on ? PTheme.accentText : PTheme.textSecondary
                 anchors.verticalCenter: parent.verticalCenter
             }
             Text {
                 text: chip.text
                 font.pixelSize: PTheme.fontBody
                 font.weight: chip.on ? Font.DemiBold : Font.Normal
-                color: chip.on ? PTheme.accent : PTheme.text
+                color: chip.on ? PTheme.accentText : PTheme.text
                 anchors.verticalCenter: parent.verticalCenter
             }
             Text {
@@ -608,7 +608,7 @@ Rectangle {
                 text: chip.count
                 font.pixelSize: PTheme.fontSmall
                 font.family: PTheme.monoFamily
-                color: chip.on ? PTheme.accent : PTheme.textTertiary
+                color: chip.on ? PTheme.accentText : PTheme.textTertiary
                 anchors.verticalCenter: parent.verticalCenter
             }
         }

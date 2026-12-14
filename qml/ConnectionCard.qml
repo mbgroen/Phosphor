@@ -120,10 +120,24 @@ Item {
                     id: stateRow
                     anchors.centerIn: parent
                     spacing: 5
-                    Rectangle {
-                        width: 7; height: 7; radius: 3.5
+                    // Live: the accent with a ring round it, so it differs
+                    // from "Online" by shape too, not only by its green.
+                    Item {
+                        width: 9; height: 9
                         anchors.verticalCenter: parent.verticalCenter
-                        color: card.live ? PTheme.accent : (card.reachable === "online" ? "#3FCF73" : "#8A9692")
+                        Rectangle {
+                            anchors.centerIn: parent
+                            visible: card.live
+                            width: 9; height: 9; radius: 4.5
+                            color: "transparent"
+                            border.width: 1.5
+                            border.color: PTheme.glow
+                        }
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: card.live ? 4 : 7; height: width; radius: width / 2
+                            color: card.live ? PTheme.glow : (card.reachable === "online" ? PTheme.online : PTheme.offline)
+                        }
                     }
                     Text {
                         text: card.live ? qsTr("Live now") : (card.reachable === "online" ? qsTr("Online") : qsTr("Offline"))
@@ -251,7 +265,7 @@ Item {
                 anchors.centerIn: parent
                 name: card.favorite ? "star-fill" : "star"
                 size: 14
-                color: card.favorite ? "#F5C84B" : "#E6ECEA"
+                color: card.favorite ? PTheme.star : "#E6ECEA"
             }
             MouseArea {
                 id: starMouse

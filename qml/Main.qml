@@ -273,7 +273,7 @@ ApplicationWindow {
             width: 1
             x: Math.round(Math.max(minPane, Math.min(content.width - minPane - width, content.width * window.splitRatio)))
             height: content.height
-            color: dividerMouse.containsMouse || dividerMouse.pressed ? PTheme.accent : "#2A3436"
+            color: dividerMouse.containsMouse || dividerMouse.pressed ? PTheme.accent : PTheme.chromeDivider
             MouseArea {
                 id: dividerMouse
                 anchors.fill: parent
@@ -369,7 +369,7 @@ ApplicationWindow {
         width: Math.min(toastText.implicitWidth + 32, content.width - 40)
         height: 38
         radius: 19
-        color: PTheme.dark ? "#2A3336" : "#1F2628"
+        color: PTheme.toast
         Behavior on opacity { NumberAnimation { duration: 180 } }
         Text {
             id: toastText

@@ -96,7 +96,7 @@ Rectangle {
         onActivated: page.toggleFit(page.pointerAnchor())
     }
     property bool fullScreen: false
-    color: "#08090A"
+    color: PTheme.chromeBg
 
     readonly property string status: session ? session.status : ""
     readonly property bool isTerminal: session !== null && PTheme.isTextProto(session.proto)
@@ -121,8 +121,8 @@ Rectangle {
         id: header
         width: parent.width
         height: 46
-        color: "#0B0E0F"
-        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: "#1F2729" }
+        color: PTheme.chromeBar
+        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: PTheme.chromeLine }
         // Side by side: a line in the accent colour marks the session you're working in.
         Rectangle {
             visible: page.inSplit && page.active
@@ -164,7 +164,7 @@ Rectangle {
             text: page.session ? page.session.name : ""
             font.pixelSize: PTheme.fontBody + 1
             font.weight: Font.DemiBold
-            color: "#E6ECEA"
+            color: PTheme.chromeText
         }
         Text {
             anchors.left: titleText.right
@@ -188,7 +188,7 @@ Rectangle {
             }
             font.pixelSize: PTheme.fontSmall + 1
             font.family: PTheme.monoFamily
-            color: "#7F8D89"
+            color: PTheme.chromeTextTertiary
         }
 
         Row {
@@ -207,14 +207,14 @@ Rectangle {
                 width: zoomLabel.implicitWidth + 20; height: 30
                 anchors.verticalCenter: parent.verticalCenter
                 radius: 6
-                color: zoomMenu.opened ? Qt.alpha(PTheme.accent, 0.16) : (zoomMouse.containsMouse ? "#1C2427" : "transparent")
+                color: zoomMenu.opened ? Qt.alpha(PTheme.accent, 0.16) : (zoomMouse.containsMouse ? PTheme.chromeHover : "transparent")
                 Text {
                     id: zoomLabel
                     anchors.centerIn: parent
                     text: page.session && page.session.zoom > 0 ? Math.round(page.session.zoom * 100) + "%" : qsTr("Fit")
                     font.pixelSize: PTheme.fontSmall + 1
                     font.family: PTheme.monoFamily
-                    color: "#A7B4B0"
+                    color: PTheme.chromeTextSecondary
                 }
                 MouseArea {
                     id: zoomMouse
@@ -269,14 +269,14 @@ Rectangle {
                 width: monitorLabel.implicitWidth + 20; height: 30
                 anchors.verticalCenter: parent.verticalCenter
                 radius: 6
-                color: monitorMenu.opened ? Qt.alpha(PTheme.accent, 0.16) : (monitorMouse.containsMouse ? "#1C2427" : "transparent")
+                color: monitorMenu.opened ? Qt.alpha(PTheme.accent, 0.16) : (monitorMouse.containsMouse ? PTheme.chromeHover : "transparent")
                 Text {
                     id: monitorLabel
                     anchors.centerIn: parent
                     text: page.session ? qsTr("Monitor %1").arg(page.session.currentDisplay + 1) : ""
                     font.pixelSize: PTheme.fontSmall + 1
                     font.family: PTheme.monoFamily
-                    color: "#A7B4B0"
+                    color: PTheme.chromeTextSecondary
                 }
                 MouseArea {
                     id: monitorMouse
@@ -342,7 +342,7 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 radius: on ? 15 : 6
                 color: on ? Qt.alpha(PTheme.danger, recordMouse.containsMouse ? 0.3 : 0.2)
-                          : (recordMouse.containsMouse ? "#1C2427" : "transparent")
+                          : (recordMouse.containsMouse ? PTheme.chromeHover : "transparent")
                 Row {
                     id: recordRow
                     anchors.centerIn: parent
@@ -351,13 +351,13 @@ Rectangle {
                         visible: !recordButton.on
                         name: "record"
                         size: 19
-                        color: "#A7B4B0"
+                        color: PTheme.chromeTextSecondary
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     Rectangle {
                         visible: recordButton.on
                         width: 9; height: 9; radius: 4.5
-                        color: "#FF5A4E"
+                        color: PTheme.chromeRecord
                         anchors.verticalCenter: parent.verticalCenter
                         SequentialAnimation on opacity {
                             running: recordButton.on
@@ -371,7 +371,7 @@ Rectangle {
                         text: Math.floor(recorder.seconds / 60) + ":" + String(recorder.seconds % 60).padStart(2, "0")
                         font.pixelSize: PTheme.fontSmall + 1
                         font.family: PTheme.monoFamily
-                        color: "#FF8A80"
+                        color: PTheme.chromeDanger
                         anchors.verticalCenter: parent.verticalCenter
                     }
                 }
@@ -417,7 +417,7 @@ Rectangle {
                 tip: page.fullScreen ? qsTr("Exit full screen") : qsTr("Full screen")
                 onClicked: page.toggleFullScreen()
             }
-            Rectangle { width: 1; height: 20; color: "#26302F"; anchors.verticalCenter: parent.verticalCenter }
+            Rectangle { width: 1; height: 20; color: PTheme.chromeDivider; anchors.verticalCenter: parent.verticalCenter }
             Rectangle {
                 width: page.compact ? 28 : discRow.implicitWidth + 20; height: 28
                 radius: 14
@@ -428,8 +428,8 @@ Rectangle {
                     id: discRow
                     anchors.centerIn: parent
                     spacing: 5
-                    PIcon { name: "close"; size: 13; color: "#FF8A80"; anchors.verticalCenter: parent.verticalCenter }
-                    Text { visible: !page.compact; text: qsTr("Disconnect"); font.pixelSize: PTheme.fontBody; color: "#FF8A80"; anchors.verticalCenter: parent.verticalCenter }
+                    PIcon { name: "close"; size: 13; color: PTheme.chromeDanger; anchors.verticalCenter: parent.verticalCenter }
+                    Text { visible: !page.compact; text: qsTr("Disconnect"); font.pixelSize: PTheme.fontBody; color: PTheme.chromeDanger; anchors.verticalCenter: parent.verticalCenter }
                 }
                 MouseArea { id: discMouse; anchors.fill: parent; hoverEnabled: true; onClicked: page.closed() }
                 ToolTip.visible: page.compact && discMouse.containsMouse
@@ -857,8 +857,8 @@ Rectangle {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         height: 48
-        color: "#111618"
-        Rectangle { width: parent.width; height: 1; color: "#1F2729" }
+        color: PTheme.chromeBar
+        Rectangle { width: parent.width; height: 1; color: PTheme.chromeLine }
         Row {
             x: 16
             anchors.verticalCenter: parent.verticalCenter
@@ -866,13 +866,13 @@ Rectangle {
             Rectangle {
                 width: 8; height: 8; radius: 4
                 anchors.verticalCenter: parent.verticalCenter
-                color: page.status === "failed" ? PTheme.danger : "#7F8D89"
+                color: page.status === "failed" ? PTheme.danger : PTheme.chromeTextTertiary
             }
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 text: page.session ? (page.session.message || qsTr("Disconnected")) : ""
                 font.pixelSize: PTheme.fontBody
-                color: "#C9D3CF"
+                color: PTheme.chromeText
             }
         }
         Row {
@@ -907,7 +907,7 @@ Rectangle {
             visible: page.status === "failed" || page.status === "unsupported" || page.status === "closed"
             name: page.status === "unsupported" ? "monitor" : page.isTerminal ? "terminal" : "vnc"
             size: 42
-            color: "#8A8B91"
+            color: PTheme.chromeTextTertiary
         }
         Text {
             width: parent.width
@@ -918,7 +918,7 @@ Rectangle {
                  : qsTr("Couldn't connect")
             font.pixelSize: PTheme.fontLarge + 1
             font.weight: Font.DemiBold
-            color: "#ECECEE"
+            color: PTheme.chromeText
         }
         Text {
             width: parent.width
@@ -927,7 +927,7 @@ Rectangle {
             wrapMode: Text.WordWrap
             text: page.session ? page.session.message : ""
             font.pixelSize: PTheme.fontBody
-            color: "#A0A1A7"
+            color: PTheme.chromeTextSecondary
         }
         Row {
             anchors.horizontalCenter: parent.horizontalCenter
@@ -1181,7 +1181,7 @@ Rectangle {
         width: Math.min(recordNoticeRow.implicitWidth + 28, parent.width - 40)
         height: 38
         radius: 19
-        color: PTheme.dark ? "#2A3336" : "#1F2628"
+        color: PTheme.toast
         Behavior on opacity { NumberAnimation { duration: 180 } }
         HoverHandler { id: recordNoticeHover }
         Row {
@@ -1195,7 +1195,7 @@ Rectangle {
                 text: recordNotice.error !== "" ? recordNotice.error
                       : qsTr("Recording saved: %1").arg(recordNotice.path.split("/").pop())
                 font.pixelSize: PTheme.fontBody
-                color: recordNotice.error !== "" ? "#FF8A80" : "#FFFFFF"
+                color: recordNotice.error !== "" ? PTheme.chromeDanger : "#FFFFFF"
             }
             // Terminal recordings play in Phosphor itself.
             Text {
@@ -1250,12 +1250,12 @@ Rectangle {
         anchors.verticalCenter: parent ? parent.verticalCenter : undefined
         radius: 6
         opacity: enabled ? 1 : 0.4
-        color: checked ? Qt.alpha(PTheme.accent, 0.16) : (toolMouse.containsMouse ? "#1C2427" : "transparent")
+        color: checked ? Qt.alpha(PTheme.accent, 0.16) : (toolMouse.containsMouse ? PTheme.chromeHover : "transparent")
         PIcon {
             anchors.centerIn: parent
             name: tool.iconName
             size: 19
-            color: tool.checked ? PTheme.glow : "#A7B4B0"
+            color: tool.checked ? PTheme.glow : PTheme.chromeTextSecondary
         }
         MouseArea {
             id: toolMouse

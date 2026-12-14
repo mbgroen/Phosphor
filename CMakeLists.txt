@@ -120,6 +120,9 @@ qt_add_qml_module(Phosphor
         qml/ImportSheet.qml
         qml/TickBox.qml
         qml/PlayerWindow.qml
+        qml/PDialog.qml
+        qml/ShortcutsSheet.qml
+        qml/FocusRing.qml
     RESOURCES
         icons/app.svg
         icons/record.svg
@@ -167,7 +170,16 @@ qt_add_qml_module(Phosphor
         icons/upload.svg
         icons/download.svg
         icons/split.svg
+        icons/menu.svg
+        icons/chevron.svg
 )
+
+# Phosphor's own fonts, so it looks the same on every platform: any .ttf or
+# .otf in fonts/ (see fonts/README.md). Loaded in main.cpp from :/fonts.
+file(GLOB PHOSPHOR_FONTS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} fonts/*.ttf fonts/*.otf)
+if(PHOSPHOR_FONTS)
+    qt_add_resources(Phosphor phosphor_fonts PREFIX / FILES ${PHOSPHOR_FONTS})
+endif()
 
 target_include_directories(Phosphor PRIVATE src)
 

@@ -16,14 +16,14 @@ Rectangle {
     signal closeRequested()
     signal focusTerminal()
 
-    color: "#0E1213"
+    color: PTheme.chromePanel
 
     // Session colours: the session area stays dark in both themes.
-    readonly property color line: "#1F2729"
-    readonly property color text: "#E6ECEA"
-    readonly property color textDim: "#8A9793"
-    readonly property color textFaint: "#5F6B68"
-    readonly property color hover: "#162022"
+    readonly property color line: PTheme.chromeLine
+    readonly property color text: PTheme.chromeText
+    readonly property color textDim: PTheme.chromeTextSecondary
+    readonly property color textFaint: PTheme.chromeTextTertiary
+    readonly property color hover: PTheme.chromeHover
     readonly property color selectedColor: Qt.alpha(PTheme.glow, 0.16)
     readonly property int toggleModifier: Qt.platform.os === "osx" ? Qt.MetaModifier : Qt.ControlModifier
 
@@ -127,7 +127,7 @@ Rectangle {
         width: parent.width - 20
         height: 30
         radius: 7
-        color: "#0A0D0E"
+        color: PTheme.chromeSunken
         border.color: pathInput.activeFocus ? Qt.alpha(PTheme.accent, 0.7) : panel.line
 
         Row {
@@ -193,7 +193,7 @@ Rectangle {
             wrapMode: Text.Wrap
             text: panel.files ? panel.files.error : ""
             font.pixelSize: PTheme.fontSmall + 1
-            color: "#FF9A90"
+            color: PTheme.chromeDanger
         }
         PanelIcon {
             anchors.right: parent.right
@@ -413,7 +413,7 @@ Rectangle {
         readonly property int rows: panel.transfers ? Math.min(panel.transfers.count, 4) : 0
         height: rows > 0 ? 34 + rows * 50 : 0
         visible: rows > 0
-        color: "#0B0F10"
+        color: PTheme.chromeSunken
         Rectangle { width: parent.width; height: 1; color: panel.line }
         Text {
             x: 14
@@ -473,7 +473,7 @@ Rectangle {
                     height: 3
                     radius: 1.5
                     visible: tr.active
-                    color: "#1C2527"
+                    color: PTheme.chromeRaised
                     Rectangle {
                         width: parent.width * tr.progress
                         height: parent.height
@@ -489,7 +489,7 @@ Rectangle {
                     text: tr.detail
                     elide: Text.ElideRight
                     font.pixelSize: PTheme.fontSmall
-                    color: tr.state === "failed" ? "#FF9A90" : panel.textFaint
+                    color: tr.state === "failed" ? PTheme.chromeDanger : panel.textFaint
                 }
                 PanelIcon {
                     anchors.right: parent.right
@@ -518,7 +518,7 @@ Rectangle {
         radius: 14
         opacity: 0
         visible: opacity > 0
-        color: "#1C2527"
+        color: PTheme.chromeRaised
         border.color: panel.line
         Behavior on opacity { NumberAnimation { duration: 200 } }
         Text { id: toastText; anchors.centerIn: parent; text: toast.message; font.pixelSize: PTheme.fontSmall + 1; color: panel.text }
@@ -654,7 +654,7 @@ Rectangle {
         modal: true
         dim: false
         padding: 16
-        background: Rectangle { radius: 10; color: "#151B1D"; border.color: panel.line }
+        background: Rectangle { radius: 10; color: PTheme.chromeRaised; border.color: panel.line }
         contentItem: Column {
             spacing: 10
             Text {
@@ -670,7 +670,7 @@ Rectangle {
                 width: parent.width
                 height: 32
                 radius: 7
-                color: "#0A0D0E"
+                color: PTheme.chromeSunken
                 border.color: Qt.alpha(PTheme.accent, 0.7)
                 TextInput {
                     id: nameField
@@ -711,8 +711,8 @@ Rectangle {
         width: 30; height: 30
         radius: 6
         opacity: enabled ? 1 : 0.35
-        color: checked ? Qt.alpha(PTheme.accent, 0.16) : (piMouse.containsMouse ? "#1C2427" : "transparent")
-        PIcon { anchors.centerIn: parent; name: pi.iconName; size: pi.iconSize; color: pi.checked ? PTheme.glow : "#A7B4B0" }
+        color: checked ? Qt.alpha(PTheme.accent, 0.16) : (piMouse.containsMouse ? PTheme.chromeHover : "transparent")
+        PIcon { anchors.centerIn: parent; name: pi.iconName; size: pi.iconSize; color: pi.checked ? PTheme.glow : PTheme.chromeTextSecondary }
         MouseArea { id: piMouse; anchors.fill: parent; hoverEnabled: true; onClicked: pi.clicked() }
         ToolTip.visible: piMouse.containsMouse && pi.tip !== ""
         ToolTip.delay: 500

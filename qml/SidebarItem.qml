@@ -41,7 +41,7 @@ Rectangle {
         PIcon {
             name: sideItem.iconName
             size: 17
-            color: sideItem.selected ? PTheme.accent : PTheme.textSecondary
+            color: sideItem.selected ? PTheme.accentText : PTheme.textSecondary
             anchors.verticalCenter: parent.verticalCenter
         }
         Text {
@@ -64,7 +64,7 @@ Rectangle {
         text: sideItem.count
         font.pixelSize: PTheme.fontSmall + 1
         font.family: PTheme.monoFamily
-        color: sideItem.selected ? PTheme.accent : PTheme.textTertiary
+        color: sideItem.selected ? PTheme.accentText : PTheme.textTertiary
     }
 
     MouseArea {

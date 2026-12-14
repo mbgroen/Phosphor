@@ -21,7 +21,7 @@ Window {
     height: 640
     minimumWidth: 520
     minimumHeight: 320
-    color: "#0B0F10"
+    color: PTheme.chromeSunken
     title: player.title !== "" ? player.title : qsTr("Recording")
 
     CastPlayer { id: player }
@@ -76,7 +76,7 @@ Window {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
             text: qsTr("Can't play this file")
-            color: "#E6ECEA"
+            color: PTheme.chromeText
             font.pixelSize: PTheme.fontLarge
             font.weight: Font.DemiBold
         }
@@ -85,7 +85,7 @@ Window {
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
             text: player.error
-            color: "#93A19D"
+            color: PTheme.chromeTextSecondary
             font.pixelSize: PTheme.fontBody
         }
     }
@@ -95,9 +95,9 @@ Window {
         id: bar
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
         height: 48
-        color: "#141A1C"
+        color: PTheme.chromeBar
         enabled: player.loaded
-        Rectangle { anchors { left: parent.left; right: parent.right; top: parent.top } height: 1; color: "#263033" }
+        Rectangle { anchors { left: parent.left; right: parent.right; top: parent.top } height: 1; color: PTheme.chromeLine }
 
         Row {
             id: left
@@ -111,7 +111,7 @@ Window {
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 text: win.clock(player.position)
-                color: "#E6ECEA"
+                color: PTheme.chromeText
                 font.pixelSize: PTheme.fontSmall + 1
                 font.features: { "tnum": 1 }
                 width: Math.max(implicitWidth, durationText.implicitWidth)
@@ -134,7 +134,7 @@ Window {
                 width: timeline.availableWidth
                 height: 4
                 radius: 2
-                color: "#2A3336"
+                color: PTheme.chromeDivider
                 Rectangle {
                     width: timeline.visualPosition * parent.width
                     height: parent.height
@@ -146,7 +146,7 @@ Window {
                 x: timeline.leftPadding + timeline.visualPosition * (timeline.availableWidth - width)
                 y: timeline.topPadding + timeline.availableHeight / 2 - height / 2
                 width: 14; height: 14; radius: 7
-                color: timeline.pressed ? "#FFFFFF" : "#E6ECEA"
+                color: timeline.pressed ? "#FFFFFF" : PTheme.chromeText
                 visible: timeline.hovered || timeline.pressed
             }
         }
@@ -159,7 +159,7 @@ Window {
                 id: durationText
                 anchors.verticalCenter: parent.verticalCenter
                 text: win.clock(player.duration)
-                color: "#93A19D"
+                color: PTheme.chromeTextSecondary
                 font.pixelSize: PTheme.fontSmall + 1
                 font.features: { "tnum": 1 }
             }
@@ -169,14 +169,14 @@ Window {
                 width: speedText.implicitWidth + 16
                 height: 24
                 radius: 6
-                color: speedMouse.containsMouse ? "#20282B" : "transparent"
+                color: speedMouse.containsMouse ? PTheme.chromeHover : "transparent"
                 border.width: 1
-                border.color: "#364346"
+                border.color: PTheme.chromeDivider
                 Text {
                     id: speedText
                     anchors.centerIn: parent
                     text: (player.speed === 0.5 ? "½" : player.speed) + "×"
-                    color: "#E6ECEA"
+                    color: PTheme.chromeText
                     font.pixelSize: PTheme.fontSmall + 1
                 }
                 MouseArea {
@@ -201,7 +201,7 @@ Window {
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: qsTr("Skip pauses")
-                    color: "#E6ECEA"
+                    color: PTheme.chromeText
                     font.pixelSize: PTheme.fontSmall + 1
                 }
                 TapHandler { onTapped: player.shortenPauses = !player.shortenPauses }
@@ -219,8 +219,8 @@ Window {
         property string tip
         signal clicked()
         width: 32; height: 32; radius: 8
-        color: btnMouse.containsMouse ? "#20282B" : "transparent"
-        PIcon { anchors.centerIn: parent; name: btn.iconName; size: 18; color: "#E6ECEA" }
+        color: btnMouse.containsMouse ? PTheme.chromeHover : "transparent"
+        PIcon { anchors.centerIn: parent; name: btn.iconName; size: 18; color: PTheme.chromeText }
         MouseArea {
             id: btnMouse
             anchors.fill: parent
