@@ -253,7 +253,9 @@ your system asks once whether you trust them:
 - Several sessions open at once in the sidebar. **Recently used**, and a
   session log with duration and outcome.
 - **Zoom** any graphical session (fit, or 50% to 300%), remembered for each
-  connection.
+  connection. ⌥⌘0 switches between Fit and 100% around the pointer. Zoomed
+  in, rest the pointer near an edge of the window to slide the view, or drag
+  in the small overview map in the corner.
 - **Record a session** with the ● button: VNC, RDP and SPICE to a video
   file, SSH and serial to an [asciinema](https://asciinema.org) recording.
   Saved in your Movies (Videos) folder, under Phosphor. Terminal recordings
@@ -316,7 +318,8 @@ Most computers need remote access switched on once.
 | Find a connection, or quick connect | ⌘F or ⌘K | Ctrl+F or Ctrl+K |
 | Session log | ⌘Y | Ctrl+H |
 | Settings | ⌘, | Ctrl+, |
-| Zoom in, out, fit (graphical sessions) | ⌥⌘+ ⌥⌘− ⌥⌘0, or pinch | Ctrl+Alt++ Ctrl+Alt+− Ctrl+Alt+0 |
+| Zoom in, out (graphical sessions) | ⌥⌘+ ⌥⌘−, or pinch | Ctrl+Alt++ Ctrl+Alt+− |
+| Switch between Fit and 100% | ⌥⌘0, or a two-finger double tap | Ctrl+Alt+0 |
 | Copy and paste (terminal) | ⌘C ⌘V | Ctrl+Shift+C Ctrl+Shift+V |
 | Text size (terminal) | ⌘+ ⌘− | Ctrl+Shift++ Ctrl+Shift+− |
 

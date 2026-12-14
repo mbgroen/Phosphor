@@ -39,11 +39,31 @@ Rectangle {
         const before = view.shownScale
         const a = anchor !== undefined ? anchor : Qt.point(flick.contentX + flick.width / 2, flick.contentY + flick.height / 2)
         const fx = a.x - flick.contentX, fy = a.y - flick.contentY
+        // The remote pixel under the anchor. While the picture is smaller
+        // than the view it's centred in it, so allow for the margins.
+        const fw = session.frameWidth, fh = session.frameHeight
+        const rx = Math.max(0, Math.min(fw, (a.x - Math.max(0, (view.width - fw * before) / 2)) / before))
+        const ry = Math.max(0, Math.min(fh, (a.y - Math.max(0, (view.height - fh * before) / 2)) / before))
         session.zoom = z
         if (z <= 0) return
-        const k = view.shownScale / before
-        flick.contentX = Math.max(0, Math.min(flick.contentWidth - flick.width, a.x * k - fx))
-        flick.contentY = Math.max(0, Math.min(flick.contentHeight - flick.height, a.y * k - fy))
+        const k = view.shownScale
+        const nx = Math.max(0, (view.width - fw * k) / 2) + rx * k
+        const ny = Math.max(0, (view.height - fh * k) / 2) + ry * k
+        flick.contentX = Math.max(0, Math.min(flick.contentWidth - flick.width, nx - fx))
+        flick.contentY = Math.max(0, Math.min(flick.contentHeight - flick.height, ny - fy))
+    }
+    // Where the pointer is on the remote screen (in the view), if it's over
+    // it; otherwise undefined, which zooms around the middle.
+    function pointerAnchor() {
+        if (!view.pointerInside || view.edgePos.x < 0) return undefined
+        return Qt.point(view.edgePos.x + flick.contentX, view.edgePos.y + flick.contentY)
+    }
+    // Smart zoom: Fit ⇄ 100%, around the point under the pointer.
+    // (RDP draws the screen at the window's size, so there it's just Fit.)
+    function toggleFit(anchor) {
+        if (!canZoom || status !== "connected") return
+        if (session.zoomScalesRemote || session.zoom > 0) setZoom(0)
+        else setZoom(1, anchor)
     }
     // What's shown now, as a zoom (RDP: Fit is 100%).
     function currentZoom() {
@@ -73,7 +93,7 @@ Rectangle {
     Shortcut {
         enabled: page.canZoom && page.visible && page.active
         sequences: Qt.platform.os === "osx" ? ["Meta+Alt+0"] : ["Ctrl+Alt+0"]
-        onActivated: page.setZoom(0)
+        onActivated: page.toggleFit(page.pointerAnchor())
     }
     property bool fullScreen: false
     color: "#08090A"
@@ -204,10 +224,23 @@ Rectangle {
                 }
                 ToolTip.visible: zoomMouse.containsMouse && !zoomMenu.opened
                 ToolTip.delay: 500
-                ToolTip.text: Qt.platform.os === "osx" ? qsTr("Zoom (⌥⌘+ / ⌥⌘− / ⌥⌘0, or pinch)")
-                                                       : qsTr("Zoom (Ctrl+Alt++ / Ctrl+Alt+− / Ctrl+Alt+0)")
+                ToolTip.text: Qt.platform.os === "osx" ? qsTr("Zoom (⌥⌘+ / ⌥⌘−, or pinch). ⌥⌘0 or a two-finger double tap switches between Fit and 100%.")
+                                                       : qsTr("Zoom (Ctrl+Alt++ / Ctrl+Alt+−). Ctrl+Alt+0 switches between Fit and 100%.")
                 Menu {
                     id: zoomMenu
+                    // Smart zoom, same as ⌥⌘0. RDP has no 100% apart from Fit.
+                    MenuItem {
+                        readonly property bool shown: page.session !== null && !page.session.zoomScalesRemote
+                        visible: shown
+                        height: shown ? implicitHeight : 0
+                        text: (page.session && page.session.zoom > 0 ? qsTr("Back to Fit") : qsTr("Zoom to 100%"))
+                              + (Qt.platform.os === "osx" ? "    ⌥⌘0" : "    Ctrl+Alt+0")
+                        onTriggered: page.toggleFit()
+                    }
+                    MenuSeparator {
+                        visible: page.session !== null && !page.session.zoomScalesRemote
+                        height: visible ? implicitHeight : 0
+                    }
                     MenuItem {
                         text: qsTr("Fit to window")
                         checkable: true
@@ -414,14 +447,18 @@ Rectangle {
         anchors.right: filesPanel.visible ? filesPanel.left : parent.right
         anchors.bottom: parent.bottom
         clip: true
-        interactive: false // the remote screen gets the mouse; use scrollbars or the wheel outside
+        // The remote screen gets the mouse. Zoomed in, you move around by
+        // resting the pointer near an edge or with the overview map.
+        interactive: false
         visible: page.status === "connected" && !page.isTerminal
         readonly property bool fit: page.session ? page.session.scaleToFit : true
+        // Zoomed in, with more remote screen than fits: there's somewhere to go.
+        readonly property bool scrolls: visible && !fit && page.session !== null && !page.session.zoomScalesRemote
+                                        && (contentWidth > width + 0.5 || contentHeight > height + 0.5)
         contentWidth: view.width
         contentHeight: view.height
-        HoverHandler { id: flickHover }
-        ScrollBar.vertical: ScrollBar { policy: flick.fit ? ScrollBar.AlwaysOff : ScrollBar.AsNeeded }
-        ScrollBar.horizontal: ScrollBar { policy: flick.fit ? ScrollBar.AlwaysOff : ScrollBar.AsNeeded }
+        onContentXChanged: if (scrolls) overview.wake()
+        onContentYChanged: if (scrolls) overview.wake()
 
         RemoteView {
             id: view
@@ -438,6 +475,142 @@ Rectangle {
                 if (!page.canZoom) return
                 page.setZoom(Math.max(0.25, Math.min(4, page.currentZoom() * factor)), pos)
             }
+            onSmartZoomed: (pos) => page.toggleFit(pos)
+        }
+    }
+
+    // Where you are on a zoomed-in screen: thin bars along the bottom and
+    // right. Only an indication; they can't be clicked or dragged, so in
+    // full screen there's nothing to hit next to the Dock.
+    Item {
+        anchors.fill: flick
+        visible: flick.scrolls
+        readonly property real inset: 4
+        readonly property real thickness: 3
+        Rectangle {
+            visible: flick.contentWidth > flick.width + 0.5
+            readonly property real track: parent.width - 2 * parent.inset - parent.thickness - 4
+            x: parent.inset + track * flick.contentX / flick.contentWidth
+            y: parent.height - parent.inset - height
+            width: Math.max(16, track * flick.width / flick.contentWidth)
+            height: parent.thickness
+            radius: height / 2
+            color: Qt.rgba(1, 1, 1, 0.55)
+            border.color: Qt.rgba(0, 0, 0, 0.35)
+            border.width: 0.5
+        }
+        Rectangle {
+            visible: flick.contentHeight > flick.height + 0.5
+            readonly property real track: parent.height - 2 * parent.inset - parent.thickness - 4
+            x: parent.width - parent.inset - width
+            y: parent.inset + track * flick.contentY / flick.contentHeight
+            width: parent.thickness
+            height: Math.max(16, track * flick.height / flick.contentHeight)
+            radius: width / 2
+            color: Qt.rgba(1, 1, 1, 0.55)
+            border.color: Qt.rgba(0, 0, 0, 0.35)
+            border.width: 0.5
+        }
+    }
+
+    // Overview map: the whole remote screen, small, in the bottom-right
+    // corner, with a frame round the part in the window. Drag the frame or
+    // click in the map to go there. It fades away when nothing moves, and
+    // comes back while the view slides or when the pointer rests on it.
+    Item {
+        id: overview
+        readonly property bool enabledHere: flick.scrolls && Prefs.showOverview
+        // Awake: something moved a moment ago. Peeked: the pointer rested on it.
+        property bool awake: false
+        property bool peeked: false
+        readonly property bool shown: enabledHere && (awake || peeked || mapMouse.pressed)
+        readonly property real aspect: view.height > 0 ? view.width / view.height : 1
+        readonly property real maxW: Math.min(220, flick.width * 0.28)
+        readonly property real maxH: Math.min(150, flick.height * 0.28)
+        width: Math.round(Math.min(maxW, maxH * aspect))
+        height: Math.round(width / aspect)
+        anchors.right: flick.right
+        anchors.bottom: flick.bottom
+        anchors.rightMargin: 18
+        anchors.bottomMargin: 18
+        // Stays "visible" while faded out, so resting the pointer on it is noticed.
+        visible: enabledHere
+        opacity: shown ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: overview.shown ? 120 : 350 } }
+
+        function wake() {
+            if (!enabledHere) return
+            awake = true
+            idle.restart()
+        }
+        Timer { id: idle; interval: 2000; onTriggered: overview.awake = false }
+        onEnabledHereChanged: if (!enabledHere) { awake = false; peeked = false }
+
+        // The pointer rests on the (hidden) map for a moment: show it. Not
+        // straight away, so a click there on the remote screen still lands.
+        HoverHandler { id: mapHover; enabled: overview.enabledHere }
+        Timer {
+            interval: 300
+            running: mapHover.hovered && !overview.shown && !edgeScroll.panning
+            onTriggered: overview.peeked = true
+        }
+        Connections {
+            target: mapHover
+            function onHoveredChanged() {
+                if (!mapHover.hovered && overview.peeked) { overview.peeked = false; overview.wake() }
+            }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: -3
+            radius: 6
+            color: Qt.rgba(0, 0, 0, 0.6)
+            border.color: Qt.rgba(1, 1, 1, 0.22)
+        }
+        // The whole remote screen, small, redrawn a few times a second.
+        RemoteView {
+            anchors.fill: parent
+            thumbnail: true
+            session: overview.enabledHere ? page.session : null
+            visible: overview.opacity > 0 // nothing to draw while it's faded out
+        }
+        // The part that's in the window
+        Rectangle {
+            id: viewFrame
+            x: overview.width * flick.contentX / Math.max(1, flick.contentWidth)
+            y: overview.height * flick.contentY / Math.max(1, flick.contentHeight)
+            width: Math.min(overview.width, overview.width * flick.width / Math.max(1, flick.contentWidth))
+            height: Math.min(overview.height, overview.height * flick.height / Math.max(1, flick.contentHeight))
+            color: Qt.alpha(PTheme.glow, 0.12)
+            border.color: PTheme.glow
+            border.width: 1.5
+            radius: 2
+        }
+        MouseArea {
+            id: mapMouse
+            anchors.fill: parent
+            // Only while it's there to see: hidden, clicks go to the remote screen.
+            enabled: overview.shown
+            cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+            preventStealing: true
+            property point grab
+            function moveTo(mx, my) {
+                const cx = (mx - grab.x) / overview.width * flick.contentWidth
+                const cy = (my - grab.y) / overview.height * flick.contentHeight
+                flick.contentX = Math.max(0, Math.min(flick.contentWidth - flick.width, cx))
+                flick.contentY = Math.max(0, Math.min(flick.contentHeight - flick.height, cy))
+            }
+            onPressed: (m) => {
+                const inFrame = m.x >= viewFrame.x && m.x <= viewFrame.x + viewFrame.width
+                             && m.y >= viewFrame.y && m.y <= viewFrame.y + viewFrame.height
+                // On the frame: drag it from where you took it. Elsewhere: centre it there.
+                grab = inFrame ? Qt.point(m.x - viewFrame.x, m.y - viewFrame.y)
+                               : Qt.point(viewFrame.width / 2, viewFrame.height / 2)
+                moveTo(m.x, m.y)
+            }
+            onPositionChanged: (m) => moveTo(m.x, m.y)
+            onReleased: { overview.wake(); view.forceActiveFocus() }
         }
     }
 
@@ -512,24 +685,58 @@ Rectangle {
         }
     }
 
+    // Zoomed in: rest the pointer near an edge of the window and the view
+    // slides that way. The zone starts well inside the window, and the
+    // slide is at full speed before the very edge, so in full screen you
+    // needn't go where the Dock or the menu bar would appear. It waits a
+    // moment first, so passing by doesn't move anything, and holds still
+    // while a mouse button is down (dragging something on the remote screen).
     Timer {
         id: edgeScroll
         interval: 16
         repeat: true
-        running: flick.visible && !flick.fit && flickHover.hovered
-                 && (flick.contentWidth > flick.width || flick.contentHeight > flick.height)
+        running: flick.scrolls && view.pointerInside && Prefs.panAtEdges && !view.buttonsHeld && !mapMouse.pressed
+        property real enteredAt: 0 // when the pointer came into the zone; 0 = not in it
+        property bool panning: false
+        property point lastPos: Qt.point(-1, -1)
+        onRunningChanged: { enteredAt = 0; panning = false }
         onTriggered: {
-            const margin = 28, speed = 14
-            // Where the pointer is in the visible part of the window
+            const zone = 60       // px from the window edge where it starts
+            const fullAt = 14     // px from the edge where it's at full speed
+            const maxSpeed = 16   // px per tick at full speed (about 1000 px a second)
+            const wait = 300      // ms in the zone before it moves
             const x = view.edgePos.x, y = view.edgePos.y
-            if (x < 0 || y < 0 || x > flick.width || y > flick.height) return
+            const w = flick.width, h = flick.height
+            // 0 outside the zone, rising smoothly to 1 near the edge.
+            function push(d) {
+                if (d >= zone) return 0
+                const t = Math.max(0, Math.min(1, (zone - d) / (zone - fullAt)))
+                return t * t * (3 - 2 * t)
+            }
             let dx = 0, dy = 0
-            if (x < margin) dx = -speed * (1 - x / margin)
-            else if (x > flick.width - margin) dx = speed * (1 - (flick.width - x) / margin)
-            if (y < margin) dy = -speed * (1 - y / margin)
-            else if (y > flick.height - margin) dy = speed * (1 - (flick.height - y) / margin)
-            if (dx !== 0) flick.contentX = Math.max(0, Math.min(flick.contentWidth - flick.width, flick.contentX + dx))
-            if (dy !== 0) flick.contentY = Math.max(0, Math.min(flick.contentHeight - flick.height, flick.contentY + dy))
+            if (x >= 0 && y >= 0 && x <= w && y <= h) {
+                const maxX = flick.contentWidth - w, maxY = flick.contentHeight - h
+                // Only towards a side there's more of the screen on.
+                if (x < zone && flick.contentX > 0) dx = -push(x)
+                else if (x > w - zone && flick.contentX < maxX) dx = push(w - x)
+                if (y < zone && flick.contentY > 0) dy = -push(y)
+                else if (y > h - zone && flick.contentY < maxY) dy = push(h - y)
+                // Resting on the overview map is for the map, unless already sliding.
+                if (!panning && overview.enabledHere && overview.contains(overview.mapFromItem(flick, x, y))) { dx = 0; dy = 0 }
+            }
+            const moved = Math.abs(x - lastPos.x) + Math.abs(y - lastPos.y)
+            lastPos = Qt.point(x, y)
+            if (dx === 0 && dy === 0) { enteredAt = 0; panning = false; return }
+            const now = Date.now()
+            // Still on the move (passing along the edge, say): start waiting again.
+            if (enteredAt === 0 || (!panning && moved > 3)) { enteredAt = now; return }
+            if (now - enteredAt < wait) return
+            panning = true
+            // Ease in over the first 200 ms of sliding rather than jumping to speed.
+            const ease = Math.min(1, (now - enteredAt - wait) / 200)
+            const k = maxSpeed * ease
+            if (dx !== 0) flick.contentX = Math.max(0, Math.min(flick.contentWidth - w, flick.contentX + dx * k))
+            if (dy !== 0) flick.contentY = Math.max(0, Math.min(flick.contentHeight - h, flick.contentY + dy * k))
         }
     }
 
