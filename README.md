@@ -198,8 +198,8 @@ your system asks once whether you trust them:
 
 ### Take your connections to another computer
 
-- **Export** from Settings › Connections, or a single connection from its
-  card menu. Tick the groups and connections that go in the file; the jump
+- **Export** with the button next to Import at the top of the home screen,
+  or a single connection from its card menu. Tick the groups and connections that go in the file; the jump
   hosts they go through come along by themselves. The file ends in `.phr`.
 - **Saved passwords stay out**, unless you include them under Advanced. They
   are then encrypted (AES-256-GCM, with the key made from your password by
@@ -208,7 +208,7 @@ your system asks once whether you trust them:
   and Phosphor can suggest a strong one. Things that only make sense on your
   computer, such as a shared folder or when you last connected, are left out.
 - **Import** by opening the file (double-click it, drop it on the list, or
-  Settings › Connections › Import…). You see what's in it first: new
+  use the Import button at the top of the home screen). You see what's in it first: new
   connections are ticked, and for one that's already here you choose to
   replace it or keep both. Groups are merged and jump-host links still point
   at the right computer.
@@ -540,5 +540,7 @@ It's built on [Qt](https://www.qt.io), [FreeRDP](https://www.freerdp.com),
 [LibVNCServer](https://libvnc.github.io), [libssh](https://www.libssh.org),
 [libvterm](https://www.leonerd.org.uk/code/libvterm/),
 [spice-gtk](https://gitlab.freedesktop.org/spice/spice-gtk) and
-[QtKeychain](https://github.com/frankosterfeld/qtkeychain). Thank you to
-everyone who works on them.
+[QtKeychain](https://github.com/frankosterfeld/qtkeychain), and it brings
+the [Inter](https://rsms.me/inter/) and
+[JetBrains Mono](https://www.jetbrains.com/lp/mono/) fonts (SIL Open Font
+License 1.1, in [fonts/](fonts)). Thank you to everyone who works on them.
