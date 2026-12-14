@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 
 // Every keyboard shortcut in one place, the same on every platform (only
-// ⌘ on a Mac becomes Ctrl elsewhere). Opened from the app menu or with
+// ⌘ on a Mac becomes Ctrl elsewhere). Opened from the command bar or with
 // ⌘/ (Ctrl+Shift+/).
 Popup {
     id: sheet

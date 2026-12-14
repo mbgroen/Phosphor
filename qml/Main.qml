@@ -119,17 +119,7 @@ ApplicationWindow {
                    qsTr("Undo"), () => Store.moveToGroup(connectionId, from))
     }
 
-    // The session page you're looking at, for the app menu's Session part.
-    function currentPage() {
-        if (!showingSession) return null
-        for (let i = 0; i < sessionPages.count; ++i) {
-            const p = sessionPages.itemAt(i)
-            if (p && p.session && p.session.sessionId === currentSessionId) return p
-        }
-        return null
-    }
-
-    // Commands, from the app menu and from the command bar on the home screen.
+    // Commands typed in the command bar on the home screen.
     function runCommand(key) {
         switch (key) {
         case "new": editor.create("vnc", selection.startsWith("group:") ? { group: selection.substring(6) } : null); break
@@ -215,7 +205,6 @@ ApplicationWindow {
         onSelected: (key) => { window.sidebarPeek = false; window.select(key) }
         onNewRequested: { window.sidebarPeek = false; editor.create("vnc", window.selection.startsWith("group:") ? { group: window.selection.substring(6) } : null) }
         onSettingsRequested: { window.sidebarPeek = false; settings.open() }
-        onMenuRequested: (item) => appMenu.popup(item, 0, item.height + 4)
         onMovedToGroup: (id, from, to) => window.offerUndoMove(id, from, to)
 
         // A shadow along its edge while it lies over the session
@@ -344,62 +333,6 @@ ApplicationWindow {
     }
 
     ShortcutsSheet { id: shortcutsSheet }
-
-    // The app menu (☰ in the sidebar): every command in one place, drawn by
-    // Phosphor so it's the same on macOS, Windows and Linux.
-    Menu {
-        id: appMenu
-        readonly property var page: window.showingSession ? window.currentPage() : null
-        PMenuItem { text: qsTr("New Connection…"); keys: PTheme.keys("⌘N", "Ctrl+N"); onTriggered: window.runCommand("new") }
-        PMenuItem { text: qsTr("Import or Open a File…"); onTriggered: window.runCommand("import") }
-        PMenuItem { text: qsTr("Export Connections…"); enabled: Store.count > 0; onTriggered: window.runCommand("export") }
-        MenuSeparator {}
-        PMenuItem { text: qsTr("Find"); keys: PTheme.keys("⌘K", "Ctrl+K"); onTriggered: window.runCommand("find") }
-        PMenuItem { text: qsTr("Session Log"); keys: PTheme.keys("⇧⌘H", "Ctrl+Shift+H"); onTriggered: window.runCommand("log") }
-        PMenuItem { text: qsTr("Nearby"); onTriggered: window.runCommand("nearby") }
-        Menu {
-            title: qsTr("View")
-            PMenuItem { text: qsTr("Cards"); checkable: true; checked: Prefs.view === "cards"; onTriggered: window.runCommand("cards") }
-            PMenuItem { text: qsTr("List"); checkable: true; checked: Prefs.view === "list"; onTriggered: window.runCommand("list") }
-        }
-        Menu {
-            id: sessionMenu
-            title: qsTr("Session")
-            enabled: appMenu.page !== null
-            PMenuItem {
-                text: qsTr("View Only"); checkable: true
-                checked: appMenu.page !== null && appMenu.page.session !== null && appMenu.page.session.viewOnly
-                enabled: appMenu.page !== null && !appMenu.page.isTerminal && appMenu.page.status === "connected"
-                onTriggered: appMenu.page.toggleViewOnly()
-            }
-            PMenuItem {
-                text: qsTr("Send Ctrl+Alt+Del")
-                enabled: appMenu.page !== null && !appMenu.page.isTerminal && appMenu.page.status === "connected"
-                onTriggered: appMenu.page.sendCtrlAltDel()
-            }
-            PMenuItem {
-                text: appMenu.page !== null && appMenu.page.recording ? qsTr("Stop Recording") : qsTr("Record Session")
-                enabled: appMenu.page !== null && appMenu.page.canRecord && (appMenu.page.recording || appMenu.page.status === "connected")
-                onTriggered: appMenu.page.toggleRecording()
-            }
-            PMenuItem {
-                text: appMenu.page !== null && appMenu.page.filesShown ? qsTr("Hide Files") : qsTr("Show Files")
-                enabled: appMenu.page !== null && appMenu.page.hasFiles
-                onTriggered: appMenu.page.toggleFiles()
-            }
-            PMenuItem {
-                text: window.visibility === Window.FullScreen ? qsTr("Exit Full Screen") : qsTr("Full Screen")
-                onTriggered: window.toggleSessionFullScreen()
-            }
-            MenuSeparator {}
-            PMenuItem { text: qsTr("Disconnect"); onTriggered: appMenu.page.closed() }
-        }
-        MenuSeparator {}
-        PMenuItem { text: qsTr("Settings…"); keys: PTheme.keys("⌘,", "Ctrl+,"); onTriggered: window.runCommand("settings") }
-        PMenuItem { text: qsTr("Keyboard Shortcuts"); keys: PTheme.keys("⌘/", "Ctrl+Shift+/"); onTriggered: window.runCommand("shortcuts") }
-        MenuSeparator {}
-        PMenuItem { text: qsTr("Quit Phosphor"); keys: PTheme.keys("⌘Q", "Ctrl+Q"); onTriggered: window.runCommand("quit") }
-    }
 
     SettingsPanel {
         id: settings

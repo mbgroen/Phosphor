@@ -256,6 +256,12 @@ Rectangle {
                     tip: qsTr("Import connections (.phr) or a .rdp file, or open a virtual machine console (.vv)")
                     onClicked: importDialog.open()
                 }
+                IconButton {
+                    iconName: "export"
+                    tip: qsTr("Export connections (.phr)")
+                    enabled: Store.count > 0
+                    onClicked: page.exportConnections([])
+                }
                 // Cards / list
                 Rectangle {
                     width: 68; height: 30
@@ -665,6 +671,7 @@ Rectangle {
         Keys.onReturnPressed: ib.clicked()
         Keys.onSpacePressed: ib.clicked()
         FocusRing { shown: ib.activeFocus; gap: 0 }
+        opacity: enabled ? 1 : 0.4
         PIcon { anchors.centerIn: parent; name: ib.iconName; size: 17; color: PTheme.textSecondary }
         MouseArea { id: ibMouse; anchors.fill: parent; hoverEnabled: true; onClicked: ib.clicked() }
         ToolTip.visible: ibMouse.containsMouse

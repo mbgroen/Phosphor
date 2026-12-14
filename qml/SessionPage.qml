@@ -443,7 +443,7 @@ Rectangle {
                     }
                 }
             }
-            // Everything used now and then: one menu, also in the app menu's Session part.
+            // Everything used now and then: in one menu.
             ToolIcon {
                 id: moreButton
                 iconName: "more"
@@ -978,7 +978,7 @@ Rectangle {
         }
     }
 
-    // Used by the "…" menu and the app menu's Session part.
+    // Used by the "…" menu.
     function toggleViewOnly() { if (session && status === "connected") session.viewOnly = !session.viewOnly }
     function sendCtrlAltDel() { if (session && status === "connected" && !isTerminal) session.sendCtrlAltDel() }
     function toggleRecording() {

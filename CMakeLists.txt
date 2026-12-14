@@ -171,7 +171,7 @@ qt_add_qml_module(Phosphor
         icons/upload.svg
         icons/download.svg
         icons/split.svg
-        icons/menu.svg
+        icons/export.svg
         icons/chevron.svg
 )
 
