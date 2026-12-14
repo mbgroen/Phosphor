@@ -229,12 +229,12 @@ Rectangle {
                 Menu {
                     id: zoomMenu
                     // Smart zoom, same as ⌥⌘0. RDP has no 100% apart from Fit.
-                    MenuItem {
+                    PMenuItem {
                         readonly property bool shown: page.session !== null && !page.session.zoomScalesRemote
                         visible: shown
                         height: shown ? implicitHeight : 0
-                        text: (page.session && page.session.zoom > 0 ? qsTr("Back to Fit") : qsTr("Zoom to 100%"))
-                              + (Qt.platform.os === "osx" ? "    ⌥⌘0" : "    Ctrl+Alt+0")
+                        text: page.session && page.session.zoom > 0 ? qsTr("Back to Fit") : qsTr("Zoom to 100%")
+                        keys: PTheme.keys("⌥⌘0", "Ctrl+Alt+0")
                         onTriggered: page.toggleFit()
                     }
                     MenuSeparator {
@@ -301,12 +301,15 @@ Rectangle {
                     }
                 }
             }
+            // View only stays in the bar only while it's on, as a reminder
+            // and a quick way back; it's in the "…" menu otherwise.
             ToolIcon {
+                visible: page.session !== null && page.session.viewOnly
                 iconName: "eye"
-                tip: page.session && page.session.viewOnly ? qsTr("View only: on (click to control)") : qsTr("View only: off")
-                checked: page.session && page.session.viewOnly
+                tip: qsTr("View only: on (click to control)")
+                checked: true
                 enabled: page.status === "connected"
-                onClicked: page.session.viewOnly = !page.session.viewOnly
+                onClicked: page.toggleViewOnly()
             }
             ToolIcon {
                 visible: page.hasFiles
@@ -318,13 +321,13 @@ Rectangle {
                 onClicked: page.toggleFiles()
             }
             ToolIcon {
-                visible: page.isTerminal
+                visible: false // in the "…" menu
                 iconName: "textsize"
                 tip: (Qt.platform.os === "osx" ? qsTr("Text size: %1 px (⌘+ / ⌘−)") : qsTr("Text size: %1 px (Ctrl+Shift++ / Ctrl+Shift+−)")).arg(term.fontSize)
                 onClicked: { term.fontSize = term.fontSize >= 20 ? 11 : term.fontSize + 2; term.forceActiveFocus() }
             }
             ToolIcon {
-                visible: !page.isTerminal
+                visible: false // in the "…" menu
                 iconName: "ctrl-alt-del"
                 tip: qsTr("Send Ctrl+Alt+Del")
                 enabled: page.status === "connected"
@@ -334,7 +337,8 @@ Rectangle {
             Rectangle {
                 id: recordButton
                 readonly property bool on: recorder.recording
-                visible: page.session !== null && (page.isTerminal || recorder.videoAvailable)
+                // Shown while recording (with the time); start it from the "…" menu.
+                visible: on
                 enabled: on || page.status === "connected"
                 opacity: enabled ? 1 : 0.4
                 width: on ? recordRow.implicitWidth + 18 : 32
@@ -389,7 +393,8 @@ Rectangle {
             }
             ToolIcon {
                 id: splitButton
-                visible: Sessions.count > 1 || page.inSplit
+                // While side by side it's the way back; start it from the "…" menu.
+                visible: page.inSplit
                 iconName: "split"
                 tip: page.inSplit ? qsTr("Show only this session") : qsTr("Side by side with another session")
                 checked: page.inSplit || splitMenu.opened
@@ -408,6 +413,81 @@ Rectangle {
                             text: name
                             onTriggered: page.showBeside(sessionId)
                         }
+                    }
+                }
+            }
+            // Everything used now and then: one menu, also in the app menu's Session part.
+            ToolIcon {
+                id: moreButton
+                iconName: "more"
+                tip: qsTr("More")
+                checked: moreMenu.opened
+                onClicked: moreMenu.popup(moreButton, 0, moreButton.height + 4)
+                Menu {
+                    id: moreMenu
+                    MenuItem {
+                        text: qsTr("View Only")
+                        visible: !page.isTerminal
+                        height: visible ? implicitHeight : 0
+                        checkable: true
+                        checked: page.session !== null && page.session.viewOnly
+                        enabled: page.status === "connected"
+                        onTriggered: page.toggleViewOnly()
+                    }
+                    MenuItem {
+                        text: qsTr("Send Ctrl+Alt+Del")
+                        visible: !page.isTerminal
+                        height: visible ? implicitHeight : 0
+                        enabled: page.status === "connected"
+                        onTriggered: page.session.sendCtrlAltDel()
+                    }
+                    PMenuItem {
+                        text: qsTr("Larger Text")
+                        keys: PTheme.keys("⌘+", "Ctrl+Shift++")
+                        visible: page.isTerminal
+                        height: visible ? implicitHeight : 0
+                        onTriggered: { term.fontSize = Math.min(28, term.fontSize + 1); term.forceActiveFocus() }
+                    }
+                    PMenuItem {
+                        text: qsTr("Smaller Text")
+                        keys: PTheme.keys("⌘−", "Ctrl+Shift+−")
+                        visible: page.isTerminal
+                        height: visible ? implicitHeight : 0
+                        onTriggered: { term.fontSize = Math.max(9, term.fontSize - 1); term.forceActiveFocus() }
+                    }
+                    MenuSeparator {}
+                    MenuItem {
+                        text: recorder.recording ? qsTr("Stop Recording")
+                              : page.isTerminal ? qsTr("Record Session") : qsTr("Record Session as Video")
+                        visible: page.session !== null && (page.isTerminal || recorder.videoAvailable)
+                        height: visible ? implicitHeight : 0
+                        enabled: recorder.recording || page.status === "connected"
+                        onTriggered: page.toggleRecording()
+                    }
+                    Menu {
+                        id: besideMenu
+                        title: qsTr("Side by Side With")
+                        enabled: Sessions.count > 1 && !page.inSplit
+                        Repeater {
+                            model: Sessions
+                            MenuItem {
+                                required property string sessionId
+                                required property string name
+                                readonly property bool other: page.session !== null && sessionId !== page.session.sessionId
+                                visible: other
+                                height: other ? implicitHeight : 0
+                                text: name
+                                onTriggered: page.showBeside(sessionId)
+                            }
+                            onObjectAdded: (index, object) => besideMenu.insertItem(index, object)
+                            onObjectRemoved: (index, object) => besideMenu.removeItem(object)
+                        }
+                    }
+                    MenuItem {
+                        text: qsTr("Show Only This Session")
+                        visible: page.inSplit
+                        height: visible ? implicitHeight : 0
+                        onTriggered: page.showAlone()
                     }
                 }
             }
@@ -840,6 +920,16 @@ Rectangle {
             }
         }
     }
+
+    // Used by the "…" menu and the app menu's Session part.
+    function toggleViewOnly() { if (session && status === "connected") session.viewOnly = !session.viewOnly }
+    function sendCtrlAltDel() { if (session && status === "connected" && !isTerminal) session.sendCtrlAltDel() }
+    function toggleRecording() {
+        if (recorder.recording) recorder.stop()
+        else if (status === "connected") recorder.start()
+    }
+    readonly property bool recording: recorder.recording
+    readonly property bool canRecord: session !== null && (isTerminal || recorder.videoAvailable)
 
     function toggleFiles() {
         filesShown = !filesShown

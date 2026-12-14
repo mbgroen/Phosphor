@@ -316,10 +316,13 @@ Most computers need remote access switched on once.
 | --- | --- | --- |
 | New connection | ⌘N | Ctrl+N |
 | Find a connection, or quick connect | ⌘F or ⌘K | Ctrl+F or Ctrl+K |
-| Session log | ⌘Y | Ctrl+H |
+| Session log | ⇧⌘H | Ctrl+Shift+H |
+| All shortcuts | ⌘/ | Ctrl+Shift+/ |
+| Move between connections, connect | arrow keys, Return | arrow keys, Return |
 | Settings | ⌘, | Ctrl+, |
 | Zoom in, out (graphical sessions) | ⌥⌘+ ⌥⌘−, or pinch | Ctrl+Alt++ Ctrl+Alt+− |
 | Switch between Fit and 100% | ⌥⌘0, or a two-finger double tap | Ctrl+Alt+0 |
+| Move around while zoomed in | ⌥⌘ + arrow keys | Ctrl+Alt + arrow keys |
 | Copy and paste (terminal) | ⌘C ⌘V | Ctrl+Shift+C Ctrl+Shift+V |
 | Text size (terminal) | ⌘+ ⌘− | Ctrl+Shift++ Ctrl+Shift+− |
 

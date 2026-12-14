@@ -123,6 +123,7 @@ qt_add_qml_module(Phosphor
         qml/PDialog.qml
         qml/ShortcutsSheet.qml
         qml/FocusRing.qml
+        qml/PMenuItem.qml
     RESOURCES
         icons/app.svg
         icons/record.svg

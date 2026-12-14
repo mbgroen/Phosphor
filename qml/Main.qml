@@ -112,6 +112,36 @@ ApplicationWindow {
         select(ConnectionList.section)
     }
 
+    // The session page you're looking at, for the app menu's Session part.
+    function currentPage() {
+        if (!showingSession) return null
+        for (let i = 0; i < sessionPages.count; ++i) {
+            const p = sessionPages.itemAt(i)
+            if (p && p.session && p.session.sessionId === currentSessionId) return p
+        }
+        return null
+    }
+
+    // Commands, from the app menu and from the command bar on the home screen.
+    function runCommand(key) {
+        switch (key) {
+        case "new": editor.create("vnc", selection.startsWith("group:") ? { group: selection.substring(6) } : null); break
+        case "import": importDialog.open(); break
+        case "export": exportSheet.start([]); break
+        case "find": goHome(); home.focusSearch(); break
+        case "log": select("history"); break
+        case "nearby": select("nearby"); break
+        case "favorites": select("favorites"); break
+        case "recent": select("recent"); break
+        case "all": select("all"); break
+        case "cards": Prefs.view = "cards"; break
+        case "list": Prefs.view = "list"; break
+        case "settings": settings.open(); break
+        case "shortcuts": shortcutsSheet.open(); break
+        case "quit": Qt.quit(); break
+        }
+    }
+
     Connections {
         target: Sessions
         // A console file (.vv) opened from Finder, Explorer or the command line.
@@ -178,6 +208,7 @@ ApplicationWindow {
         onSelected: (key) => { window.sidebarPeek = false; window.select(key) }
         onNewRequested: { window.sidebarPeek = false; editor.create("vnc", window.selection.startsWith("group:") ? { group: window.selection.substring(6) } : null) }
         onSettingsRequested: { window.sidebarPeek = false; settings.open() }
+        onMenuRequested: (item) => appMenu.popup(item, 0, item.height + 4)
 
         // A shadow along its edge while it lies over the session
         Rectangle {
@@ -215,6 +246,7 @@ ApplicationWindow {
             onShowHistory: window.select("history")
             onExportConnections: (ids) => exportSheet.start(ids)
             onImportConnections: (file) => importSheet.openFile(file)
+            onCommandRequested: (key) => window.runCommand(key)
             onRenameGroupRequested: (name) => { if (window.sidebarOverlay) window.sidebarPeek = true; sidebar.startRename(name) }
             onNewConnection: (proto, prefill) => {
                 const p = Object.assign({}, prefill || {})
@@ -237,6 +269,7 @@ ApplicationWindow {
 
         // Sessions: one page per open session, kept alive while you switch
         Repeater {
+            id: sessionPages
             model: Sessions
             SessionPage {
                 required property string sessionId
@@ -299,6 +332,64 @@ ApplicationWindow {
                 if (sid) window.showSession(sid)
             }
         }
+    }
+
+    ShortcutsSheet { id: shortcutsSheet }
+
+    // The app menu (☰ in the sidebar): every command in one place, drawn by
+    // Phosphor so it's the same on macOS, Windows and Linux.
+    Menu {
+        id: appMenu
+        readonly property var page: window.showingSession ? window.currentPage() : null
+        PMenuItem { text: qsTr("New Connection…"); keys: PTheme.keys("⌘N", "Ctrl+N"); onTriggered: window.runCommand("new") }
+        PMenuItem { text: qsTr("Import or Open a File…"); onTriggered: window.runCommand("import") }
+        PMenuItem { text: qsTr("Export Connections…"); enabled: Store.count > 0; onTriggered: window.runCommand("export") }
+        MenuSeparator {}
+        PMenuItem { text: qsTr("Find"); keys: PTheme.keys("⌘K", "Ctrl+K"); onTriggered: window.runCommand("find") }
+        PMenuItem { text: qsTr("Session Log"); keys: PTheme.keys("⇧⌘H", "Ctrl+Shift+H"); onTriggered: window.runCommand("log") }
+        PMenuItem { text: qsTr("Nearby"); onTriggered: window.runCommand("nearby") }
+        Menu {
+            title: qsTr("View")
+            PMenuItem { text: qsTr("Cards"); checkable: true; checked: Prefs.view === "cards"; onTriggered: window.runCommand("cards") }
+            PMenuItem { text: qsTr("List"); checkable: true; checked: Prefs.view === "list"; onTriggered: window.runCommand("list") }
+        }
+        Menu {
+            id: sessionMenu
+            title: qsTr("Session")
+            enabled: appMenu.page !== null
+            PMenuItem {
+                text: qsTr("View Only"); checkable: true
+                checked: appMenu.page !== null && appMenu.page.session !== null && appMenu.page.session.viewOnly
+                enabled: appMenu.page !== null && !appMenu.page.isTerminal && appMenu.page.status === "connected"
+                onTriggered: appMenu.page.toggleViewOnly()
+            }
+            PMenuItem {
+                text: qsTr("Send Ctrl+Alt+Del")
+                enabled: appMenu.page !== null && !appMenu.page.isTerminal && appMenu.page.status === "connected"
+                onTriggered: appMenu.page.sendCtrlAltDel()
+            }
+            PMenuItem {
+                text: appMenu.page !== null && appMenu.page.recording ? qsTr("Stop Recording") : qsTr("Record Session")
+                enabled: appMenu.page !== null && appMenu.page.canRecord && (appMenu.page.recording || appMenu.page.status === "connected")
+                onTriggered: appMenu.page.toggleRecording()
+            }
+            PMenuItem {
+                text: appMenu.page !== null && appMenu.page.filesShown ? qsTr("Hide Files") : qsTr("Show Files")
+                enabled: appMenu.page !== null && appMenu.page.hasFiles
+                onTriggered: appMenu.page.toggleFiles()
+            }
+            PMenuItem {
+                text: window.visibility === Window.FullScreen ? qsTr("Exit Full Screen") : qsTr("Full Screen")
+                onTriggered: window.toggleSessionFullScreen()
+            }
+            MenuSeparator {}
+            PMenuItem { text: qsTr("Disconnect"); onTriggered: appMenu.page.closed() }
+        }
+        MenuSeparator {}
+        PMenuItem { text: qsTr("Settings…"); keys: PTheme.keys("⌘,", "Ctrl+,"); onTriggered: window.runCommand("settings") }
+        PMenuItem { text: qsTr("Keyboard Shortcuts"); keys: PTheme.keys("⌘/", "Ctrl+Shift+/"); onTriggered: window.runCommand("shortcuts") }
+        MenuSeparator {}
+        PMenuItem { text: qsTr("Quit Phosphor"); keys: PTheme.keys("⌘Q", "Ctrl+Q"); onTriggered: window.runCommand("quit") }
     }
 
     SettingsPanel {
@@ -385,7 +476,7 @@ ApplicationWindow {
 
     Shortcut {
         sequences: [StandardKey.New]
-        onActivated: editor.create("vnc")
+        onActivated: window.runCommand("new")
     }
     Shortcut {
         // With AA_MacDontSwapCtrlAndMeta, "Meta" is the Command key on macOS.
@@ -393,9 +484,19 @@ ApplicationWindow {
         onActivated: { window.goHome(); home.focusSearch() }
     }
     Shortcut {
-        // The session log: ⌘Y on a Mac (like Safari's history), Ctrl+H elsewhere.
-        sequence: Qt.platform.os === "osx" ? "Meta+Y" : "Ctrl+H"
-        onActivated: window.select("history")
+        // The session log: the same letter everywhere (⇧⌘H, Ctrl+Shift+H).
+        // With Shift, so it doesn't take Ctrl+H (backspace) from a terminal.
+        sequence: Qt.platform.os === "osx" ? "Meta+Shift+H" : "Ctrl+Shift+H"
+        onActivated: window.runCommand("log")
+    }
+    Shortcut {
+        sequences: Qt.platform.os === "osx" ? ["Meta+/"] : ["Ctrl+Shift+/", "Ctrl+?"]
+        onActivated: window.runCommand("shortcuts")
+    }
+    Shortcut {
+        enabled: Qt.platform.os !== "osx" // the Mac's own app menu has Quit
+        sequence: "Ctrl+Q"
+        onActivated: window.runCommand("quit")
     }
     Shortcut {
         sequences: [StandardKey.Preferences, Qt.platform.os === "osx" ? "Meta+," : "Ctrl+,"]

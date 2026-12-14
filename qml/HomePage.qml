@@ -15,6 +15,29 @@ Rectangle {
     signal importConnections(url file)
     // A group was just made for a connection; its name is typed in the sidebar.
     signal renameGroupRequested(string name)
+    // A command typed in the bar ("settings", "log", …); Main runs it.
+    signal commandRequested(string key)
+
+    // What the bar can do besides finding and connecting. Words are what
+    // you might type; matching is on the start of any of them.
+    readonly property var commands: [
+        { k: "new", t: qsTr("New connection"), w: qsTr("new add create connection") },
+        { k: "log", t: qsTr("Session log"), w: qsTr("session log history past") },
+        { k: "settings", t: qsTr("Settings"), w: qsTr("settings preferences options appearance sync updates") },
+        { k: "import", t: qsTr("Import or open a file"), w: qsTr("import open file rdp vv phr") },
+        { k: "export", t: qsTr("Export connections"), w: qsTr("export share backup") },
+        { k: "nearby", t: qsTr("Nearby computers"), w: qsTr("nearby network scan discover") },
+        { k: "shortcuts", t: qsTr("Keyboard shortcuts"), w: qsTr("keyboard shortcuts keys help") },
+        { k: "cards", t: qsTr("Show as cards"), w: qsTr("cards grid view") },
+        { k: "list", t: qsTr("Show as a list"), w: qsTr("list view rows") }
+    ]
+    readonly property var matchedCommands: {
+        const q = query.toLowerCase()
+        if (q.length < 2 || looksLikeAddress) return []
+        return commands.filter(c => c.t.toLowerCase().startsWith(q)
+                                    || c.w.split(" ").some(w => w.startsWith(q))).slice(0, 2)
+    }
+    function runCommand(key) { command.text = ""; command.focus = false; page.commandRequested(key) }
 
     // A file dropped on the list: connections (.phr), a Remote Desktop
     // file (.rdp) or a virtual machine console (.vv).
@@ -57,9 +80,10 @@ Rectangle {
         command.text = ""
         if (sid) page.openSession(sid)
     }
-    // Enter: the best saved match, or the typed address if nothing matches.
+    // Enter: the best saved match, else a command it names, else the typed address.
     function commit() {
         if (ConnectionList.count > 0) { const id = ConnectionList.idAt(0); command.text = ""; connect(id) }
+        else if (matchedCommands.length > 0) runCommand(matchedCommands[0].k)   // never for an address
         else connectTyped()
     }
     // After the menu has closed: moving changes the list of groups, which
@@ -172,10 +196,12 @@ Rectangle {
                     color: PTheme.text
                     anchors.baseline: parent.children[1].baseline
                 }
+                // The total is in the sidebar and on the All chip already;
+                // here only how many a filter leaves.
                 Text {
-                    text: ConnectionList.count
-                    font.pixelSize: PTheme.fontLarge
-                    font.family: PTheme.monoFamily
+                    visible: page.query.length > 0 || ConnectionList.proto !== "" || Prefs.onlineOnly
+                    text: qsTr("%1 shown").arg(ConnectionList.count)
+                    font.pixelSize: PTheme.fontBody
                     color: PTheme.textTertiary
                 }
             }
@@ -285,7 +311,8 @@ Rectangle {
                 selectionColor: Qt.alpha(PTheme.accent, 0.35)
                 selectedTextColor: PTheme.text
                 placeholderTextColor: PTheme.textTertiary
-                placeholderText: qsTr("Find a connection, or type an address to connect  —  workstation.local · nas:5901 · rdp desktop · ssh me@server")
+                placeholderText: qsTr("Search, or type an address to connect")
+                Accessible.name: qsTr("Search connections, type an address to connect, or a command")
                 onAccepted: page.commit()
                 Keys.onEscapePressed: { text = ""; focus = false }
             }
@@ -312,6 +339,17 @@ Rectangle {
                     color: PTheme.textTertiary
                 }
             }
+        }
+
+        // While the bar is focused and empty: what you can type.
+        Text {
+            visible: command.activeFocus && page.query.length === 0
+            width: parent.width
+            leftPadding: 4
+            elide: Text.ElideRight
+            text: qsTr("Try  workstation.local  ·  nas:5901  ·  rdp desktop  ·  ssh me@server  ·  or a command, such as “settings”")
+            font.pixelSize: PTheme.fontSmall + 1
+            color: PTheme.textTertiary
         }
 
         // What Enter will do, and protocol filters
@@ -376,9 +414,20 @@ Rectangle {
                     text: ConnectionList.count > 0 ? qsTr("Open “%1”").arg(Store.get(ConnectionList.idAt(0)).name || "") : ""
                     onClicked: page.commit()
                 }
+                Repeater {
+                    model: page.matchedCommands
+                    Chip {
+                        required property var modelData
+                        required property int index
+                        on: ConnectionList.count === 0 && index === 0
+                        iconName: "chevron"
+                        text: modelData.t
+                        onClicked: page.runCommand(modelData.k)
+                    }
+                }
                 Chip {
-                    visible: page.parsed.host !== undefined && (page.looksLikeAddress || ConnectionList.count === 0)
-                    on: ConnectionList.count === 0
+                    visible: page.parsed.host !== undefined && (page.looksLikeAddress || (ConnectionList.count === 0 && page.matchedCommands.length === 0))
+                    on: ConnectionList.count === 0 && page.matchedCommands.length === 0
                     iconName: "bolt"
                     text: page.parsed.host !== undefined
                           ? qsTr("Connect to %1 with %2").arg(page.parsed.host + (page.parsed.port ? ":" + page.parsed.port : "")).arg((page.parsed.proto || "").toUpperCase())

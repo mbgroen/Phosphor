@@ -24,6 +24,8 @@ Rectangle {
     }
     signal newRequested()
     signal settingsRequested()
+    // The app menu (☰): every command, the same on every platform.
+    signal menuRequested(Item item)
 
     color: PTheme.sidebar
 
@@ -61,6 +63,32 @@ Rectangle {
             color: PTheme.text
             anchors.verticalCenter: parent.verticalCenter
         }
+    }
+    Rectangle {
+        id: menuButton
+        anchors.right: parent.right
+        anchors.rightMargin: 13
+        anchors.verticalCenter: brand.verticalCenter
+        width: 30; height: 30
+        radius: PTheme.radius
+        color: menuMouse.containsMouse || menuButton.activeFocus ? PTheme.rowHover : "transparent"
+        activeFocusOnTab: true
+        Accessible.role: Accessible.ButtonMenu
+        Accessible.name: qsTr("Menu")
+        Accessible.onPressAction: sidebar.menuRequested(menuButton)
+        Keys.onReturnPressed: sidebar.menuRequested(menuButton)
+        Keys.onSpacePressed: sidebar.menuRequested(menuButton)
+        PIcon { anchors.centerIn: parent; name: "menu"; size: 18; color: PTheme.textSecondary }
+        FocusRing { shown: menuButton.activeFocus; gap: 0 }
+        MouseArea {
+            id: menuMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            onClicked: sidebar.menuRequested(menuButton)
+        }
+        ToolTip.visible: menuMouse.containsMouse
+        ToolTip.delay: 500
+        ToolTip.text: qsTr("Menu")
     }
 
     // New connection
@@ -139,8 +167,13 @@ Rectangle {
             }
             SidebarItem {
                 iconName: "clock"; label: qsTr("Recently used")
-                selected: sidebar.selection === "recent" || sidebar.selection === "history"
+                selected: sidebar.selection === "recent"
                 onClicked: sidebar.selected("recent")
+            }
+            SidebarItem {
+                iconName: "history"; label: qsTr("Session log")
+                selected: sidebar.selection === "history"
+                onClicked: sidebar.selected("history")
             }
             SidebarItem {
                 iconName: "nearby"; label: qsTr("Nearby")
