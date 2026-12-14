@@ -184,8 +184,7 @@ your system asks once whether you trust them:
 - Reach a computer that only another computer can see, such as a machine on
   a lab or office network behind a bastion host. Any connection (VNC, RDP,
   SPICE or SSH) can go through one of your saved SSH connections: choose it
-  under **Connect through** on the editor's last tab (Advanced; Devices &
-  gateway for RDP, Devices & security for SPICE).
+  under **Connect through** on the editor's Advanced tab.
 - The computer's name is looked up on the far side, and its certificate,
   server key or host key is still checked under its own name.
 - The jump host's password and host key are asked in the same sign-in card as
@@ -255,8 +254,9 @@ your system asks once whether you trust them:
 - **Zoom** any graphical session (fit, or 50% to 300%), remembered for each
   connection. ⌥⌘0 switches between Fit and 100% around the pointer. Zoomed
   in, rest the pointer near an edge of the window to slide the view, or drag
-  in the small overview map in the corner.
-- **Record a session** with the ● button: VNC, RDP and SPICE to a video
+  in the small overview map in the corner. Both can be switched off in the
+  zoom menu.
+- **Record a session** from the toolbar's … menu: VNC, RDP and SPICE to a video
   file, SSH and serial to an [asciinema](https://asciinema.org) recording.
   Saved in your Movies (Videos) folder, under Phosphor. Terminal recordings
   play in Phosphor itself: a timeline, speed, long pauses skipped, and text

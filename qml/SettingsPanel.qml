@@ -5,7 +5,6 @@ import QtQuick.Dialogs
 // Settings: appearance, moving connections, screen previews, updates and about.
 Popup {
     id: panel
-    property bool advanced: false
     modal: true
     dim: true
     anchors.centerIn: Overlay.overlay
@@ -257,73 +256,6 @@ Popup {
                     }
                 }
 
-                // Advanced: moving around a zoomed-in remote screen
-                Column {
-                    width: parent.width
-                    spacing: 10
-                    // Disclosure: a chevron icon (the same in every font) that turns.
-                    Item {
-                        id: advancedToggle
-                        width: advRow.implicitWidth + 8
-                        height: 24
-                        activeFocusOnTab: true
-                        function toggle() {
-                            panel.advanced = !panel.advanced
-                            // Bring the settings that just opened into view.
-                            if (panel.advanced) Qt.callLater(() => scroller.contentY = Math.max(0, scroller.contentHeight - scroller.height))
-                        }
-                        Accessible.role: Accessible.Button
-                        Accessible.name: qsTr("Advanced")
-                        Accessible.checkable: true
-                        Accessible.checked: panel.advanced
-                        Accessible.onPressAction: toggle()
-                        Keys.onReturnPressed: toggle()
-                        Keys.onSpacePressed: toggle()
-                        FocusRing { shown: advancedToggle.activeFocus; gap: 0; cornerRadius: 4 }
-                        Row {
-                            id: advRow
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: 4
-                            PIcon {
-                                name: "chevron"
-                                size: 14
-                                color: PTheme.accent
-                                rotation: panel.advanced ? 90 : 0
-                                Behavior on rotation { NumberAnimation { duration: 120 } }
-                                anchors.verticalCenter: parent.verticalCenter
-                            }
-                            Text {
-                                text: qsTr("Advanced")
-                                font.pixelSize: PTheme.fontBody
-                                color: PTheme.accent
-                                anchors.verticalCenter: parent.verticalCenter
-                            }
-                        }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: advancedToggle.toggle() }
-                    }
-                    Text {
-                        visible: panel.advanced
-                        text: qsTr("Zoomed-in sessions")
-                        font.pixelSize: PTheme.fontBody
-                        font.weight: Font.DemiBold
-                        color: PTheme.textSecondary
-                    }
-                    SwitchRow {
-                        visible: panel.advanced
-                        title: qsTr("Pan at window edges")
-                        detail: qsTr("When you've zoomed in, rest the pointer near an edge of the window to slide the view that way.")
-                        checked: Prefs.panAtEdges
-                        onToggled: (on) => Prefs.panAtEdges = on
-                    }
-                    SwitchRow {
-                        visible: panel.advanced
-                        title: qsTr("Show overview map")
-                        detail: qsTr("When you've zoomed in, show a small map of the whole remote screen in a corner. Drag in it to move around.")
-                        checked: Prefs.showOverview
-                        onToggled: (on) => Prefs.showOverview = on
-                    }
-                }
-
                 Rectangle { width: parent.width; height: 1; color: PTheme.border }
 
                 // About
@@ -387,42 +319,7 @@ Popup {
         contentItem: null
     }
 
-    // A setting with a title, a line about it and a switch on the right.
-    component SwitchRow: Item {
-        id: row
-        property string title
-        property string detail
-        property bool checked
-        signal toggled(bool on)
-        width: parent ? parent.width : 0
-        height: Math.max(rowText.implicitHeight, 24)
-        Column {
-            id: rowText
-            width: parent.width - rowSwitch.width - 16
-            spacing: 2
-            Text {
-                text: row.title
-                font.pixelSize: PTheme.fontBody
-                color: PTheme.text
-            }
-            Text {
-                width: parent.width
-                wrapMode: Text.WordWrap
-                text: row.detail
-                font.pixelSize: PTheme.fontSmall + 1
-                color: PTheme.textSecondary
-            }
-        }
-        PSwitch {
-            id: rowSwitch
-            anchors.right: parent.right
-            anchors.top: parent.top
-            checked: row.checked
-            onToggled: row.toggled(checked)
-            Accessible.name: row.title
-        }
-    }
-
+    // A section heading.
     component Label2: Text {
         font.pixelSize: PTheme.fontBody
         font.weight: Font.DemiBold

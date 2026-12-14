@@ -285,6 +285,27 @@ Rectangle {
                             onTriggered: page.setZoom(modelData)
                         }
                     }
+                    // How to move around once zoomed in; the same for every session.
+                    MenuSeparator {
+                        visible: page.session !== null && !page.session.zoomScalesRemote
+                        height: visible ? implicitHeight : 0
+                    }
+                    MenuItem {
+                        visible: page.session !== null && !page.session.zoomScalesRemote
+                        height: visible ? implicitHeight : 0
+                        text: qsTr("Pan at Window Edges")
+                        checkable: true
+                        checked: Prefs.panAtEdges
+                        onTriggered: Prefs.panAtEdges = checked
+                    }
+                    MenuItem {
+                        visible: page.session !== null && !page.session.zoomScalesRemote
+                        height: visible ? implicitHeight : 0
+                        text: qsTr("Show Overview Map")
+                        checkable: true
+                        checked: Prefs.showOverview
+                        onTriggered: Prefs.showOverview = checked
+                    }
                 }
             }
             // Several monitors (SPICE): which one the window shows.
