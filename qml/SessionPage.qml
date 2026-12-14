@@ -255,6 +255,13 @@ Rectangle {
                     hoverEnabled: true
                     onClicked: zoomMenu.popup(zoomButton, 0, zoomButton.height + 4)
                 }
+                activeFocusOnTab: true
+                Accessible.role: Accessible.ButtonMenu
+                Accessible.name: qsTr("Zoom: %1").arg(zoomLabel.text)
+                Accessible.onPressAction: zoomMenu.popup(zoomButton, 0, zoomButton.height + 4)
+                Keys.onReturnPressed: zoomMenu.popup(zoomButton, 0, zoomButton.height + 4)
+                Keys.onSpacePressed: zoomMenu.popup(zoomButton, 0, zoomButton.height + 4)
+                FocusRing { shown: zoomButton.activeFocus; gap: 0; cornerRadius: 6 }
                 ToolTip.visible: zoomMouse.containsMouse && !zoomMenu.opened
                 ToolTip.delay: 500
                 ToolTip.text: Qt.platform.os === "osx" ? qsTr("Zoom (⌥⌘+ / ⌥⌘−, or pinch). ⌥⌘0 or a two-finger double tap switches between Fit and a closer look.")
@@ -334,6 +341,13 @@ Rectangle {
                     hoverEnabled: true
                     onClicked: monitorMenu.popup(monitorButton, 0, monitorButton.height + 4)
                 }
+                activeFocusOnTab: true
+                Accessible.role: Accessible.ButtonMenu
+                Accessible.name: monitorLabel.text
+                Accessible.onPressAction: monitorMenu.popup(monitorButton, 0, monitorButton.height + 4)
+                Keys.onReturnPressed: monitorMenu.popup(monitorButton, 0, monitorButton.height + 4)
+                Keys.onSpacePressed: monitorMenu.popup(monitorButton, 0, monitorButton.height + 4)
+                FocusRing { shown: monitorButton.activeFocus; gap: 0; cornerRadius: 6 }
                 ToolTip.visible: monitorMouse.containsMouse && !monitorMenu.opened
                 ToolTip.delay: 500
                 ToolTip.text: qsTr("Which of the virtual machine's monitors to show")
