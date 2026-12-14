@@ -16,7 +16,18 @@ Rectangle {
     required property string lastConnectedText
     required property string reachable
     property bool topMatch: false
+    // The keyboard is on this row (arrow keys in the list).
+    property bool focused: false
     signal activated()
+
+    Accessible.role: Accessible.ListItem
+    Accessible.name: row.name + ", " + row.proto.toUpperCase() + ", "
+                     + (row.live ? qsTr("live now") : row.reachable === "online" ? qsTr("online")
+                        : row.reachable === "offline" ? qsTr("offline") : "")
+                     + (row.favorite ? ", " + qsTr("favorite") : "")
+    Accessible.description: (row.userLabel ? row.userLabel + "@" : "") + row.serverLabel
+    Accessible.onPressAction: row.activated()
+    FocusRing { shown: row.focused; gap: 0 }
     signal editRequested()
     signal menuRequested(Item item, real x, real y)
 
@@ -162,7 +173,7 @@ Rectangle {
         anchors.rightMargin: 8
         anchors.verticalCenter: parent.verticalCenter
         spacing: 4
-        opacity: row.hovered || row.topMatch ? 1 : 0
+        opacity: row.hovered || row.topMatch || row.focused ? 1 : 0
         Rectangle {
             width: 28; height: 28; radius: 6
             color: editMouse.containsMouse ? PTheme.surfaceRaised : "transparent"

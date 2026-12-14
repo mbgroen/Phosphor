@@ -91,7 +91,7 @@ your system asks once whether you trust them:
 
 ### Remote desktops: RDP
 
-<img src="docs/screenshots/rdp-session.png" width="820" alt="An RDP session to a Linux desktop, reached through a jump host">
+<img src="docs/screenshots/rdp-session.png" width="820" alt="An RDP session to a Linux desktop through a jump host, zoomed to 200%, with its files beside it">
 
 - Windows Remote Desktop, **GNOME Remote Desktop**, xrdp and other RDP servers,
   including GNOME's remote login, which hands you over to your own session.
@@ -103,12 +103,15 @@ your system asks once whether you trust them:
   the other way round. Or drag files onto the session window.
 - Sound, microphone, a shared local folder, this computer's printers and
   Remote Desktop Gateway.
+- **Files** beside the screen too, over SSH to the same computer, as for VNC.
+  Without SSH (usual on Windows) the panel tells you to drag or paste files
+  instead.
 - **Up to four monitors**, shown one at a time: switch in the toolbar.
 - Opens and saves `.rdp` files.
 
 ### Remote desktops: VNC
 
-<img src="docs/screenshots/vnc-session.png" width="820" alt="A VNC session to a Linux desktop, reached through a jump host">
+<img src="docs/screenshots/vnc-session.png" width="820" alt="A VNC session to a Linux desktop">
 
 - Works with any VNC server: macOS Screen Sharing, Raspberry Pi OS (wayvnc
   and RealVNC Server), RealVNC Server, TigerVNC, TightVNC, x11vnc, UltraVNC,
@@ -143,7 +146,8 @@ your system asks once whether you trust them:
   the machine (its Downloads folder; the desktop on Windows).
 - Its sound plays here, and your microphone can be passed on. Up to four
   monitors, shown one at a time (switch in the toolbar), and a shared folder
-  the machine opens as a drive (with spice-webdavd in it).
+  the machine opens as a drive (with spice-webdavd in it). With SSH in the
+  machine, the **Files** panel works beside it as well.
 - A self-signed TLS certificate (libvirt, oVirt) is shown for you to check
   the first time, then remembered.
 
@@ -184,8 +188,7 @@ your system asks once whether you trust them:
 - Reach a computer that only another computer can see, such as a machine on
   a lab or office network behind a bastion host. Any connection (VNC, RDP,
   SPICE or SSH) can go through one of your saved SSH connections: choose it
-  under **Connect through** on the editor's last tab (Advanced; Devices &
-  gateway for RDP, Devices & security for SPICE).
+  under **Connect through** on the editor's Advanced tab.
 - The computer's name is looked up on the far side, and its certificate,
   server key or host key is still checked under its own name.
 - The jump host's password and host key are asked in the same sign-in card as
@@ -195,8 +198,8 @@ your system asks once whether you trust them:
 
 ### Take your connections to another computer
 
-- **Export** from Settings › Connections, or a single connection from its
-  card menu. Tick the groups and connections that go in the file; the jump
+- **Export** with the button next to Import at the top of the home screen,
+  or a single connection from its card menu. Tick the groups and connections that go in the file; the jump
   hosts they go through come along by themselves. The file ends in `.phr`.
 - **Saved passwords stay out**, unless you include them under Advanced. They
   are then encrypted (AES-256-GCM, with the key made from your password by
@@ -205,7 +208,7 @@ your system asks once whether you trust them:
   and Phosphor can suggest a strong one. Things that only make sense on your
   computer, such as a shared folder or when you last connected, are left out.
 - **Import** by opening the file (double-click it, drop it on the list, or
-  Settings › Connections › Import…). You see what's in it first: new
+  use the Import button at the top of the home screen). You see what's in it first: new
   connections are ticked, and for one that's already here you choose to
   replace it or keep both. Groups are merged and jump-host links still point
   at the right computer.
@@ -253,8 +256,14 @@ your system asks once whether you trust them:
 - Several sessions open at once in the sidebar. **Recently used**, and a
   session log with duration and outcome.
 - **Zoom** any graphical session (fit, or 50% to 300%), remembered for each
-  connection.
-- **Record a session** with the ● button: VNC, RDP and SPICE to a video
+  connection. It enlarges the picture, so it works with every server. For
+  RDP to Windows you can let Windows draw larger instead, which stays sharp
+  (editor › Display › Zoom). ⌥⌘0 switches between Fit and 100% around the
+  pointer, or 200% when Fit is already about 100%. Zoomed
+  in, rest the pointer near an edge of the window to slide the view, or drag
+  in the small overview map in the corner. Both can be switched off in the
+  zoom menu.
+- **Record a session** from the toolbar's … menu: VNC, RDP and SPICE to a video
   file, SSH and serial to an [asciinema](https://asciinema.org) recording.
   Saved in your Movies (Videos) folder, under Phosphor. Terminal recordings
   play in Phosphor itself: a timeline, speed, long pauses skipped, and text
@@ -274,7 +283,8 @@ your system asks once whether you trust them:
 | Shared clipboard: text | ✅ | ✅ | ✅ ² | ✅ | ✅ |
 | Shared clipboard: pictures and files | – | ✅ | – | – | – |
 | Copy files to the remote computer | ✅ ³ | ✅ | ✅ ² | ✅ | – |
-| Copy files from the remote computer | ✅ ³ | ✅ | – | ✅ | – |
+| Copy files from the remote computer | ✅ ³ | ✅ | ✅ ³ | ✅ | – |
+| Files panel (SFTP over SSH) | ✅ ³ | ✅ ³ | ✅ ³ | ✅ | – |
 | Sound and microphone | – | ✅ | ✅ | – | – |
 | Encryption | RSA-AES, TLS | TLS, NLA | TLS | ✅ | local cable |
 | Checks the server's identity | server key | certificate | certificate | host key | – |
@@ -291,9 +301,10 @@ the Files panel, over SSH to the same computer.
 Most computers need remote access switched on once.
 
 - **Mac**: System Settings › General › Sharing. **Screen Sharing** for VNC,
-  **Remote Login** for SSH (and for the Files panel next to a VNC session).
+  **Remote Login** for SSH (and for the Files panel next to a remote screen).
 - **Windows**: Settings › System › Remote Desktop (Windows Pro, Enterprise
-  or Education; the Home editions can't be connected to over RDP).
+  or Education; the Home editions can't be connected to over RDP). For the
+  Files panel: Settings › System › Optional features › OpenSSH Server.
 - **Linux with GNOME**: Settings › System › Remote Desktop. *Desktop Sharing*
   shares the screen of someone who's signed in; *Remote Login* gives you your
   own session at the sign-in screen. Other desktops: xrdp, or a VNC server
@@ -314,9 +325,13 @@ Most computers need remote access switched on once.
 | --- | --- | --- |
 | New connection | ⌘N | Ctrl+N |
 | Find a connection, or quick connect | ⌘F or ⌘K | Ctrl+F or Ctrl+K |
-| Session log | ⌘Y | Ctrl+H |
+| Session log | ⇧⌘H | Ctrl+Shift+H |
+| All shortcuts | ⌘/ | Ctrl+Shift+/ |
+| Move between connections, connect | arrow keys, Return | arrow keys, Return |
 | Settings | ⌘, | Ctrl+, |
-| Zoom in, out, fit (graphical sessions) | ⌥⌘+ ⌥⌘− ⌥⌘0, or pinch | Ctrl+Alt++ Ctrl+Alt+− Ctrl+Alt+0 |
+| Zoom in, out (graphical sessions) | ⌥⌘+ ⌥⌘−, or pinch | Ctrl+Alt++ Ctrl+Alt+− |
+| Switch between Fit and zoomed in | ⌥⌘0, or a two-finger double tap | Ctrl+Alt+0 |
+| Move around while zoomed in | ⌥⌘ + arrow keys | Ctrl+Alt + arrow keys |
 | Copy and paste (terminal) | ⌘C ⌘V | Ctrl+Shift+C Ctrl+Shift+V |
 | Text size (terminal) | ⌘+ ⌘− | Ctrl+Shift++ Ctrl+Shift+− |
 
@@ -525,5 +540,7 @@ It's built on [Qt](https://www.qt.io), [FreeRDP](https://www.freerdp.com),
 [LibVNCServer](https://libvnc.github.io), [libssh](https://www.libssh.org),
 [libvterm](https://www.leonerd.org.uk/code/libvterm/),
 [spice-gtk](https://gitlab.freedesktop.org/spice/spice-gtk) and
-[QtKeychain](https://github.com/frankosterfeld/qtkeychain). Thank you to
-everyone who works on them.
+[QtKeychain](https://github.com/frankosterfeld/qtkeychain), and it brings
+the [Inter](https://rsms.me/inter/) and
+[JetBrains Mono](https://www.jetbrains.com/lp/mono/) fonts (SIL Open Font
+License 1.1, in [fonts/](fonts)). Thank you to everyone who works on them.

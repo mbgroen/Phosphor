@@ -15,6 +15,31 @@ Rectangle {
     signal importConnections(url file)
     // A group was just made for a connection; its name is typed in the sidebar.
     signal renameGroupRequested(string name)
+    // A command typed in the bar ("settings", "log", …); Main runs it.
+    signal commandRequested(string key)
+    // A connection went to another group: Main offers Undo.
+    signal movedToGroup(string connectionId, string from, string to)
+
+    // What the bar can do besides finding and connecting. Words are what
+    // you might type; matching is on the start of any of them.
+    readonly property var commands: [
+        { k: "new", t: qsTr("New connection"), w: qsTr("new add create connection") },
+        { k: "log", t: qsTr("Session log"), w: qsTr("session log history past") },
+        { k: "settings", t: qsTr("Settings"), w: qsTr("settings preferences options appearance sync updates") },
+        { k: "import", t: qsTr("Import or open a file"), w: qsTr("import open file rdp vv phr") },
+        { k: "export", t: qsTr("Export connections"), w: qsTr("export share backup") },
+        { k: "nearby", t: qsTr("Nearby computers"), w: qsTr("nearby network scan discover") },
+        { k: "shortcuts", t: qsTr("Keyboard shortcuts"), w: qsTr("keyboard shortcuts keys help") },
+        { k: "cards", t: qsTr("Show as cards"), w: qsTr("cards grid view") },
+        { k: "list", t: qsTr("Show as a list"), w: qsTr("list view rows") }
+    ]
+    readonly property var matchedCommands: {
+        const q = query.toLowerCase()
+        if (q.length < 2 || looksLikeAddress) return []
+        return commands.filter(c => c.t.toLowerCase().startsWith(q)
+                                    || c.w.split(" ").some(w => w.startsWith(q))).slice(0, 2)
+    }
+    function runCommand(key) { command.text = ""; command.focus = false; page.commandRequested(key) }
 
     // A file dropped on the list: connections (.phr), a Remote Desktop
     // file (.rdp) or a virtual machine console (.vv).
@@ -47,6 +72,30 @@ Rectangle {
 
     function focusSearch() { command.forceActiveFocus(); command.selectAll() }
 
+    // Keyboard on the cards or the list: arrow keys move (the view does
+    // that), Return connects, Space stars, the Menu key, Shift+F10 or
+    // ⌘⌫ opens the connection's menu, Escape goes back to the bar, and Up
+    // from the first one too.
+    function viewKeys(view, e) {
+        const item = view.currentItem
+        if (!item) return
+        if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) { page.connect(item.connectionId); e.accepted = true }
+        else if (e.key === Qt.Key_Space) { Store.toggleFavorite(item.connectionId); e.accepted = true }
+        else if (e.key === Qt.Key_Menu || (e.key === Qt.Key_F10 && (e.modifiers & Qt.ShiftModifier))
+                 || (e.key === Qt.Key_Backspace && (e.modifiers & (Qt.MetaModifier | Qt.ControlModifier)))
+                 || e.key === Qt.Key_Delete) {
+            page.showMenu(item.connectionId, item.favorite, item, 16, 16); e.accepted = true
+        }
+        else if (e.key === Qt.Key_Escape) { focusSearch(); e.accepted = true }
+        else if (e.key === Qt.Key_Up && (view === list ? view.currentIndex === 0 : view.currentIndex < grid.columns)) { focusSearch(); e.accepted = true }
+    }
+    function focusConnections() {
+        const v = cards ? grid : list
+        if (v.count === 0) return
+        if (v.currentIndex < 0) v.currentIndex = 0
+        v.forceActiveFocus()
+    }
+
     function connect(connectionId) {
         const sid = Sessions.open(connectionId)
         if (sid) page.openSession(sid)
@@ -57,9 +106,10 @@ Rectangle {
         command.text = ""
         if (sid) page.openSession(sid)
     }
-    // Enter: the best saved match, or the typed address if nothing matches.
+    // Enter: the best saved match, else a command it names, else the typed address.
     function commit() {
         if (ConnectionList.count > 0) { const id = ConnectionList.idAt(0); command.text = ""; connect(id) }
+        else if (matchedCommands.length > 0) runCommand(matchedCommands[0].k)   // never for an address
         else connectTyped()
     }
     // After the menu has closed: moving changes the list of groups, which
@@ -72,7 +122,10 @@ Rectangle {
                 Store.moveToGroup(connectionId, g)
                 page.renameGroupRequested(g)
             } else {
+                const from = Store.get(connectionId).group || ""
+                if (from === group) return
                 Store.moveToGroup(connectionId, group)
+                page.movedToGroup(connectionId, from, group)
             }
         })
     }
@@ -172,10 +225,12 @@ Rectangle {
                     color: PTheme.text
                     anchors.baseline: parent.children[1].baseline
                 }
+                // The total is in the sidebar and on the All chip already;
+                // here only how many a filter leaves.
                 Text {
-                    text: ConnectionList.count
-                    font.pixelSize: PTheme.fontLarge
-                    font.family: PTheme.monoFamily
+                    visible: page.query.length > 0 || ConnectionList.proto !== "" || Prefs.onlineOnly
+                    text: qsTr("%1 shown").arg(ConnectionList.count)
+                    font.pixelSize: PTheme.fontBody
                     color: PTheme.textTertiary
                 }
             }
@@ -201,6 +256,12 @@ Rectangle {
                     tip: qsTr("Import connections (.phr) or a .rdp file, or open a virtual machine console (.vv)")
                     onClicked: importDialog.open()
                 }
+                IconButton {
+                    iconName: "export"
+                    tip: qsTr("Export connections (.phr)")
+                    enabled: Store.count > 0
+                    onClicked: page.exportConnections([])
+                }
                 // Cards / list
                 Rectangle {
                     width: 68; height: 30
@@ -225,6 +286,16 @@ Rectangle {
                                     size: 15
                                     color: parent.on ? PTheme.accent : PTheme.textTertiary
                                 }
+                                activeFocusOnTab: true
+                                Accessible.role: Accessible.RadioButton
+                                Accessible.name: modelData.t
+                                Accessible.checked: on
+                                Accessible.onPressAction: Prefs.view = modelData.k
+                                // macOS sends a radio button's press as "toggle".
+                                Accessible.onToggleAction: Prefs.view = modelData.k
+                                Keys.onReturnPressed: Prefs.view = modelData.k
+                                Keys.onSpacePressed: Prefs.view = modelData.k
+                                FocusRing { shown: parent.activeFocus; gap: 0; cornerRadius: 6 }
                                 MouseArea {
                                     id: viewMouse
                                     anchors.fill: parent
@@ -285,9 +356,12 @@ Rectangle {
                 selectionColor: Qt.alpha(PTheme.accent, 0.35)
                 selectedTextColor: PTheme.text
                 placeholderTextColor: PTheme.textTertiary
-                placeholderText: qsTr("Find a connection, or type an address to connect  —  workstation.local · nas:5901 · rdp desktop · ssh me@server")
+                placeholderText: qsTr("Search, or type an address to connect")
+                Accessible.name: qsTr("Search connections, type an address to connect, or a command")
                 onAccepted: page.commit()
                 Keys.onEscapePressed: { text = ""; focus = false }
+                // Down: into the connections, to move with the arrow keys.
+                Keys.onDownPressed: page.focusConnections()
             }
             Binding { // keep the list filtered by what's typed
                 target: ConnectionList
@@ -312,6 +386,17 @@ Rectangle {
                     color: PTheme.textTertiary
                 }
             }
+        }
+
+        // While the bar is focused and empty: what you can type.
+        Text {
+            visible: command.activeFocus && page.query.length === 0
+            width: parent.width
+            leftPadding: 4
+            elide: Text.ElideRight
+            text: qsTr("Try  workstation.local  ·  nas:5901  ·  rdp desktop  ·  ssh me@server  ·  or a command, such as “settings”")
+            font.pixelSize: PTheme.fontSmall + 1
+            color: PTheme.textTertiary
         }
 
         // What Enter will do, and protocol filters
@@ -376,9 +461,20 @@ Rectangle {
                     text: ConnectionList.count > 0 ? qsTr("Open “%1”").arg(Store.get(ConnectionList.idAt(0)).name || "") : ""
                     onClicked: page.commit()
                 }
+                Repeater {
+                    model: page.matchedCommands
+                    Chip {
+                        required property var modelData
+                        required property int index
+                        on: ConnectionList.count === 0 && index === 0
+                        iconName: "chevron"
+                        text: modelData.t
+                        onClicked: page.runCommand(modelData.k)
+                    }
+                }
                 Chip {
-                    visible: page.parsed.host !== undefined && (page.looksLikeAddress || ConnectionList.count === 0)
-                    on: ConnectionList.count === 0
+                    visible: page.parsed.host !== undefined && (page.looksLikeAddress || (ConnectionList.count === 0 && page.matchedCommands.length === 0))
+                    on: ConnectionList.count === 0 && page.matchedCommands.length === 0
                     iconName: "bolt"
                     text: page.parsed.host !== undefined
                           ? qsTr("Connect to %1 with %2").arg(page.parsed.host + (page.parsed.port ? ":" + page.parsed.port : "")).arg((page.parsed.proto || "").toUpperCase())
@@ -404,6 +500,11 @@ Rectangle {
         model: ConnectionList
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar {}
+        activeFocusOnTab: true
+        keyNavigationEnabled: true
+        Keys.onPressed: (e) => page.viewKeys(grid, e)
+        Accessible.role: Accessible.List
+        Accessible.name: page.title
         readonly property int columns: Math.max(1, Math.floor(width / 250))
         cellWidth: Math.floor(width / columns)
         cellHeight: Math.round((cellWidth - 16) * 0.58) + 92
@@ -411,6 +512,7 @@ Rectangle {
             width: grid.cellWidth
             height: grid.cellHeight
             topMatch: page.query.length > 0 && index === 0
+            focused: GridView.isCurrentItem && grid.activeFocus
             onActivated: page.connect(connectionId)
             onMenuRequested: (item, x, y) => page.showMenu(connectionId, favorite, item, x, y)
         }
@@ -433,9 +535,15 @@ Rectangle {
         model: ConnectionList
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar {}
+        activeFocusOnTab: true
+        keyNavigationEnabled: true
+        Keys.onPressed: (e) => page.viewKeys(list, e)
+        Accessible.role: Accessible.List
+        Accessible.name: page.title
         delegate: ConnectionRow {
             width: list.width
             topMatch: page.query.length > 0 && index === 0
+            focused: ListView.isCurrentItem && list.activeFocus
             onActivated: page.connect(connectionId)
             onEditRequested: page.editConnection(connectionId)
             onMenuRequested: (item, x, y) => page.showMenu(connectionId, favorite, item, x, y)
@@ -558,6 +666,14 @@ Rectangle {
         width: 30; height: 30
         radius: PTheme.radius
         color: ibMouse.containsMouse ? PTheme.rowHover : "transparent"
+        activeFocusOnTab: true
+        Accessible.role: Accessible.Button
+        Accessible.name: tip
+        Accessible.onPressAction: ib.clicked()
+        Keys.onReturnPressed: ib.clicked()
+        Keys.onSpacePressed: ib.clicked()
+        FocusRing { shown: ib.activeFocus; gap: 0 }
+        opacity: enabled ? 1 : 0.4
         PIcon { anchors.centerIn: parent; name: ib.iconName; size: 17; color: PTheme.textSecondary }
         MouseArea { id: ibMouse; anchors.fill: parent; hoverEnabled: true; onClicked: ib.clicked() }
         ToolTip.visible: ibMouse.containsMouse
@@ -593,14 +709,14 @@ Rectangle {
                 visible: chip.iconName !== ""
                 name: chip.iconName
                 size: 14
-                color: chip.on ? PTheme.accent : PTheme.textSecondary
+                color: chip.on ? PTheme.accentText : PTheme.textSecondary
                 anchors.verticalCenter: parent.verticalCenter
             }
             Text {
                 text: chip.text
                 font.pixelSize: PTheme.fontBody
                 font.weight: chip.on ? Font.DemiBold : Font.Normal
-                color: chip.on ? PTheme.accent : PTheme.text
+                color: chip.on ? PTheme.accentText : PTheme.text
                 anchors.verticalCenter: parent.verticalCenter
             }
             Text {
@@ -608,10 +724,19 @@ Rectangle {
                 text: chip.count
                 font.pixelSize: PTheme.fontSmall
                 font.family: PTheme.monoFamily
-                color: chip.on ? PTheme.accent : PTheme.textTertiary
+                color: chip.on ? PTheme.accentText : PTheme.textTertiary
                 anchors.verticalCenter: parent.verticalCenter
             }
         }
+        activeFocusOnTab: true
+        Accessible.role: Accessible.Button
+        Accessible.name: chip.text + (chip.count >= 0 ? ", " + chip.count : "")
+        Accessible.checkable: true
+        Accessible.checked: chip.on
+        Accessible.onPressAction: chip.clicked()
+        Keys.onReturnPressed: chip.clicked()
+        Keys.onSpacePressed: chip.clicked()
+        FocusRing { shown: chip.activeFocus; gap: 1; cornerRadius: chip.radius }
         MouseArea { id: chipMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: chip.clicked() }
     }
 
@@ -652,12 +777,14 @@ Rectangle {
         property string connectionId
         property bool favorite
         property string group
-        MenuItem { text: qsTr("Connect"); onTriggered: page.connect(connectionMenu.connectionId) }
-        MenuItem { text: qsTr("Edit…"); onTriggered: page.editConnection(connectionMenu.connectionId) }
-        MenuItem { text: qsTr("Duplicate"); onTriggered: Store.duplicate(connectionMenu.connectionId) }
+        delegate: PMenuItem {} // gives "Move to Group" its icon
+        PMenuItem { iconName: "play"; text: qsTr("Connect"); onTriggered: page.connect(connectionMenu.connectionId) }
+        PMenuItem { iconName: "pencil"; text: qsTr("Edit…"); onTriggered: page.editConnection(connectionMenu.connectionId) }
+        PMenuItem { iconName: "file"; text: qsTr("Duplicate"); onTriggered: Store.duplicate(connectionMenu.connectionId) }
         // The same as dragging it onto a group in the sidebar.
         Menu {
             id: moveMenu
+            property string iconName: "folder"
             title: qsTr("Move to Group")
             Instantiator {
                 model: Store.groups
@@ -686,18 +813,21 @@ Rectangle {
                 onTriggered: page.moveLater(connectionMenu.connectionId, null)
             }
         }
-        MenuItem {
+        PMenuItem {
+            iconName: connectionMenu.favorite ? "star-fill" : "star"
             text: connectionMenu.favorite ? qsTr("Remove from favorites") : qsTr("Add to favorites")
             onTriggered: Store.toggleFavorite(connectionMenu.connectionId)
         }
-        MenuItem { text: qsTr("Export…"); onTriggered: page.exportConnections([connectionMenu.connectionId]) }
-        MenuItem {
+        PMenuItem { iconName: "export"; text: qsTr("Export…"); onTriggered: page.exportConnections([connectionMenu.connectionId]) }
+        PMenuItem {
+            iconName: "export"
             text: qsTr("Export .rdp…")
             enabled: Store.get(connectionMenu.connectionId).proto === "rdp"
             onTriggered: { exportDialog.connectionId = connectionMenu.connectionId; exportDialog.open() }
         }
         MenuSeparator {}
-        MenuItem {
+        PMenuItem {
+            iconName: "trash"
             text: qsTr("Delete…")
             onTriggered: { deleteConfirm.connectionId = connectionMenu.connectionId; deleteConfirm.open() }
         }
@@ -722,22 +852,21 @@ Rectangle {
         onAccepted: Store.exportRdpFile(connectionId, selectedFile)
     }
 
-    MessageDialog {
+    PDialog {
         id: fileError
-        buttons: MessageDialog.Ok
+        showCancel: false
     }
 
-    MessageDialog {
+    PDialog {
         id: deleteConfirm
         property string connectionId
         text: qsTr("Delete “%1”?").arg(Store.get(connectionId).name || "")
         informativeText: qsTr("The connection, its saved password and its screen preview are removed from this computer.")
-        buttons: MessageDialog.Cancel | MessageDialog.Ok
-        onButtonClicked: (button) => {
-            if (button === MessageDialog.Ok) {
-                Credentials.removePassword(connectionId)
-                Store.remove(connectionId)
-            }
+        confirmText: qsTr("Delete")
+        destructive: true
+        onAccepted: {
+            Credentials.removePassword(connectionId)
+            Store.remove(connectionId)
         }
     }
 }

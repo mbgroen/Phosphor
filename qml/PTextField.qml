@@ -4,6 +4,9 @@ import QtQuick.Controls.Basic
 TextField {
     id: control
     property bool mono: false
+    // Outline it in red (a required field left empty, say).
+    property bool error: false
+    Accessible.name: placeholderText
     implicitHeight: 30
     leftPadding: 10
     rightPadding: 10
@@ -16,7 +19,7 @@ TextField {
     background: Rectangle {
         radius: PTheme.radius
         color: PTheme.surfaceRaised
-        border.width: control.activeFocus ? 2 : 1
-        border.color: control.activeFocus ? PTheme.accent : PTheme.border
+        border.width: control.activeFocus || control.error ? 2 : 1
+        border.color: control.error ? PTheme.danger : control.activeFocus ? PTheme.accent : PTheme.borderStrong
     }
 }

@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtCore
 import Phosphor.Core
 
 // A live remote session: toolbar on top, remote screen below, and overlays
@@ -29,27 +30,50 @@ Rectangle {
     // Narrow (side by side): Disconnect shrinks to its ✕.
     readonly property bool compact: width < 700
     readonly property bool canZoom: !isTerminal && session !== null
-    readonly property var zoomLevels: [0.5, 0.75, 1, 1.25, 1.5, 2, 3]
+    // Drawn larger by the server, nothing below 100%: Windows won't draw smaller.
+    readonly property var zoomLevels: session && session.zoomScalesRemote ? [1, 1.25, 1.5, 2, 3] : [0.5, 0.75, 1, 1.25, 1.5, 2, 3]
 
     // Zoom so the point under `anchor` (in the view, default its middle)
     // stays where it is. 0 = fit the window.
     function setZoom(z, anchor) {
         if (!session) return
-        if (session.zoomScalesRemote) { session.zoom = z; return } // RDP: Windows draws it larger
+        if (session.zoomScalesRemote) { session.zoom = z; return } // the server draws it larger
         const before = view.shownScale
         const a = anchor !== undefined ? anchor : Qt.point(flick.contentX + flick.width / 2, flick.contentY + flick.height / 2)
         const fx = a.x - flick.contentX, fy = a.y - flick.contentY
+        // The remote pixel under the anchor. While the picture is smaller
+        // than the view it's centred in it, so allow for the margins.
+        const fw = session.frameWidth, fh = session.frameHeight
+        const rx = Math.max(0, Math.min(fw, (a.x - Math.max(0, (view.width - fw * before) / 2)) / before))
+        const ry = Math.max(0, Math.min(fh, (a.y - Math.max(0, (view.height - fh * before) / 2)) / before))
         session.zoom = z
         if (z <= 0) return
-        const k = view.shownScale / before
-        flick.contentX = Math.max(0, Math.min(flick.contentWidth - flick.width, a.x * k - fx))
-        flick.contentY = Math.max(0, Math.min(flick.contentHeight - flick.height, a.y * k - fy))
+        const k = view.shownScale
+        const nx = Math.max(0, (view.width - fw * k) / 2) + rx * k
+        const ny = Math.max(0, (view.height - fh * k) / 2) + ry * k
+        flick.contentX = Math.max(0, Math.min(flick.contentWidth - flick.width, nx - fx))
+        flick.contentY = Math.max(0, Math.min(flick.contentHeight - flick.height, ny - fy))
     }
-    // What's shown now, as a zoom (RDP: Fit is 100%).
+    // Where the pointer is on the remote screen (in the view), if it's over
+    // it; otherwise undefined, which zooms around the middle.
+    function pointerAnchor() {
+        if (!view.pointerInside || view.edgePos.x < 0) return undefined
+        return Qt.point(view.edgePos.x + flick.contentX, view.edgePos.y + flick.contentY)
+    }
+    // Smart zoom: Fit ⇄ 100%, around the point under the pointer. When
+    // the remote screen already fits at about 100% (RDP and SPICE follow the
+    // window), 200% instead, so there's always a step to see.
+    readonly property real smartZoom: session && session.zoom <= 0 && (session.zoomScalesRemote || Math.abs(view.shownScale * session.pixelRatio - 1) < 0.1) ? 2 : 1
+    function toggleFit(anchor) {
+        if (!canZoom || status !== "connected") return
+        if (session.zoom > 0) setZoom(0)
+        else setZoom(smartZoom, anchor)
+    }
+    // What's shown now, as a zoom (1 = 100%).
     function currentZoom() {
         if (!session) return 1
         if (session.zoomScalesRemote) return session.zoom > 0 ? session.zoom : 1
-        return view.shownScale
+        return view.shownScale * session.pixelRatio
     }
     // One step bigger (+1) or smaller (-1), from whatever is shown now.
     function stepZoom(dir) {
@@ -73,24 +97,53 @@ Rectangle {
     Shortcut {
         enabled: page.canZoom && page.visible && page.active
         sequences: Qt.platform.os === "osx" ? ["Meta+Alt+0"] : ["Ctrl+Alt+0"]
-        onActivated: page.setZoom(0)
+        onActivated: page.toggleFit(page.pointerAnchor())
+    }
+    // Move around a zoomed-in screen with the keyboard: half a window a press.
+    function panBy(fx, fy) {
+        if (!flick.scrolls) return
+        flick.contentX = Math.max(0, Math.min(flick.contentWidth - flick.width, flick.contentX + fx * flick.width / 2))
+        flick.contentY = Math.max(0, Math.min(flick.contentHeight - flick.height, flick.contentY + fy * flick.height / 2))
+    }
+    Shortcut {
+        enabled: flick.scrolls && page.visible && page.active
+        sequences: Qt.platform.os === "osx" ? ["Meta+Alt+Left"] : ["Ctrl+Alt+Left"]
+        onActivated: page.panBy(-1, 0)
+    }
+    Shortcut {
+        enabled: flick.scrolls && page.visible && page.active
+        sequences: Qt.platform.os === "osx" ? ["Meta+Alt+Right"] : ["Ctrl+Alt+Right"]
+        onActivated: page.panBy(1, 0)
+    }
+    Shortcut {
+        enabled: flick.scrolls && page.visible && page.active
+        sequences: Qt.platform.os === "osx" ? ["Meta+Alt+Up"] : ["Ctrl+Alt+Up"]
+        onActivated: page.panBy(0, -1)
+    }
+    Shortcut {
+        enabled: flick.scrolls && page.visible && page.active
+        sequences: Qt.platform.os === "osx" ? ["Meta+Alt+Down"] : ["Ctrl+Alt+Down"]
+        onActivated: page.panBy(0, 1)
     }
     property bool fullScreen: false
-    color: "#08090A"
+    color: PTheme.chromeBg
 
     readonly property string status: session ? session.status : ""
     readonly property bool isTerminal: session !== null && PTheme.isTextProto(session.proto)
     property bool filesShown: false
-    // VNC: the Files panel runs over its own SSH connection to the same computer.
-    readonly property bool hasFiles: session !== null && (session.proto === "ssh" || session.proto === "vnc")
+    // Every session has Files. Beside a remote screen (VNC, RDP, SPICE) the
+    // panel runs over its own SSH connection to the same computer.
+    readonly property bool hasFiles: session !== null && session.proto !== "serial"
     readonly property var filesConn: !isTerminal && session ? session.filesSession : null
     // Whoever is asking to sign in: the session, the jump host it goes
-    // through, or the Files panel's SSH connection.
+    // through, the Files panel's SSH connection, or the jump host that goes through.
     readonly property var tunnelConn: session ? session.tunnelSession : null
     readonly property bool tunnelAsking: tunnelConn !== null && tunnelConn.status === "authenticating"
     readonly property bool filesAsking: filesConn !== null && filesConn.status === "authenticating"
-    readonly property var asker: tunnelAsking ? tunnelConn : filesAsking ? filesConn : session
-    readonly property string askStatus: (tunnelAsking || filesAsking) ? "authenticating" : status
+    readonly property var filesTunnel: filesConn ? filesConn.tunnelSession : null
+    readonly property bool filesTunnelAsking: filesTunnel !== null && filesTunnel.status === "authenticating"
+    readonly property var asker: tunnelAsking ? tunnelConn : filesTunnelAsking ? filesTunnel : filesAsking ? filesConn : session
+    readonly property string askStatus: (tunnelAsking || filesTunnelAsking || filesAsking) ? "authenticating" : status
     property real filesWidth: 420
     // An SSH session that has shown output keeps it on screen after it ends.
     readonly property bool keepTerminal: isTerminal && session.frameWidth > 0
@@ -101,8 +154,8 @@ Rectangle {
         id: header
         width: parent.width
         height: 46
-        color: "#0B0E0F"
-        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: "#1F2729" }
+        color: PTheme.chromeBar
+        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: PTheme.chromeLine }
         // Side by side: a line in the accent colour marks the session you're working in.
         Rectangle {
             visible: page.inSplit && page.active
@@ -144,7 +197,7 @@ Rectangle {
             text: page.session ? page.session.name : ""
             font.pixelSize: PTheme.fontBody + 1
             font.weight: Font.DemiBold
-            color: "#E6ECEA"
+            color: PTheme.chromeText
         }
         Text {
             anchors.left: titleText.right
@@ -168,7 +221,7 @@ Rectangle {
             }
             font.pixelSize: PTheme.fontSmall + 1
             font.family: PTheme.monoFamily
-            color: "#7F8D89"
+            color: PTheme.chromeTextTertiary
         }
 
         Row {
@@ -187,14 +240,14 @@ Rectangle {
                 width: zoomLabel.implicitWidth + 20; height: 30
                 anchors.verticalCenter: parent.verticalCenter
                 radius: 6
-                color: zoomMenu.opened ? Qt.alpha(PTheme.accent, 0.16) : (zoomMouse.containsMouse ? "#1C2427" : "transparent")
+                color: zoomMenu.opened ? Qt.alpha(PTheme.accent, 0.16) : (zoomMouse.containsMouse ? PTheme.chromeHover : "transparent")
                 Text {
                     id: zoomLabel
                     anchors.centerIn: parent
                     text: page.session && page.session.zoom > 0 ? Math.round(page.session.zoom * 100) + "%" : qsTr("Fit")
                     font.pixelSize: PTheme.fontSmall + 1
                     font.family: PTheme.monoFamily
-                    color: "#A7B4B0"
+                    color: PTheme.chromeTextSecondary
                 }
                 MouseArea {
                     id: zoomMouse
@@ -202,12 +255,27 @@ Rectangle {
                     hoverEnabled: true
                     onClicked: zoomMenu.popup(zoomButton, 0, zoomButton.height + 4)
                 }
+                activeFocusOnTab: true
+                Accessible.role: Accessible.ButtonMenu
+                Accessible.name: qsTr("Zoom: %1").arg(zoomLabel.text)
+                Accessible.onPressAction: zoomMenu.popup(zoomButton, 0, zoomButton.height + 4)
+                Keys.onReturnPressed: zoomMenu.popup(zoomButton, 0, zoomButton.height + 4)
+                Keys.onSpacePressed: zoomMenu.popup(zoomButton, 0, zoomButton.height + 4)
+                FocusRing { shown: zoomButton.activeFocus; gap: 0; cornerRadius: 6 }
                 ToolTip.visible: zoomMouse.containsMouse && !zoomMenu.opened
                 ToolTip.delay: 500
-                ToolTip.text: Qt.platform.os === "osx" ? qsTr("Zoom (⌥⌘+ / ⌥⌘− / ⌥⌘0, or pinch)")
-                                                       : qsTr("Zoom (Ctrl+Alt++ / Ctrl+Alt+− / Ctrl+Alt+0)")
+                ToolTip.text: Qt.platform.os === "osx" ? qsTr("Zoom (⌥⌘+ / ⌥⌘−, or pinch). ⌥⌘0 or a two-finger double tap switches between Fit and a closer look.")
+                                                       : qsTr("Zoom (Ctrl+Alt++ / Ctrl+Alt+−). Ctrl+Alt+0 switches between Fit and a closer look.")
                 Menu {
                     id: zoomMenu
+                    // Smart zoom, same as ⌥⌘0.
+                    PMenuItem {
+                        text: page.session && page.session.zoom > 0 ? qsTr("Back to Fit")
+                              : qsTr("Zoom to %1%").arg(Math.round(page.smartZoom * 100))
+                        keys: PTheme.keys("⌥⌘0", "Ctrl+Alt+0")
+                        onTriggered: page.toggleFit()
+                    }
+                    MenuSeparator {}
                     MenuItem {
                         text: qsTr("Fit to window")
                         checkable: true
@@ -221,9 +289,31 @@ Rectangle {
                             required property real modelData
                             text: Math.round(modelData * 100) + "%"
                             checkable: true
-                            checked: page.session && Math.abs(page.session.zoom - modelData) < 0.001
+                            checked: page.session !== null && page.session.zoom > 0 && Math.abs(page.session.zoom - modelData) < 0.001
                             onTriggered: page.setZoom(modelData)
                         }
+                    }
+                    // How to move around once zoomed in; the same for every session
+                    // (not when the server draws larger: then it always fits).
+                    MenuSeparator {
+                        visible: page.session !== null && !page.session.zoomScalesRemote
+                        height: visible ? implicitHeight : 0
+                    }
+                    MenuItem {
+                        visible: page.session !== null && !page.session.zoomScalesRemote
+                        height: visible ? implicitHeight : 0
+                        text: qsTr("Pan at Window Edges")
+                        checkable: true
+                        checked: Prefs.panAtEdges
+                        onTriggered: Prefs.panAtEdges = checked
+                    }
+                    MenuItem {
+                        visible: page.session !== null && !page.session.zoomScalesRemote
+                        height: visible ? implicitHeight : 0
+                        text: qsTr("Show Overview Map")
+                        checkable: true
+                        checked: Prefs.showOverview
+                        onTriggered: Prefs.showOverview = checked
                     }
                 }
             }
@@ -236,14 +326,14 @@ Rectangle {
                 width: monitorLabel.implicitWidth + 20; height: 30
                 anchors.verticalCenter: parent.verticalCenter
                 radius: 6
-                color: monitorMenu.opened ? Qt.alpha(PTheme.accent, 0.16) : (monitorMouse.containsMouse ? "#1C2427" : "transparent")
+                color: monitorMenu.opened ? Qt.alpha(PTheme.accent, 0.16) : (monitorMouse.containsMouse ? PTheme.chromeHover : "transparent")
                 Text {
                     id: monitorLabel
                     anchors.centerIn: parent
                     text: page.session ? qsTr("Monitor %1").arg(page.session.currentDisplay + 1) : ""
                     font.pixelSize: PTheme.fontSmall + 1
                     font.family: PTheme.monoFamily
-                    color: "#A7B4B0"
+                    color: PTheme.chromeTextSecondary
                 }
                 MouseArea {
                     id: monitorMouse
@@ -251,6 +341,13 @@ Rectangle {
                     hoverEnabled: true
                     onClicked: monitorMenu.popup(monitorButton, 0, monitorButton.height + 4)
                 }
+                activeFocusOnTab: true
+                Accessible.role: Accessible.ButtonMenu
+                Accessible.name: monitorLabel.text
+                Accessible.onPressAction: monitorMenu.popup(monitorButton, 0, monitorButton.height + 4)
+                Keys.onReturnPressed: monitorMenu.popup(monitorButton, 0, monitorButton.height + 4)
+                Keys.onSpacePressed: monitorMenu.popup(monitorButton, 0, monitorButton.height + 4)
+                FocusRing { shown: monitorButton.activeFocus; gap: 0; cornerRadius: 6 }
                 ToolTip.visible: monitorMouse.containsMouse && !monitorMenu.opened
                 ToolTip.delay: 500
                 ToolTip.text: qsTr("Which of the virtual machine's monitors to show")
@@ -268,12 +365,15 @@ Rectangle {
                     }
                 }
             }
+            // View only stays in the bar only while it's on, as a reminder
+            // and a quick way back; it's in the "…" menu otherwise.
             ToolIcon {
+                visible: page.session !== null && page.session.viewOnly
                 iconName: "eye"
-                tip: page.session && page.session.viewOnly ? qsTr("View only: on (click to control)") : qsTr("View only: off")
-                checked: page.session && page.session.viewOnly
+                tip: qsTr("View only: on (click to control)")
+                checked: true
                 enabled: page.status === "connected"
-                onClicked: page.session.viewOnly = !page.session.viewOnly
+                onClicked: page.toggleViewOnly()
             }
             ToolIcon {
                 visible: page.hasFiles
@@ -285,13 +385,13 @@ Rectangle {
                 onClicked: page.toggleFiles()
             }
             ToolIcon {
-                visible: page.isTerminal
+                visible: false // in the "…" menu
                 iconName: "textsize"
                 tip: (Qt.platform.os === "osx" ? qsTr("Text size: %1 px (⌘+ / ⌘−)") : qsTr("Text size: %1 px (Ctrl+Shift++ / Ctrl+Shift+−)")).arg(term.fontSize)
                 onClicked: { term.fontSize = term.fontSize >= 20 ? 11 : term.fontSize + 2; term.forceActiveFocus() }
             }
             ToolIcon {
-                visible: !page.isTerminal
+                visible: false // in the "…" menu
                 iconName: "ctrl-alt-del"
                 tip: qsTr("Send Ctrl+Alt+Del")
                 enabled: page.status === "connected"
@@ -301,7 +401,8 @@ Rectangle {
             Rectangle {
                 id: recordButton
                 readonly property bool on: recorder.recording
-                visible: page.session !== null && (page.isTerminal || recorder.videoAvailable)
+                // Shown while recording (with the time); start it from the "…" menu.
+                visible: on
                 enabled: on || page.status === "connected"
                 opacity: enabled ? 1 : 0.4
                 width: on ? recordRow.implicitWidth + 18 : 32
@@ -309,7 +410,7 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 radius: on ? 15 : 6
                 color: on ? Qt.alpha(PTheme.danger, recordMouse.containsMouse ? 0.3 : 0.2)
-                          : (recordMouse.containsMouse ? "#1C2427" : "transparent")
+                          : (recordMouse.containsMouse ? PTheme.chromeHover : "transparent")
                 Row {
                     id: recordRow
                     anchors.centerIn: parent
@@ -318,13 +419,13 @@ Rectangle {
                         visible: !recordButton.on
                         name: "record"
                         size: 19
-                        color: "#A7B4B0"
+                        color: PTheme.chromeTextSecondary
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     Rectangle {
                         visible: recordButton.on
                         width: 9; height: 9; radius: 4.5
-                        color: "#FF5A4E"
+                        color: PTheme.chromeRecord
                         anchors.verticalCenter: parent.verticalCenter
                         SequentialAnimation on opacity {
                             running: recordButton.on
@@ -338,7 +439,7 @@ Rectangle {
                         text: Math.floor(recorder.seconds / 60) + ":" + String(recorder.seconds % 60).padStart(2, "0")
                         font.pixelSize: PTheme.fontSmall + 1
                         font.family: PTheme.monoFamily
-                        color: "#FF8A80"
+                        color: PTheme.chromeDanger
                         anchors.verticalCenter: parent.verticalCenter
                     }
                 }
@@ -356,7 +457,8 @@ Rectangle {
             }
             ToolIcon {
                 id: splitButton
-                visible: Sessions.count > 1 || page.inSplit
+                // While side by side it's the way back; start it from the "…" menu.
+                visible: page.inSplit
                 iconName: "split"
                 tip: page.inSplit ? qsTr("Show only this session") : qsTr("Side by side with another session")
                 checked: page.inSplit || splitMenu.opened
@@ -378,13 +480,94 @@ Rectangle {
                     }
                 }
             }
+            // Everything used now and then: in one menu.
+            ToolIcon {
+                id: moreButton
+                iconName: "more"
+                tip: qsTr("More")
+                checked: moreMenu.opened
+                onClicked: moreMenu.popup(moreButton, 0, moreButton.height + 4)
+                Menu {
+                    id: moreMenu
+                    delegate: PMenuItem {}
+                    PMenuItem {
+                        iconName: "eye"
+                        text: qsTr("View Only")
+                        visible: !page.isTerminal
+                        height: visible ? implicitHeight : 0
+                        checkable: true
+                        checked: page.session !== null && page.session.viewOnly
+                        enabled: page.status === "connected"
+                        onTriggered: page.toggleViewOnly()
+                    }
+                    PMenuItem {
+                        iconName: "ctrl-alt-del"
+                        text: qsTr("Send Ctrl+Alt+Del")
+                        visible: !page.isTerminal
+                        height: visible ? implicitHeight : 0
+                        enabled: page.status === "connected"
+                        onTriggered: page.session.sendCtrlAltDel()
+                    }
+                    PMenuItem {
+                        iconName: "textsize"
+                        text: qsTr("Larger Text")
+                        keys: PTheme.keys("⌘+", "Ctrl+Shift++")
+                        visible: page.isTerminal
+                        height: visible ? implicitHeight : 0
+                        onTriggered: { term.fontSize = Math.min(28, term.fontSize + 1); term.forceActiveFocus() }
+                    }
+                    PMenuItem {
+                        iconName: "textsize"
+                        text: qsTr("Smaller Text")
+                        keys: PTheme.keys("⌘−", "Ctrl+Shift+−")
+                        visible: page.isTerminal
+                        height: visible ? implicitHeight : 0
+                        onTriggered: { term.fontSize = Math.max(9, term.fontSize - 1); term.forceActiveFocus() }
+                    }
+                    MenuSeparator {}
+                    PMenuItem {
+                        iconName: "record"
+                        text: recorder.recording ? qsTr("Stop Recording")
+                              : page.isTerminal ? qsTr("Record Session") : qsTr("Record Session as Video")
+                        visible: page.session !== null && (page.isTerminal || recorder.videoAvailable)
+                        height: visible ? implicitHeight : 0
+                        enabled: recorder.recording || page.status === "connected"
+                        onTriggered: page.toggleRecording()
+                    }
+                    Menu {
+                        id: besideMenu
+                        property string iconName: "split"
+                        title: qsTr("Side by Side With")
+                        enabled: Sessions.count > 1 && !page.inSplit
+                        Repeater {
+                            model: Sessions
+                            MenuItem {
+                                required property string sessionId
+                                required property string name
+                                readonly property bool other: page.session !== null && sessionId !== page.session.sessionId
+                                visible: other
+                                height: other ? implicitHeight : 0
+                                text: name
+                                onTriggered: page.showBeside(sessionId)
+                            }
+                        }
+                    }
+                    PMenuItem {
+                        iconName: "split"
+                        text: qsTr("Show Only This Session")
+                        visible: page.inSplit
+                        height: visible ? implicitHeight : 0
+                        onTriggered: page.showAlone()
+                    }
+                }
+            }
             ToolIcon {
                 visible: page.showFullScreenButton
                 iconName: page.fullScreen ? "collapse" : "expand"
                 tip: page.fullScreen ? qsTr("Exit full screen") : qsTr("Full screen")
                 onClicked: page.toggleFullScreen()
             }
-            Rectangle { width: 1; height: 20; color: "#26302F"; anchors.verticalCenter: parent.verticalCenter }
+            Rectangle { width: 1; height: 20; color: PTheme.chromeDivider; anchors.verticalCenter: parent.verticalCenter }
             Rectangle {
                 width: page.compact ? 28 : discRow.implicitWidth + 20; height: 28
                 radius: 14
@@ -395,8 +578,8 @@ Rectangle {
                     id: discRow
                     anchors.centerIn: parent
                     spacing: 5
-                    PIcon { name: "close"; size: 13; color: "#FF8A80"; anchors.verticalCenter: parent.verticalCenter }
-                    Text { visible: !page.compact; text: qsTr("Disconnect"); font.pixelSize: PTheme.fontBody; color: "#FF8A80"; anchors.verticalCenter: parent.verticalCenter }
+                    PIcon { name: "close"; size: 13; color: PTheme.chromeDanger; anchors.verticalCenter: parent.verticalCenter }
+                    Text { visible: !page.compact; text: qsTr("Disconnect"); font.pixelSize: PTheme.fontBody; color: PTheme.chromeDanger; anchors.verticalCenter: parent.verticalCenter }
                 }
                 MouseArea { id: discMouse; anchors.fill: parent; hoverEnabled: true; onClicked: page.closed() }
                 ToolTip.visible: page.compact && discMouse.containsMouse
@@ -414,14 +597,18 @@ Rectangle {
         anchors.right: filesPanel.visible ? filesPanel.left : parent.right
         anchors.bottom: parent.bottom
         clip: true
-        interactive: false // the remote screen gets the mouse; use scrollbars or the wheel outside
+        // The remote screen gets the mouse. Zoomed in, you move around by
+        // resting the pointer near an edge or with the overview map.
+        interactive: false
         visible: page.status === "connected" && !page.isTerminal
         readonly property bool fit: page.session ? page.session.scaleToFit : true
+        // Zoomed in, with more remote screen than fits: there's somewhere to go.
+        readonly property bool scrolls: visible && !fit && page.session !== null
+                                        && (contentWidth > width + 0.5 || contentHeight > height + 0.5)
         contentWidth: view.width
         contentHeight: view.height
-        HoverHandler { id: flickHover }
-        ScrollBar.vertical: ScrollBar { policy: flick.fit ? ScrollBar.AlwaysOff : ScrollBar.AsNeeded }
-        ScrollBar.horizontal: ScrollBar { policy: flick.fit ? ScrollBar.AlwaysOff : ScrollBar.AsNeeded }
+        onContentXChanged: if (scrolls) overview.wake()
+        onContentYChanged: if (scrolls) overview.wake()
 
         RemoteView {
             id: view
@@ -438,6 +625,170 @@ Rectangle {
                 if (!page.canZoom) return
                 page.setZoom(Math.max(0.25, Math.min(4, page.currentZoom() * factor)), pos)
             }
+            onSmartZoomed: (pos) => page.toggleFit(pos)
+        }
+    }
+
+    // Where you are on a zoomed-in screen: thin bars along the bottom and
+    // right. Only an indication; they can't be clicked or dragged, so in
+    // full screen there's nothing to hit next to the Dock.
+    Item {
+        anchors.fill: flick
+        visible: flick.scrolls
+        readonly property real inset: 4
+        readonly property real thickness: 3
+        Rectangle {
+            visible: flick.contentWidth > flick.width + 0.5
+            readonly property real track: parent.width - 2 * parent.inset - parent.thickness - 4
+            x: parent.inset + track * flick.contentX / flick.contentWidth
+            y: parent.height - parent.inset - height
+            width: Math.max(16, track * flick.width / flick.contentWidth)
+            height: parent.thickness
+            radius: height / 2
+            color: Qt.rgba(1, 1, 1, 0.55)
+            border.color: Qt.rgba(0, 0, 0, 0.35)
+            border.width: 0.5
+        }
+        Rectangle {
+            visible: flick.contentHeight > flick.height + 0.5
+            readonly property real track: parent.height - 2 * parent.inset - parent.thickness - 4
+            x: parent.width - parent.inset - width
+            y: parent.inset + track * flick.contentY / flick.contentHeight
+            width: parent.thickness
+            height: Math.max(16, track * flick.height / flick.contentHeight)
+            radius: width / 2
+            color: Qt.rgba(1, 1, 1, 0.55)
+            border.color: Qt.rgba(0, 0, 0, 0.35)
+            border.width: 0.5
+        }
+    }
+
+    // Overview map: the whole remote screen, small, in a bottom corner, with
+    // a frame round the part in the window. It appears in the corner away
+    // from the pointer (and stays there while it's shown, so you can reach
+    // it), so it doesn't cover what you're working on, such as a Windows
+    // clock and tray in the bottom right. Drag the frame or
+    // click in the map to go there. It fades away when nothing moves, and
+    // comes back while the view slides or when the pointer rests on it.
+    Item {
+        id: overview
+        readonly property bool enabledHere: flick.scrolls && Prefs.showOverview
+        // Awake: something moved a moment ago. Peeked: the pointer rested on it.
+        property bool awake: false
+        property bool peeked: false
+        readonly property bool shown: enabledHere && (awake || peeked || mapMouse.pressed)
+        readonly property real aspect: view.height > 0 ? view.width / view.height : 1
+        readonly property real maxW: Math.min(220, flick.width * 0.28)
+        readonly property real maxH: Math.min(150, flick.height * 0.28)
+        width: Math.round(Math.min(maxW, maxH * aspect))
+        height: Math.round(width / aspect)
+        // Which bottom corner: picked while it's hidden, kept while it's shown.
+        property bool onLeft: false
+        x: onLeft ? flick.x + 18 : flick.x + flick.width - width - 18
+        anchors.bottom: flick.bottom
+        anchors.bottomMargin: 18
+        // Stays "visible" while faded out, so resting the pointer on it is noticed.
+        visible: enabledHere
+        opacity: shown ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: overview.shown ? 120 : 350 } }
+
+        function wake() {
+            if (!enabledHere) return
+            if (!shown) placeAwayFromPointer()
+            awake = true
+            idle.restart()
+        }
+        function placeAwayFromPointer() {
+            if (view.pointerInside && view.edgePos.x >= 0) onLeft = view.edgePos.x > flick.width / 2
+        }
+        // While the pointer is on the map, it stays.
+        Connections {
+            target: mapHover
+            function onHoveredChanged() { if (mapHover.hovered && overview.shown) idle.restart() }
+        }
+        Timer { id: idle; interval: 2000; onTriggered: overview.awake = false }
+        onEnabledHereChanged: if (!enabledHere) { awake = false; peeked = false }
+
+        // The pointer rests on the (hidden) map for a moment: show it. Not
+        // straight away, so a click there on the remote screen still lands.
+        HoverHandler { id: mapHover; enabled: overview.enabledHere }
+        // 0.8 s, so resting on a tray icon or a button there doesn't bring it up.
+        Timer {
+            interval: 800
+            running: mapHover.hovered && !overview.shown && !edgeScroll.panning
+            onTriggered: overview.peeked = true
+        }
+        Connections {
+            target: mapHover
+            function onHoveredChanged() {
+                if (!mapHover.hovered && overview.peeked) { overview.peeked = false; overview.wake() }
+            }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: -3
+            radius: 6
+            color: Qt.rgba(0, 0, 0, 0.6)
+            border.color: Qt.rgba(1, 1, 1, 0.22)
+        }
+        // The whole remote screen, small, redrawn a few times a second.
+        RemoteView {
+            anchors.fill: parent
+            thumbnail: true
+            session: overview.enabledHere ? page.session : null
+            visible: overview.opacity > 0 // nothing to draw while it's faded out
+        }
+        // Darken what's outside the window's part, so the frame stands out on
+        // any picture (a green wallpaper included).
+        Rectangle { x: 0; y: 0; width: parent.width; height: viewFrame.y; color: Qt.rgba(0, 0, 0, 0.35) }
+        Rectangle { x: 0; y: viewFrame.y + viewFrame.height; width: parent.width; height: parent.height - y; color: Qt.rgba(0, 0, 0, 0.35) }
+        Rectangle { x: 0; y: viewFrame.y; width: viewFrame.x; height: viewFrame.height; color: Qt.rgba(0, 0, 0, 0.35) }
+        Rectangle { x: viewFrame.x + viewFrame.width; y: viewFrame.y; width: parent.width - x; height: viewFrame.height; color: Qt.rgba(0, 0, 0, 0.35) }
+        // The part that's in the window: a dark outline round a glowing one.
+        Rectangle {
+            x: viewFrame.x - 1; y: viewFrame.y - 1
+            width: viewFrame.width + 2; height: viewFrame.height + 2
+            radius: 3
+            color: "transparent"
+            border.color: Qt.rgba(0, 0, 0, 0.6)
+            border.width: 1
+        }
+        Rectangle {
+            id: viewFrame
+            x: overview.width * flick.contentX / Math.max(1, flick.contentWidth)
+            y: overview.height * flick.contentY / Math.max(1, flick.contentHeight)
+            width: Math.min(overview.width, overview.width * flick.width / Math.max(1, flick.contentWidth))
+            height: Math.min(overview.height, overview.height * flick.height / Math.max(1, flick.contentHeight))
+            color: Qt.alpha(PTheme.glow, 0.08)
+            border.color: PTheme.glow
+            border.width: 1.5
+            radius: 2
+        }
+        MouseArea {
+            id: mapMouse
+            anchors.fill: parent
+            // Only while it's there to see: hidden, clicks go to the remote screen.
+            enabled: overview.shown
+            cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+            preventStealing: true
+            property point grab
+            function moveTo(mx, my) {
+                const cx = (mx - grab.x) / overview.width * flick.contentWidth
+                const cy = (my - grab.y) / overview.height * flick.contentHeight
+                flick.contentX = Math.max(0, Math.min(flick.contentWidth - flick.width, cx))
+                flick.contentY = Math.max(0, Math.min(flick.contentHeight - flick.height, cy))
+            }
+            onPressed: (m) => {
+                const inFrame = m.x >= viewFrame.x && m.x <= viewFrame.x + viewFrame.width
+                             && m.y >= viewFrame.y && m.y <= viewFrame.y + viewFrame.height
+                // On the frame: drag it from where you took it. Elsewhere: centre it there.
+                grab = inFrame ? Qt.point(m.x - viewFrame.x, m.y - viewFrame.y)
+                               : Qt.point(viewFrame.width / 2, viewFrame.height / 2)
+                moveTo(m.x, m.y)
+            }
+            onPositionChanged: (m) => moveTo(m.x, m.y)
+            onReleased: { overview.wake(); view.forceActiveFocus() }
         }
     }
 
@@ -512,24 +863,62 @@ Rectangle {
         }
     }
 
+    // Zoomed in: rest the pointer near an edge of the window and the view
+    // slides that way. The zone starts well inside the window, and the
+    // slide is at full speed before the very edge, so in full screen you
+    // needn't go where the Dock or the menu bar would appear. It waits a
+    // moment first, so passing by doesn't move anything, and holds still
+    // while a mouse button is down (dragging something on the remote screen).
     Timer {
         id: edgeScroll
         interval: 16
         repeat: true
-        running: flick.visible && !flick.fit && flickHover.hovered
-                 && (flick.contentWidth > flick.width || flick.contentHeight > flick.height)
+        running: flick.scrolls && view.pointerInside && Prefs.panAtEdges && !view.buttonsHeld && !mapMouse.pressed
+        property real enteredAt: 0 // when the pointer came into the zone; 0 = not in it
+        property bool panning: false
+        property point lastPos: Qt.point(-1, -1)
+        onRunningChanged: { enteredAt = 0; panning = false }
         onTriggered: {
-            const margin = 28, speed = 14
-            // Where the pointer is in the visible part of the window
+            // px from the window edge where it starts: at most 60, and at most
+            // 12% of that side, so a narrow pane (side by side) isn't mostly zone.
+            const zoneX = Math.max(26, Math.min(60, flick.width * 0.12))
+            const zoneY = Math.max(26, Math.min(60, flick.height * 0.12))
+            const fullAt = 14     // px from the edge where it's at full speed
+            const maxSpeed = 16   // px per tick at full speed (about 1000 px a second)
+            const wait = 300      // ms in the zone before it moves
             const x = view.edgePos.x, y = view.edgePos.y
-            if (x < 0 || y < 0 || x > flick.width || y > flick.height) return
+            const w = flick.width, h = flick.height
+            // 0 outside the zone, rising smoothly to 1 near the edge.
+            function push(d, zone) {
+                if (d >= zone) return 0
+                const t = Math.max(0, Math.min(1, (zone - d) / (zone - fullAt)))
+                return t * t * (3 - 2 * t)
+            }
             let dx = 0, dy = 0
-            if (x < margin) dx = -speed * (1 - x / margin)
-            else if (x > flick.width - margin) dx = speed * (1 - (flick.width - x) / margin)
-            if (y < margin) dy = -speed * (1 - y / margin)
-            else if (y > flick.height - margin) dy = speed * (1 - (flick.height - y) / margin)
-            if (dx !== 0) flick.contentX = Math.max(0, Math.min(flick.contentWidth - flick.width, flick.contentX + dx))
-            if (dy !== 0) flick.contentY = Math.max(0, Math.min(flick.contentHeight - flick.height, flick.contentY + dy))
+            if (x >= 0 && y >= 0 && x <= w && y <= h) {
+                const maxX = flick.contentWidth - w, maxY = flick.contentHeight - h
+                // Only towards a side there's more of the screen on.
+                if (x < zoneX && flick.contentX > 0) dx = -push(x, zoneX)
+                else if (x > w - zoneX && flick.contentX < maxX) dx = push(w - x, zoneX)
+                if (y < zoneY && flick.contentY > 0) dy = -push(y, zoneY)
+                else if (y > h - zoneY && flick.contentY < maxY) dy = push(h - y, zoneY)
+                // Resting on the map while it's shown is for the map, unless
+                // already sliding. Hidden, its corner pans like any other.
+                if (!panning && overview.shown && overview.contains(overview.mapFromItem(flick, x, y))) { dx = 0; dy = 0 }
+            }
+            const moved = Math.abs(x - lastPos.x) + Math.abs(y - lastPos.y)
+            lastPos = Qt.point(x, y)
+            if (dx === 0 && dy === 0) { enteredAt = 0; panning = false; return }
+            const now = Date.now()
+            // Still on the move (passing along the edge, say): start waiting again.
+            if (enteredAt === 0 || (!panning && moved > 3)) { enteredAt = now; return }
+            if (now - enteredAt < wait) return
+            panning = true
+            // Ease in over the first 200 ms of sliding rather than jumping to speed.
+            const ease = Math.min(1, (now - enteredAt - wait) / 200)
+            const k = maxSpeed * ease
+            if (dx !== 0) flick.contentX = Math.max(0, Math.min(flick.contentWidth - w, flick.contentX + dx * k))
+            if (dy !== 0) flick.contentY = Math.max(0, Math.min(flick.contentHeight - h, flick.contentY + dy * k))
         }
     }
 
@@ -604,8 +993,14 @@ Rectangle {
             if (f.status === "connected") return ""
             if (f.status === "authenticating") return qsTr("Sign in with SSH to see the files on %1.").arg(f.host)
             if (f.status === "connecting") return qsTr("Connecting to %1 over SSH…").arg(f.host)
-            return f.message !== "" ? qsTr("Files use SSH (Remote Login on a Mac). %1").arg(f.message)
-                                    : qsTr("Files use SSH, and %1 isn't connected.").arg(f.host)
+            // RDP and SPICE move files without SSH: say how.
+            const other = page.session.proto === "rdp" || page.session.proto === "spice"
+                ? qsTr("You can still drag files onto the window to copy them there, or copy and paste them.") + " "
+                : ""
+            const how = page.session.proto === "rdp"
+                ? qsTr("To browse the files on %1, turn on SSH there (OpenSSH Server on Windows).").arg(f.host)
+                : qsTr("Files use SSH (Remote Login on a Mac).")
+            return other + how + (f.message !== "" ? "\n\n" + f.message : "")
         }
         canRetry: page.filesConn !== null && (page.filesConn.status === "failed" || page.filesConn.status === "closed")
         onRetry: Sessions.openFiles(page.session.sessionId)
@@ -634,6 +1029,16 @@ Rectangle {
         }
     }
 
+    // Used by the "…" menu.
+    function toggleViewOnly() { if (session && status === "connected") session.viewOnly = !session.viewOnly }
+    function sendCtrlAltDel() { if (session && status === "connected" && !isTerminal) session.sendCtrlAltDel() }
+    function toggleRecording() {
+        if (recorder.recording) recorder.stop()
+        else if (status === "connected") recorder.start()
+    }
+    readonly property bool recording: recorder.recording
+    readonly property bool canRecord: session !== null && (isTerminal || recorder.videoAvailable)
+
     function toggleFiles() {
         filesShown = !filesShown
         if (filesShown && !isTerminal && (!filesConn || filesConn.status === "failed" || filesConn.status === "closed"))
@@ -650,8 +1055,8 @@ Rectangle {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         height: 48
-        color: "#111618"
-        Rectangle { width: parent.width; height: 1; color: "#1F2729" }
+        color: PTheme.chromeBar
+        Rectangle { width: parent.width; height: 1; color: PTheme.chromeLine }
         Row {
             x: 16
             anchors.verticalCenter: parent.verticalCenter
@@ -659,13 +1064,13 @@ Rectangle {
             Rectangle {
                 width: 8; height: 8; radius: 4
                 anchors.verticalCenter: parent.verticalCenter
-                color: page.status === "failed" ? PTheme.danger : "#7F8D89"
+                color: page.status === "failed" ? PTheme.danger : PTheme.chromeTextTertiary
             }
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 text: page.session ? (page.session.message || qsTr("Disconnected")) : ""
                 font.pixelSize: PTheme.fontBody
-                color: "#C9D3CF"
+                color: PTheme.chromeText
             }
         }
         Row {
@@ -700,7 +1105,7 @@ Rectangle {
             visible: page.status === "failed" || page.status === "unsupported" || page.status === "closed"
             name: page.status === "unsupported" ? "monitor" : page.isTerminal ? "terminal" : "vnc"
             size: 42
-            color: "#8A8B91"
+            color: PTheme.chromeTextTertiary
         }
         Text {
             width: parent.width
@@ -711,7 +1116,7 @@ Rectangle {
                  : qsTr("Couldn't connect")
             font.pixelSize: PTheme.fontLarge + 1
             font.weight: Font.DemiBold
-            color: "#ECECEE"
+            color: PTheme.chromeText
         }
         Text {
             width: parent.width
@@ -720,7 +1125,7 @@ Rectangle {
             wrapMode: Text.WordWrap
             text: page.session ? page.session.message : ""
             font.pixelSize: PTheme.fontBody
-            color: "#A0A1A7"
+            color: PTheme.chromeTextSecondary
         }
         Row {
             anchors.horizontalCenter: parent.horizontalCenter
@@ -855,6 +1260,8 @@ Rectangle {
         color: PTheme.surfaceRaised
         border.color: changed ? PTheme.danger : PTheme.border
         border.width: changed ? 2 : 1
+        // Take the keyboard, so Return and Escape answer the card.
+        onVisibleChanged: if (visible) certColumn.forceActiveFocus()
 
         Column {
             id: certColumn
@@ -939,18 +1346,80 @@ Rectangle {
                     }
                 }
             }
+            // A key that changed may mean someone is in between: then the
+            // safe answer is the main button (and Return), and trusting the
+            // new key is a red button you have to reach on purpose.
             Row {
                 anchors.right: parent.right
                 spacing: 8
-                PButton { text: qsTr("Don't connect"); onClicked: page.asker.answerCertificate(0) }
-                PButton { text: qsTr("Only this time"); onClicked: page.asker.answerCertificate(2) }
                 PButton {
+                    visible: certCard.changed
+                    kind: "danger"
+                    text: qsTr("Trust the new one")
+                    onClicked: page.asker.answerCertificate(1)
+                }
+                Item { visible: certCard.changed; width: 8; height: 1 }
+                PButton {
+                    id: refuseButton
+                    kind: certCard.changed ? "primary" : "secondary"
+                    text: qsTr("Don't connect")
+                    onClicked: page.asker.answerCertificate(0)
+                }
+                PButton { visible: !certCard.changed; text: qsTr("Only this time"); onClicked: page.asker.answerCertificate(2) }
+                PButton {
+                    id: trustButton
+                    visible: !certCard.changed
                     kind: "primary"
-                    text: certCard.changed ? qsTr("Trust the new one") : qsTr("Trust and connect")
+                    text: qsTr("Trust and connect")
                     onClicked: page.asker.answerCertificate(1)
                 }
             }
+            Keys.onReturnPressed: certCard.changed ? refuseButton.clicked() : trustButton.clicked()
+            Keys.onEnterPressed: certCard.changed ? refuseButton.clicked() : trustButton.clicked()
+            Keys.onEscapePressed: refuseButton.clicked()
         }
+    }
+
+    // The first time a screen is zoomed in past the window: how to move
+    // around. Once, for all sessions.
+    Settings { id: hints; category: "hints"; property bool zoomPanShown: false }
+    Connections {
+        target: flick
+        function onScrollsChanged() {
+            if (flick.scrolls && !hints.zoomPanShown && page.active) {
+                hints.zoomPanShown = true
+                zoomHint.opacity = 1
+                zoomHintTimer.restart()
+            }
+        }
+    }
+    Rectangle {
+        id: zoomHint
+        z: 20
+        opacity: 0
+        visible: opacity > 0
+        anchors.horizontalCenter: flick.horizontalCenter
+        anchors.top: flick.top
+        anchors.topMargin: 16
+        width: Math.min(zoomHintText.implicitWidth + 32, flick.width - 40)
+        height: zoomHintText.implicitHeight + 18
+        radius: 12
+        color: PTheme.toast
+        Behavior on opacity { NumberAnimation { duration: 250 } }
+        Text {
+            id: zoomHintText
+            anchors.centerIn: parent
+            width: Math.min(implicitWidth, parent.width - 32)
+            wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignHCenter
+            text: (Prefs.panAtEdges ? qsTr("To move around, rest the pointer near an edge") : qsTr("To move around"))
+                  + (Prefs.showOverview ? qsTr(", use the map in the corner") : "")
+                  + qsTr(", or press %1 and an arrow key.").arg(PTheme.keys("⌥⌘", "Ctrl+Alt"))
+            font.pixelSize: PTheme.fontBody
+            color: PTheme.chromeText
+        }
+        MouseArea { anchors.fill: parent; onClicked: zoomHint.opacity = 0 }
+        Timer { id: zoomHintTimer; interval: 7000; onTriggered: zoomHint.opacity = 0 }
     }
 
     SessionRecorder {
@@ -974,7 +1443,7 @@ Rectangle {
         width: Math.min(recordNoticeRow.implicitWidth + 28, parent.width - 40)
         height: 38
         radius: 19
-        color: PTheme.dark ? "#2A3336" : "#1F2628"
+        color: PTheme.toast
         Behavior on opacity { NumberAnimation { duration: 180 } }
         HoverHandler { id: recordNoticeHover }
         Row {
@@ -988,7 +1457,7 @@ Rectangle {
                 text: recordNotice.error !== "" ? recordNotice.error
                       : qsTr("Recording saved: %1").arg(recordNotice.path.split("/").pop())
                 font.pixelSize: PTheme.fontBody
-                color: recordNotice.error !== "" ? "#FF8A80" : "#FFFFFF"
+                color: recordNotice.error !== "" ? PTheme.chromeDanger : "#FFFFFF"
             }
             // Terminal recordings play in Phosphor itself.
             Text {
@@ -1043,13 +1512,20 @@ Rectangle {
         anchors.verticalCenter: parent ? parent.verticalCenter : undefined
         radius: 6
         opacity: enabled ? 1 : 0.4
-        color: checked ? Qt.alpha(PTheme.accent, 0.16) : (toolMouse.containsMouse ? "#1C2427" : "transparent")
+        color: checked ? Qt.alpha(PTheme.accent, 0.16) : (toolMouse.containsMouse ? PTheme.chromeHover : "transparent")
         PIcon {
             anchors.centerIn: parent
             name: tool.iconName
             size: 19
-            color: tool.checked ? PTheme.glow : "#A7B4B0"
+            color: tool.checked ? PTheme.glow : PTheme.chromeTextSecondary
         }
+        Accessible.role: Accessible.Button
+        Accessible.name: tip
+        Accessible.checkable: checked
+        Accessible.onPressAction: tool.clicked()
+        Keys.onReturnPressed: tool.clicked()
+        Keys.onSpacePressed: tool.clicked()
+        FocusRing { shown: tool.activeFocus; gap: 0; cornerRadius: 6 }
         MouseArea {
             id: toolMouse
             anchors.fill: parent

@@ -30,8 +30,11 @@ class Session : public QObject
     // remote pixels per point (1 = 100%). Remembered per connection.
     Q_PROPERTY(qreal zoom READ zoom WRITE setZoom NOTIFY optionsChanged)
     Q_PROPERTY(bool scaleToFit READ scaleToFit NOTIFY optionsChanged)
-    // True when zoom makes the remote computer draw everything larger (RDP
-    // that follows the window) rather than enlarging the picture.
+    // Remote pixels per point at 100%: 2 for an RDP desktop drawn at the
+    // Mac's full Retina resolution, so 100% looks the size Fit does.
+    Q_PROPERTY(qreal pixelRatio READ pixelRatio NOTIFY frameSizeChanged)
+    // True when zoom asks the remote computer to draw everything larger (an
+    // RDP option, for Windows) instead of enlarging the picture.
     Q_PROPERTY(bool zoomScalesRemote READ zoomScalesRemote CONSTANT)
     Q_PROPERTY(bool needsUsername READ needsUsername NOTIFY credentialsRequested)
     Q_PROPERTY(QString prompt READ prompt NOTIFY statusChanged)
@@ -41,7 +44,7 @@ class Session : public QObject
     Q_PROPERTY(QString askKind READ askKind NOTIFY credentialsRequested)
     // SSH: the remote file browser (FileBrowser), null for other protocols.
     Q_PROPERTY(QObject *files READ filesObject CONSTANT)
-    // A second, files-only connection beside this one (SFTP for a VNC
+    // A second, files-only connection beside this one (SFTP beside a remote
     // session), once the user opens its Files panel.
     Q_PROPERTY(Session *filesSession READ filesSession NOTIFY filesSessionChanged)
     // The SSH connection this one goes through ("Connect through" a jump
@@ -84,6 +87,7 @@ public:
     qreal zoom() const { return m_zoom; }
     void setZoom(qreal z);
     bool scaleToFit() const { return m_zoom <= 0 || zoomScalesRemote(); }
+    virtual qreal pixelRatio() const { return 1.0; }
     virtual bool zoomScalesRemote() const { return false; }
     virtual bool needsUsername() const { return false; }
     // While Authenticating: "credentials" (sign-in card) or "certificate"

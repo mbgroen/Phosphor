@@ -112,6 +112,33 @@ ApplicationWindow {
         select(ConnectionList.section)
     }
 
+    // After moving a connection to another group: say where, with Undo.
+    function offerUndoMove(connectionId, from, to) {
+        const name = Store.get(connectionId).name || ""
+        toast.show(to ? qsTr("Moved “%1” to %2").arg(name).arg(to) : qsTr("Took “%1” out of its group").arg(name),
+                   qsTr("Undo"), () => Store.moveToGroup(connectionId, from))
+    }
+
+    // Commands typed in the command bar on the home screen.
+    function runCommand(key) {
+        switch (key) {
+        case "new": editor.create("vnc", selection.startsWith("group:") ? { group: selection.substring(6) } : null); break
+        case "import": importDialog.open(); break
+        case "export": exportSheet.start([]); break
+        case "find": goHome(); home.focusSearch(); break
+        case "log": select("history"); break
+        case "nearby": select("nearby"); break
+        case "favorites": select("favorites"); break
+        case "recent": select("recent"); break
+        case "all": select("all"); break
+        case "cards": Prefs.view = "cards"; break
+        case "list": Prefs.view = "list"; break
+        case "settings": settings.open(); break
+        case "shortcuts": shortcutsSheet.open(); break
+        case "quit": Qt.quit(); break
+        }
+    }
+
     Connections {
         target: Sessions
         // A console file (.vv) opened from Finder, Explorer or the command line.
@@ -178,6 +205,7 @@ ApplicationWindow {
         onSelected: (key) => { window.sidebarPeek = false; window.select(key) }
         onNewRequested: { window.sidebarPeek = false; editor.create("vnc", window.selection.startsWith("group:") ? { group: window.selection.substring(6) } : null) }
         onSettingsRequested: { window.sidebarPeek = false; settings.open() }
+        onMovedToGroup: (id, from, to) => window.offerUndoMove(id, from, to)
 
         // A shadow along its edge while it lies over the session
         Rectangle {
@@ -215,6 +243,8 @@ ApplicationWindow {
             onShowHistory: window.select("history")
             onExportConnections: (ids) => exportSheet.start(ids)
             onImportConnections: (file) => importSheet.openFile(file)
+            onCommandRequested: (key) => window.runCommand(key)
+            onMovedToGroup: (id, from, to) => window.offerUndoMove(id, from, to)
             onRenameGroupRequested: (name) => { if (window.sidebarOverlay) window.sidebarPeek = true; sidebar.startRename(name) }
             onNewConnection: (proto, prefill) => {
                 const p = Object.assign({}, prefill || {})
@@ -237,6 +267,7 @@ ApplicationWindow {
 
         // Sessions: one page per open session, kept alive while you switch
         Repeater {
+            id: sessionPages
             model: Sessions
             SessionPage {
                 required property string sessionId
@@ -273,7 +304,7 @@ ApplicationWindow {
             width: 1
             x: Math.round(Math.max(minPane, Math.min(content.width - minPane - width, content.width * window.splitRatio)))
             height: content.height
-            color: dividerMouse.containsMouse || dividerMouse.pressed ? PTheme.accent : "#2A3436"
+            color: dividerMouse.containsMouse || dividerMouse.pressed ? PTheme.accent : PTheme.chromeDivider
             MouseArea {
                 id: dividerMouse
                 anchors.fill: parent
@@ -301,10 +332,10 @@ ApplicationWindow {
         }
     }
 
+    ShortcutsSheet { id: shortcutsSheet }
+
     SettingsPanel {
         id: settings
-        onExportRequested: { settings.close(); exportSheet.start([]) }
-        onImportRequested: { settings.close(); importDialog.open() }
     }
 
     // ---- Moving connections between computers (.phr files) ----
@@ -356,36 +387,58 @@ ApplicationWindow {
     }
 
     // A short confirmation at the bottom of the window.
+    // With an action (Undo), it stays a little longer and has a button.
     Rectangle {
         id: toast
         property string message
-        function show(text) { message = text; opacity = 1; toastTimer.restart() }
+        property string actionText: ""
+        property var action: null
+        function show(text, actionLabel, fn) {
+            message = text
+            actionText = actionLabel || ""
+            action = fn || null
+            opacity = 1
+            toastTimer.interval = action ? 6000 : 3500
+            toastTimer.restart()
+        }
         z: 10
         opacity: 0
         visible: opacity > 0
         anchors.horizontalCenter: content.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 28
-        width: Math.min(toastText.implicitWidth + 32, content.width - 40)
+        width: Math.min(toastText.implicitWidth + 32 + (toastAction.visible ? toastAction.width + 12 : 0), content.width - 40)
         height: 38
         radius: 19
-        color: PTheme.dark ? "#2A3336" : "#1F2628"
+        color: PTheme.toast
         Behavior on opacity { NumberAnimation { duration: 180 } }
         Text {
             id: toastText
-            anchors.centerIn: parent
-            width: Math.min(implicitWidth, parent.width - 32)
+            anchors.verticalCenter: parent.verticalCenter
+            x: 16
+            width: Math.min(implicitWidth, parent.width - 32 - (toastAction.visible ? toastAction.width + 12 : 0))
             elide: Text.ElideMiddle
             text: toast.message
             font.pixelSize: PTheme.fontBody
             color: "#FFFFFF"
+        }
+        PButton {
+            id: toastAction
+            visible: toast.actionText !== ""
+            anchors.right: parent.right
+            anchors.rightMargin: 6
+            anchors.verticalCenter: parent.verticalCenter
+            kind: "link"
+            tint: PTheme.glow
+            text: toast.actionText
+            onClicked: { const f = toast.action; toast.opacity = 0; toast.action = null; if (f) f() }
         }
         Timer { id: toastTimer; interval: 3500; onTriggered: toast.opacity = 0 }
     }
 
     Shortcut {
         sequences: [StandardKey.New]
-        onActivated: editor.create("vnc")
+        onActivated: window.runCommand("new")
     }
     Shortcut {
         // With AA_MacDontSwapCtrlAndMeta, "Meta" is the Command key on macOS.
@@ -393,17 +446,27 @@ ApplicationWindow {
         onActivated: { window.goHome(); home.focusSearch() }
     }
     Shortcut {
-        // The session log: ⌘Y on a Mac (like Safari's history), Ctrl+H elsewhere.
-        sequence: Qt.platform.os === "osx" ? "Meta+Y" : "Ctrl+H"
-        onActivated: window.select("history")
+        // The session log: the same letter everywhere (⇧⌘H, Ctrl+Shift+H).
+        // With Shift, so it doesn't take Ctrl+H (backspace) from a terminal.
+        sequence: Qt.platform.os === "osx" ? "Meta+Shift+H" : "Ctrl+Shift+H"
+        onActivated: window.runCommand("log")
+    }
+    Shortcut {
+        sequences: Qt.platform.os === "osx" ? ["Meta+/"] : ["Ctrl+Shift+/", "Ctrl+?"]
+        onActivated: window.runCommand("shortcuts")
+    }
+    Shortcut {
+        enabled: Qt.platform.os !== "osx" // the Mac's own app menu has Quit
+        sequence: "Ctrl+Q"
+        onActivated: window.runCommand("quit")
     }
     Shortcut {
         sequences: [StandardKey.Preferences, Qt.platform.os === "osx" ? "Meta+," : "Ctrl+,"]
         onActivated: settings.open()
     }
 
-    MessageDialog {
+    PDialog {
         id: openError
-        buttons: MessageDialog.Ok
+        showCancel: false
     }
 }

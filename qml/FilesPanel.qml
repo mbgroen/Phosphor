@@ -3,27 +3,27 @@ import QtQuick.Controls.Basic
 import QtQuick.Dialogs
 
 // The remote file browser beside an SSH terminal (SFTP over the same
-// connection) or a VNC screen (SFTP over its own SSH connection): browse,
-// drop files in to upload, download, rename, delete.
+// connection) or a remote screen, VNC, RDP or SPICE (SFTP over its own SSH
+// connection): browse, drop files in to upload, download, rename, delete.
 Rectangle {
     id: panel
     property var files: null                 // FileBrowser
-    property bool hasTerminal: true          // false beside a VNC screen: no "in the terminal" items
-    property string note: ""                 // while its own connection isn't ready (VNC: SSH)
+    property bool hasTerminal: true          // false beside a remote screen: no "in the terminal" items
+    property string note: ""                 // while its own SSH connection isn't ready
     property bool canRetry: false
     signal retry()
     readonly property var transfers: files ? files.transfers : null
     signal closeRequested()
     signal focusTerminal()
 
-    color: "#0E1213"
+    color: PTheme.chromePanel
 
     // Session colours: the session area stays dark in both themes.
-    readonly property color line: "#1F2729"
-    readonly property color text: "#E6ECEA"
-    readonly property color textDim: "#8A9793"
-    readonly property color textFaint: "#5F6B68"
-    readonly property color hover: "#162022"
+    readonly property color line: PTheme.chromeLine
+    readonly property color text: PTheme.chromeText
+    readonly property color textDim: PTheme.chromeTextSecondary
+    readonly property color textFaint: PTheme.chromeTextTertiary
+    readonly property color hover: PTheme.chromeHover
     readonly property color selectedColor: Qt.alpha(PTheme.glow, 0.16)
     readonly property int toggleModifier: Qt.platform.os === "osx" ? Qt.MetaModifier : Qt.ControlModifier
 
@@ -127,15 +127,15 @@ Rectangle {
         width: parent.width - 20
         height: 30
         radius: 7
-        color: "#0A0D0E"
+        color: PTheme.chromeSunken
         border.color: pathInput.activeFocus ? Qt.alpha(PTheme.accent, 0.7) : panel.line
 
         Row {
             id: navButtons
             x: 2
             anchors.verticalCenter: parent.verticalCenter
-            PanelIcon { width: 26; height: 26; iconSize: 15; iconName: "up"; tip: qsTr("Enclosing folder"); enabled: panel.files && panel.files.path !== "/"; onClicked: panel.files.up() }
-            PanelIcon { width: 26; height: 26; iconSize: 15; iconName: "home"; tip: qsTr("Home folder"); onClicked: panel.files.goHome() }
+            PanelIcon { width: 28; height: 28; iconSize: 15; iconName: "up"; tip: qsTr("Enclosing folder"); enabled: panel.files && panel.files.path !== "/"; onClicked: panel.files.up() }
+            PanelIcon { width: 28; height: 28; iconSize: 15; iconName: "home"; tip: qsTr("Home folder"); onClicked: panel.files.goHome() }
         }
         TextInput {
             id: pathInput
@@ -193,13 +193,13 @@ Rectangle {
             wrapMode: Text.Wrap
             text: panel.files ? panel.files.error : ""
             font.pixelSize: PTheme.fontSmall + 1
-            color: "#FF9A90"
+            color: PTheme.chromeDanger
         }
         PanelIcon {
             anchors.right: parent.right
             anchors.top: parent.top
             anchors.margins: 3
-            width: 24; height: 24; iconSize: 12
+            width: 28; height: 28; iconSize: 14
             iconName: "close"
             onClicked: panel.files.clearError()
         }
@@ -413,7 +413,7 @@ Rectangle {
         readonly property int rows: panel.transfers ? Math.min(panel.transfers.count, 4) : 0
         height: rows > 0 ? 34 + rows * 50 : 0
         visible: rows > 0
-        color: "#0B0F10"
+        color: PTheme.chromeSunken
         Rectangle { width: parent.width; height: 1; color: panel.line }
         Text {
             x: 14
@@ -473,7 +473,7 @@ Rectangle {
                     height: 3
                     radius: 1.5
                     visible: tr.active
-                    color: "#1C2527"
+                    color: PTheme.chromeRaised
                     Rectangle {
                         width: parent.width * tr.progress
                         height: parent.height
@@ -489,13 +489,13 @@ Rectangle {
                     text: tr.detail
                     elide: Text.ElideRight
                     font.pixelSize: PTheme.fontSmall
-                    color: tr.state === "failed" ? "#FF9A90" : panel.textFaint
+                    color: tr.state === "failed" ? PTheme.chromeDanger : panel.textFaint
                 }
                 PanelIcon {
                     anchors.right: parent.right
                     anchors.rightMargin: 8
                     y: 8
-                    width: 26; height: 26; iconSize: tr.active ? 12 : 15
+                    width: 28; height: 28; iconSize: tr.active ? 13 : 15
                     iconName: tr.active ? "close" : "search"
                     visible: tr.active || (tr.state === "done")
                     tip: tr.active ? qsTr("Cancel") : (tr.upload ? qsTr("Show the original") : (Qt.platform.os === "osx" ? qsTr("Show in Finder") : Qt.platform.os === "windows" ? qsTr("Show in Explorer") : qsTr("Show in folder")))
@@ -518,7 +518,7 @@ Rectangle {
         radius: 14
         opacity: 0
         visible: opacity > 0
-        color: "#1C2527"
+        color: PTheme.chromeRaised
         border.color: panel.line
         Behavior on opacity { NumberAnimation { duration: 200 } }
         Text { id: toastText; anchors.centerIn: parent; text: toast.message; font.pixelSize: PTheme.fontSmall + 1; color: panel.text }
@@ -532,35 +532,40 @@ Rectangle {
         readonly property bool single: names.length === 1
         readonly property var first: single ? list.itemAtIndex(list.currentIndex) : null
         readonly property bool firstIsDir: first ? first.isDir : false
-        MenuItem {
+        PMenuItem {
+            iconName: rowMenu.firstIsDir ? "folder" : "download"
             text: rowMenu.firstIsDir ? qsTr("Open") : qsTr("Download")
             visible: rowMenu.single
             height: visible ? implicitHeight : 0
             onTriggered: panel.activate(rowMenu.names[0], rowMenu.firstIsDir)
         }
-        MenuItem {
+        PMenuItem {
+            iconName: "download"
             text: rowMenu.single ? (rowMenu.firstIsDir ? qsTr("Download folder") : qsTr("Download again"))
                                  : qsTr("Download %1 items").arg(rowMenu.names.length)
             visible: !rowMenu.single || rowMenu.firstIsDir
             height: visible ? implicitHeight : 0
             onTriggered: panel.files.download(rowMenu.names)
         }
-        MenuItem { text: qsTr("Download to…"); onTriggered: { downloadDialog.names = rowMenu.names; downloadDialog.open() } }
+        PMenuItem { iconName: "download"; text: qsTr("Download to…"); onTriggered: { downloadDialog.names = rowMenu.names; downloadDialog.open() } }
         MenuSeparator {}
-        MenuItem {
+        PMenuItem {
+            iconName: "pencil"
             text: qsTr("Rename…")
             enabled: rowMenu.single
             onTriggered: nameDialog.ask("rename", rowMenu.names[0])
         }
-        MenuItem { text: qsTr("Copy path"); enabled: rowMenu.single; onTriggered: panel.files.copyPath(rowMenu.names[0]) }
-        MenuItem {
+        PMenuItem { iconName: "file"; text: qsTr("Copy path"); enabled: rowMenu.single; onTriggered: panel.files.copyPath(rowMenu.names[0]) }
+        PMenuItem {
+            iconName: "terminal"
             text: qsTr("Go there in the terminal")
             visible: panel.hasTerminal && rowMenu.single && rowMenu.firstIsDir
             height: visible ? implicitHeight : 0
             onTriggered: { panel.files.changeTerminalFolder(rowMenu.names[0]); panel.focusTerminal() }
         }
         MenuSeparator {}
-        MenuItem {
+        PMenuItem {
+            iconName: "trash"
             text: rowMenu.single ? qsTr("Delete…") : qsTr("Delete %1 items…").arg(rowMenu.names.length)
             onTriggered: { deleteConfirm.names = rowMenu.names; deleteConfirm.open() }
         }
@@ -568,24 +573,25 @@ Rectangle {
 
     Menu {
         id: uploadMenu
-        MenuItem { text: qsTr("Upload files…"); onTriggered: uploadDialog.open() }
-        MenuItem { text: qsTr("Upload a folder…"); onTriggered: uploadFolderDialog.open() }
+        PMenuItem { iconName: "upload"; text: qsTr("Upload files…"); onTriggered: uploadDialog.open() }
+        PMenuItem { iconName: "upload"; text: qsTr("Upload a folder…"); onTriggered: uploadFolderDialog.open() }
     }
 
     Menu {
         id: folderMenu
-        MenuItem { text: qsTr("Upload files…"); onTriggered: uploadDialog.open() }
-        MenuItem { text: qsTr("Upload a folder…"); onTriggered: uploadFolderDialog.open() }
-        MenuItem { text: qsTr("New folder…"); onTriggered: nameDialog.ask("mkdir", "") }
+        PMenuItem { iconName: "upload"; text: qsTr("Upload files…"); onTriggered: uploadDialog.open() }
+        PMenuItem { iconName: "upload"; text: qsTr("Upload a folder…"); onTriggered: uploadFolderDialog.open() }
+        PMenuItem { iconName: "folder-plus"; text: qsTr("New folder…"); onTriggered: nameDialog.ask("mkdir", "") }
         MenuSeparator {}
-        MenuItem { text: qsTr("Copy path"); onTriggered: panel.files.copyPath("") }
-        MenuItem {
+        PMenuItem { iconName: "file"; text: qsTr("Copy path"); onTriggered: panel.files.copyPath("") }
+        PMenuItem {
+            iconName: "terminal"
             text: qsTr("Go here in the terminal")
             visible: panel.hasTerminal
             height: visible ? implicitHeight : 0
             onTriggered: { panel.files.changeTerminalFolder(""); panel.focusTerminal() }
         }
-        MenuItem { text: qsTr("Refresh"); onTriggered: panel.files.refresh() }
+        PMenuItem { iconName: "refresh"; text: qsTr("Refresh"); onTriggered: panel.files.refresh() }
     }
 
     FileDialog {
@@ -606,24 +612,23 @@ Rectangle {
         onAccepted: panel.files.download(names, selectedFolder)
     }
 
-    MessageDialog {
+    PDialog {
         id: deleteConfirm
         property var names: []
         text: names.length === 1 ? qsTr("Delete “%1”?").arg(names[0]) : qsTr("Delete %1 items?").arg(names.length)
         informativeText: qsTr("They're deleted from the server right away, including everything inside folders. This can't be undone.")
-        buttons: MessageDialog.Cancel | MessageDialog.Ok
-        onButtonClicked: (button) => {
-            if (button === MessageDialog.Ok) { panel.files.remove(names); panel.clearSelection() }
-        }
+        confirmText: qsTr("Delete")
+        destructive: true
+        onAccepted: { panel.files.remove(names); panel.clearSelection() }
     }
-    MessageDialog {
+    PDialog {
         id: replaceConfirm
         property var urls: []
         property var names: []
         text: names.length === 1 ? qsTr("Replace “%1”?").arg(names[0]) : qsTr("Replace %1 items?").arg(names.length)
         informativeText: qsTr("Something with the same name is already in %1. Uploading replaces it.").arg(panel.files ? panel.files.path : "")
-        buttons: MessageDialog.Cancel | MessageDialog.Ok
-        onButtonClicked: (button) => { if (button === MessageDialog.Ok) panel.files.upload(urls) }
+        confirmText: qsTr("Replace")
+        onAccepted: panel.files.upload(urls)
     }
 
     // New folder / rename
@@ -654,7 +659,7 @@ Rectangle {
         modal: true
         dim: false
         padding: 16
-        background: Rectangle { radius: 10; color: "#151B1D"; border.color: panel.line }
+        background: Rectangle { radius: 10; color: PTheme.chromeRaised; border.color: panel.line }
         contentItem: Column {
             spacing: 10
             Text {
@@ -670,7 +675,7 @@ Rectangle {
                 width: parent.width
                 height: 32
                 radius: 7
-                color: "#0A0D0E"
+                color: PTheme.chromeSunken
                 border.color: Qt.alpha(PTheme.accent, 0.7)
                 TextInput {
                     id: nameField
@@ -711,8 +716,15 @@ Rectangle {
         width: 30; height: 30
         radius: 6
         opacity: enabled ? 1 : 0.35
-        color: checked ? Qt.alpha(PTheme.accent, 0.16) : (piMouse.containsMouse ? "#1C2427" : "transparent")
-        PIcon { anchors.centerIn: parent; name: pi.iconName; size: pi.iconSize; color: pi.checked ? PTheme.glow : "#A7B4B0" }
+        color: checked ? Qt.alpha(PTheme.accent, 0.16) : (piMouse.containsMouse ? PTheme.chromeHover : "transparent")
+        PIcon { anchors.centerIn: parent; name: pi.iconName; size: pi.iconSize; color: pi.checked ? PTheme.glow : PTheme.chromeTextSecondary }
+        activeFocusOnTab: enabled
+        Accessible.role: Accessible.Button
+        Accessible.name: pi.tip
+        Accessible.onPressAction: pi.clicked()
+        Keys.onReturnPressed: pi.clicked()
+        Keys.onSpacePressed: pi.clicked()
+        FocusRing { shown: pi.activeFocus; gap: 0; cornerRadius: 6 }
         MouseArea { id: piMouse; anchors.fill: parent; hoverEnabled: true; onClicked: pi.clicked() }
         ToolTip.visible: piMouse.containsMouse && pi.tip !== ""
         ToolTip.delay: 500

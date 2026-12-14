@@ -15,6 +15,8 @@ Preferences::Preferences(QObject *parent)
     m_view = s.value(QStringLiteral("view"), QStringLiteral("cards")).toString() == QLatin1String("list")
                  ? QStringLiteral("list") : QStringLiteral("cards");
     m_onlineOnly = s.value(QStringLiteral("onlineOnly"), false).toBool();
+    m_panAtEdges = s.value(QStringLiteral("panAtEdges"), true).toBool();
+    m_showOverview = s.value(QStringLiteral("showOverviewMap"), true).toBool();
     s.remove(QStringLiteral("accent")); // the amber accent of 0.1.4–0.1.6
     apply();
 }
@@ -52,6 +54,22 @@ void Preferences::setOnlineOnly(bool on)
     m_onlineOnly = on;
     QSettings().setValue(QStringLiteral("onlineOnly"), on);
     emit onlineOnlyChanged();
+}
+
+void Preferences::setPanAtEdges(bool on)
+{
+    if (on == m_panAtEdges) return;
+    m_panAtEdges = on;
+    QSettings().setValue(QStringLiteral("panAtEdges"), on);
+    emit panAtEdgesChanged();
+}
+
+void Preferences::setShowOverview(bool on)
+{
+    if (on == m_showOverview) return;
+    m_showOverview = on;
+    QSettings().setValue(QStringLiteral("showOverviewMap"), on);
+    emit showOverviewChanged();
 }
 
 void Preferences::apply()

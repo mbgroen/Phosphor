@@ -1,5 +1,8 @@
 #include <QFileOpenEvent>
 #include <QGuiApplication>
+#include <QFontDatabase>
+#include <QDir>
+#include <QFont>
 #include <QIcon>
 #include <QTimer>
 #include <QUrl>
@@ -152,6 +155,26 @@ int main(int argc, char *argv[])
     ctx->setContextProperty(QStringLiteral("Updates"), &updater);
     ctx->setContextProperty(QStringLiteral("Recordings"), &recordings);
     ctx->setContextProperty(QStringLiteral("AppVersion"), QStringLiteral(PHOSPHOR_VERSION));
+
+    // Phosphor's own fonts (fonts/ in the source), so text looks and fits the
+    // same on macOS, Windows and Linux. A file whose name has "Mono" in it is
+    // the monospaced one. Without them, PTheme falls back to the system's.
+    QString appFont, appMonoFont;
+    const QDir fontDir(QStringLiteral(":/fonts"));
+    for (const QString &f : fontDir.entryList({QStringLiteral("*.ttf"), QStringLiteral("*.otf")}, QDir::Files, QDir::Name)) {
+        const int id = QFontDatabase::addApplicationFont(fontDir.filePath(f));
+        const QStringList families = id >= 0 ? QFontDatabase::applicationFontFamilies(id) : QStringList();
+        if (families.isEmpty()) continue;
+        QString &slot = f.contains(QStringLiteral("Mono"), Qt::CaseInsensitive) ? appMonoFont : appFont;
+        if (slot.isEmpty()) slot = families.first();
+    }
+    if (!appFont.isEmpty()) {
+        QFont f(appFont);
+        f.setPointSizeF(app.font().pointSizeF());
+        app.setFont(f);
+    }
+    ctx->setContextProperty(QStringLiteral("AppFont"), appFont);
+    ctx->setContextProperty(QStringLiteral("AppMonoFont"), appMonoFont);
 
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &sessions, &SessionManager::closeAll);
 

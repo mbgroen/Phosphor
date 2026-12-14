@@ -24,6 +24,8 @@ Rectangle {
     }
     signal newRequested()
     signal settingsRequested()
+    // A connection was dropped on another group: Main offers Undo.
+    signal movedToGroup(string connectionId, string from, string to)
 
     color: PTheme.sidebar
 
@@ -139,8 +141,13 @@ Rectangle {
             }
             SidebarItem {
                 iconName: "clock"; label: qsTr("Recently used")
-                selected: sidebar.selection === "recent" || sidebar.selection === "history"
+                selected: sidebar.selection === "recent"
                 onClicked: sidebar.selected("recent")
+            }
+            SidebarItem {
+                iconName: "history"; label: qsTr("Session log")
+                selected: sidebar.selection === "history"
+                onClicked: sidebar.selected("history")
             }
             SidebarItem {
                 iconName: "nearby"; label: qsTr("Nearby")
@@ -198,7 +205,13 @@ Rectangle {
                         anchors.fill: parent
                         keys: ["phosphor-connection"]
                         onDropped: (drop) => {
-                            Store.moveToGroup(drop.source.connectionId, groupItem.modelData.name)
+                            const id = drop.source.connectionId
+                            const from = Store.get(id).group || ""
+                            const to = groupItem.modelData.name
+                            if (from !== to) {
+                                Store.moveToGroup(id, to)
+                                sidebar.movedToGroup(id, from, to)
+                            }
                             drop.accept(Qt.MoveAction)
                         }
                     }
@@ -292,8 +305,9 @@ Rectangle {
         id: groupMenu
         property string group
         property int groupCount: 0
-        MenuItem { text: qsTr("Rename"); onTriggered: sidebar.renaming = groupMenu.group }
-        MenuItem {
+        PMenuItem { iconName: "pencil"; text: qsTr("Rename"); onTriggered: sidebar.renaming = groupMenu.group }
+        PMenuItem {
+            iconName: "trash"
             text: qsTr("Delete Group…")
             onTriggered: {
                 if (groupMenu.groupCount === 0) { sidebar.deleteGroup(groupMenu.group); return }
@@ -307,14 +321,14 @@ Rectangle {
         if (selection === "group:" + name) selected("all")
         Store.removeGroup(name)
     }
-    MessageDialog {
+    PDialog {
         id: deleteGroupConfirm
         property string group
         property int groupCount: 0
         text: qsTr("Delete the group “%1”?").arg(group)
         informativeText: groupCount === 1 ? qsTr("Its connection is kept, without a group.")
                                           : qsTr("Its %1 connections are kept, without a group.").arg(groupCount)
-        buttons: MessageDialog.Cancel | MessageDialog.Ok
+        confirmText: qsTr("Delete Group")
         onAccepted: sidebar.deleteGroup(group)
     }
 

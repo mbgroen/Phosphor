@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(Phosphor VERSION 0.5.0 LANGUAGES C CXX)
+project(Phosphor VERSION 1.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -120,6 +120,10 @@ qt_add_qml_module(Phosphor
         qml/ImportSheet.qml
         qml/TickBox.qml
         qml/PlayerWindow.qml
+        qml/PDialog.qml
+        qml/ShortcutsSheet.qml
+        qml/FocusRing.qml
+        qml/PMenuItem.qml
     RESOURCES
         icons/app.svg
         icons/record.svg
@@ -167,7 +171,17 @@ qt_add_qml_module(Phosphor
         icons/upload.svg
         icons/download.svg
         icons/split.svg
+        icons/export.svg
+        icons/chevron.svg
+        icons/check.svg
 )
+
+# Phosphor's own fonts, so it looks the same on every platform: any .ttf or
+# .otf in fonts/ (see fonts/README.md). Loaded in main.cpp from :/fonts.
+file(GLOB PHOSPHOR_FONTS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} fonts/*.ttf fonts/*.otf)
+if(PHOSPHOR_FONTS)
+    qt_add_resources(Phosphor phosphor_fonts PREFIX / FILES ${PHOSPHOR_FONTS})
+endif()
 
 target_include_directories(Phosphor PRIVATE src)
 

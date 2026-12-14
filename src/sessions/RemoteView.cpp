@@ -37,12 +37,42 @@ RemoteView::RemoteView(QQuickItem *parent)
     setFlag(ItemAcceptsDrops, true);
 }
 
+void RemoteView::setThumbnail(bool on)
+{
+    if (on == m_thumbnail) return;
+    m_thumbnail = on;
+    if (on) {
+        setAcceptedMouseButtons(Qt::NoButton);
+        setAcceptHoverEvents(false);
+        setFlag(ItemAcceptsDrops, false);
+        setActiveFocusOnTab(false);
+        m_thumbTimer = new QTimer(this);
+        m_thumbTimer->setSingleShot(true);
+        m_thumbTimer->setInterval(250);
+        connect(m_thumbTimer, &QTimer::timeout, this, [this] { m_frameDirty = true; update(); });
+    }
+    // Set after the session (QML may do it in that order): hook it up again.
+    if (Session *s = m_session) {
+        disconnect(s, nullptr, this, nullptr);
+        m_session = nullptr;
+        setSession(s);
+    }
+    m_frameDirty = true;
+    emit thumbnailChanged();
+    emit layoutChanged();
+    update();
+}
+
 void RemoteView::setSession(Session *s)
 {
     if (s == m_session) return;
     if (m_session) disconnect(m_session, nullptr, this, nullptr);
     m_session = s;
-    if (m_session) {
+    if (m_session && m_thumbnail) {
+        // Just the picture: no cursor, clipboard or window size to look after.
+        connect(m_session, &Session::frameUpdated, this, [this] { if (!m_thumbTimer->isActive()) m_thumbTimer->start(); });
+        connect(m_session, &Session::frameSizeChanged, this, [this] { m_frameDirty = true; emit layoutChanged(); update(); });
+    } else if (m_session) {
         connect(m_session, &Session::frameUpdated, this, [this] { m_frameDirty = true; update(); });
         connect(m_session, &Session::frameSizeChanged, this, [this] { m_frameDirty = true; emit layoutChanged(); update(); });
         connect(m_session, &Session::optionsChanged, this, [this] { emit layoutChanged(); update(); });
@@ -84,18 +114,18 @@ qreal RemoteView::contentHeight() const
 
 qreal RemoteView::zoomedWidth() const
 {
-    return m_session ? m_session->frameWidth() * qMax<qreal>(m_session->zoom(), 0) : 0;
+    return m_session ? m_session->frameWidth() * qMax<qreal>(m_session->zoom(), 0) / m_session->pixelRatio() : 0;
 }
 
 qreal RemoteView::zoomedHeight() const
 {
-    return m_session ? m_session->frameHeight() * qMax<qreal>(m_session->zoom(), 0) : 0;
+    return m_session ? m_session->frameHeight() * qMax<qreal>(m_session->zoom(), 0) / m_session->pixelRatio() : 0;
 }
 
 qreal RemoteView::shownScale() const
 {
     if (!m_session || m_session->frameWidth() <= 0) return 1;
-    if (!m_session->scaleToFit()) return m_session->zoom();
+    if (!m_session->scaleToFit() && !m_thumbnail) return m_session->zoom() / m_session->pixelRatio();
     return qMin(width() / m_session->frameWidth(), height() / m_session->frameHeight());
 }
 
@@ -123,10 +153,29 @@ QSGNode *RemoteView::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
     }
     if (m_frameDirty || !node->texture()) {
         QSGTexture *tex = nullptr;
+        QImage thumb;
+        const qreal dpr = window()->effectiveDevicePixelRatio();
+        const QSize px = (targetRect().size() * dpr).toSize().expandedTo(QSize(1, 1));
         {
             QMutexLocker lock(&m_session->frameMutex());
-            if (!m_session->frameImage().isNull())
-                tex = window()->createTextureFromImage(m_session->frameImage());
+            const QImage &frame = m_session->frameImage();
+            if (!frame.isNull() && m_thumbnail) {
+                // Under the lock only a quick step down to three times the
+                // map's size (the session waits for the lock to draw the next
+                // frame); the smooth part is done after it, below. A large
+                // screen (5K, several monitors) doesn't hold the session up.
+                const QSize mid = (px * 3).boundedTo(frame.size());
+                thumb = mid.width() * 1.2 < frame.width()
+                            ? frame.scaled(mid, Qt::KeepAspectRatio, Qt::FastTransformation)
+                            : frame.copy();
+            } else if (!frame.isNull()) {
+                tex = window()->createTextureFromImage(frame);
+            }
+        }
+        if (!thumb.isNull()) {
+            // Smoothly, so text and edges don't shimmer the way a large
+            // picture drawn very small does.
+            tex = window()->createTextureFromImage(thumb.scaled(px, Qt::KeepAspectRatio, Qt::SmoothTransformation));
         }
         if (tex) node->setTexture(tex);
         m_frameDirty = false;
@@ -139,7 +188,7 @@ QSGNode *RemoteView::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
     // pixels (100% and 200% on a Retina screen, say), smooth otherwise.
     const qreal dpr = window() ? window()->effectiveDevicePixelRatio() : 1.0;
     const qreal perPixel = shownScale() * dpr;
-    const bool whole = perPixel >= 1 && qAbs(perPixel - qRound(perPixel)) < 0.01;
+    const bool whole = !m_thumbnail && perPixel >= 1 && qAbs(perPixel - qRound(perPixel)) < 0.01;
     node->setFiltering(whole ? QSGTexture::Nearest : QSGTexture::Linear);
     node->setRect(targetRect());
     return node;
@@ -164,6 +213,14 @@ int RemoteView::buttonMask(Qt::MouseButtons b) const
     return m;
 }
 
+void RemoteView::setHeld(Qt::MouseButtons b)
+{
+    const bool held = b != Qt::NoButton;
+    if (held == m_held) return;
+    m_held = held;
+    emit buttonsHeldChanged();
+}
+
 void RemoteView::sendPointer(const QPointF &pos)
 {
     if (!m_session) return;
@@ -183,6 +240,7 @@ void RemoteView::mousePressEvent(QMouseEvent *e)
     }
     forceActiveFocus(Qt::MouseFocusReason);
     m_buttons = buttonMask(e->buttons());
+    setHeld(e->buttons());
     sendPointer(e->position());
     e->accept();
 }
@@ -195,6 +253,7 @@ void RemoteView::mouseReleaseEvent(QMouseEvent *e)
         return;
     }
     m_buttons = buttonMask(e->buttons());
+    setHeld(e->buttons());
     sendPointer(e->position());
     e->accept();
 }
@@ -206,8 +265,35 @@ void RemoteView::mouseMoveEvent(QMouseEvent *e)
     sendPointer(e->position());
 }
 
+void RemoteView::mouseUngrabEvent()
+{
+    // The press went somewhere else (a menu opened, the window lost focus):
+    // no button is held as far as the view is concerned any more.
+    setHeld(Qt::NoButton);
+}
+
+void RemoteView::setInside(bool inside)
+{
+    if (inside == m_inside) return;
+    m_inside = inside;
+    emit pointerInsideChanged();
+}
+
+void RemoteView::hoverEnterEvent(QHoverEvent *e)
+{
+    setInside(true);
+    sendPointer(e->position());
+}
+
+void RemoteView::hoverLeaveEvent(QHoverEvent *e)
+{
+    Q_UNUSED(e)
+    setInside(false);
+}
+
 void RemoteView::hoverMoveEvent(QHoverEvent *e)
 {
+    setInside(true);
     sendPointer(e->position());
 }
 
@@ -294,8 +380,19 @@ void RemoteView::releaseAllKeys()
 void RemoteView::geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry)
 {
     QQuickItem::geometryChange(newGeometry, oldGeometry);
+    if (m_thumbnail) m_frameDirty = true; // scaled to its size
     reportViewport();
     update();
+}
+
+void RemoteView::itemChange(ItemChange change, const ItemChangeData &value)
+{
+    // A thumbnail isn't redrawn while hidden: catch up when it's shown.
+    if (change == ItemVisibleHasChanged && value.boolValue && m_thumbnail) {
+        m_frameDirty = true;
+        update();
+    }
+    QQuickItem::itemChange(change, value);
 }
 
 bool RemoteView::event(QEvent *e)
@@ -307,16 +404,24 @@ bool RemoteView::event(QEvent *e)
             emit pinched(1 + g->value(), g->position());
             return true;
         }
+        // macOS recognises the two-finger double tap itself and sends only
+        // this, not the taps (a two-finger tap's right-click waits until
+        // it's sure there's no second tap), so nothing reaches the remote.
+        if (g->gestureType() == Qt::SmartZoomNativeGesture) {
+            emit smartZoomed(g->position());
+            return true;
+        }
     }
     return QQuickItem::event(e);
 }
 
 void RemoteView::reportViewport()
 {
-    if (!m_session || width() <= 0 || height() <= 0) return;
-    // In fit mode the view is the window area; at 1:1 the Flickable makes us
-    // as large as the remote screen, so there's nothing to report.
-    if (!m_session->scaleToFit()) return;
+    if (!m_session || m_thumbnail || width() <= 0 || height() <= 0) return;
+    // In fit mode the view is the window area; zoomed in, the Flickable makes
+    // us as large as the remote screen, so there's nothing to report. Except
+    // once: a session that opens zoomed in still starts at the window's size.
+    if (!m_session->scaleToFit() && !m_lastViewport.isEmpty()) return;
     const qreal dpr = window() ? window()->effectiveDevicePixelRatio() : 1.0;
     const QSize px(qRound(width() * dpr), qRound(height() * dpr));
     if (px == m_lastViewport) return;

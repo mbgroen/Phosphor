@@ -18,6 +18,16 @@ Rectangle {
 
     width: parent ? parent.width : 200
     height: 32
+    activeFocusOnTab: !editing
+    Accessible.role: Accessible.PageTab
+    Accessible.name: label + (count >= 0 ? ", " + count : "")
+    Accessible.selected: selected
+    Accessible.onPressAction: sideItem.clicked()
+    Keys.onReturnPressed: sideItem.clicked()
+    Keys.onSpacePressed: sideItem.clicked()
+    // F2 (Return on a Mac's Finder) renames a group, the same everywhere: F2.
+    Keys.onPressed: (e) => { if (e.key === Qt.Key_F2) { sideItem.doubleClicked(); e.accepted = true } }
+    FocusRing { shown: sideItem.activeFocus; gap: 0 }
     radius: PTheme.radius
     color: dropHighlight ? PTheme.accentSoft
            : selected ? PTheme.sidebarSelected : (mouse.containsMouse ? Qt.alpha(PTheme.sidebarSelected, 0.55) : "transparent")
@@ -41,7 +51,7 @@ Rectangle {
         PIcon {
             name: sideItem.iconName
             size: 17
-            color: sideItem.selected ? PTheme.accent : PTheme.textSecondary
+            color: sideItem.selected ? PTheme.accentText : PTheme.textSecondary
             anchors.verticalCenter: parent.verticalCenter
         }
         Text {
@@ -64,7 +74,7 @@ Rectangle {
         text: sideItem.count
         font.pixelSize: PTheme.fontSmall + 1
         font.family: PTheme.monoFamily
-        color: sideItem.selected ? PTheme.accent : PTheme.textTertiary
+        color: sideItem.selected ? PTheme.accentText : PTheme.textTertiary
     }
 
     MouseArea {
