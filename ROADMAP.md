@@ -203,14 +203,16 @@ Two small fixes in the session toolbar:
 ### Getting there
 
 - **Wake-on-LAN.** A Wake button on the card of a computer that's offline.
-- **Import from other clients.** Connections from Remmina, RealVNC Viewer,
-  Microsoft's Windows App (`.rdp` files) and `~/.ssh/config`.
+- **Import from other clients.** Connections from Remmina, RealVNC Viewer
+  and `~/.ssh/config`. (`.rdp` files from Microsoft's Windows App already
+  open in Phosphor.)
 
 ### More protocols
 
 - **Telnet.** For older network equipment, with a clear "not encrypted" note.
 - **Mosh.** SSH that survives a change of network and a sleeping laptop.
-- **VNC over TLS** ("SSL Encryption" on a Dell iDRAC, x11vnc `-ssl`).
+- **VNC over TLS from the first byte** ("SSL Encryption" on a Dell iDRAC,
+  x11vnc `-ssl`). VeNCrypt, which starts TLS inside VNC, already works.
 
 ### Sessions
 
