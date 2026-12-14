@@ -25,6 +25,7 @@ Popup {
             [qsTr("Connect to the selected one"), qsTr("Return")],
             [qsTr("Star or unstar it"), qsTr("Space")],
             [qsTr("Its menu (edit, move, delete)"), PTheme.keys("⌘⌫ or Menu key", "Shift+F10 or Menu key")],
+            [qsTr("Fold a sidebar section up or open it"), qsTr("Return or Space, ← →")],
             [qsTr("Session log"), PTheme.keys("⇧⌘H", "Ctrl+Shift+H")],
             [qsTr("Settings"), PTheme.keys("⌘,", "Ctrl+,")],
             [qsTr("Keyboard shortcuts"), PTheme.keys("⌘/", "Ctrl+Shift+/")] ] },
