@@ -208,7 +208,7 @@ Two small fixes in the session toolbar:
 - **README** brought up to date: Side by Side starts from the session's
   **…** menu, and the missing keyboard shortcuts are listed.
 
-## 1.2.0 (in testing)
+## 1.2.0 (released)
 
 - **Themes.** Settings › Appearance offers three: Phosphor (the default),
   Amber and Blue. Each has a light and a dark
