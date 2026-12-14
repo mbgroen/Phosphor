@@ -291,6 +291,8 @@ Rectangle {
                                 Accessible.name: modelData.t
                                 Accessible.checked: on
                                 Accessible.onPressAction: Prefs.view = modelData.k
+                                // macOS sends a radio button's press as "toggle".
+                                Accessible.onToggleAction: Prefs.view = modelData.k
                                 Keys.onReturnPressed: Prefs.view = modelData.k
                                 Keys.onSpacePressed: Prefs.view = modelData.k
                                 FocusRing { shown: parent.activeFocus; gap: 0; cornerRadius: 6 }
@@ -775,12 +777,14 @@ Rectangle {
         property string connectionId
         property bool favorite
         property string group
-        MenuItem { text: qsTr("Connect"); onTriggered: page.connect(connectionMenu.connectionId) }
-        MenuItem { text: qsTr("Edit…"); onTriggered: page.editConnection(connectionMenu.connectionId) }
-        MenuItem { text: qsTr("Duplicate"); onTriggered: Store.duplicate(connectionMenu.connectionId) }
+        delegate: PMenuItem {} // gives "Move to Group" its icon
+        PMenuItem { iconName: "play"; text: qsTr("Connect"); onTriggered: page.connect(connectionMenu.connectionId) }
+        PMenuItem { iconName: "pencil"; text: qsTr("Edit…"); onTriggered: page.editConnection(connectionMenu.connectionId) }
+        PMenuItem { iconName: "file"; text: qsTr("Duplicate"); onTriggered: Store.duplicate(connectionMenu.connectionId) }
         // The same as dragging it onto a group in the sidebar.
         Menu {
             id: moveMenu
+            property string iconName: "folder"
             title: qsTr("Move to Group")
             Instantiator {
                 model: Store.groups
@@ -809,18 +813,21 @@ Rectangle {
                 onTriggered: page.moveLater(connectionMenu.connectionId, null)
             }
         }
-        MenuItem {
+        PMenuItem {
+            iconName: connectionMenu.favorite ? "star-fill" : "star"
             text: connectionMenu.favorite ? qsTr("Remove from favorites") : qsTr("Add to favorites")
             onTriggered: Store.toggleFavorite(connectionMenu.connectionId)
         }
-        MenuItem { text: qsTr("Export…"); onTriggered: page.exportConnections([connectionMenu.connectionId]) }
-        MenuItem {
+        PMenuItem { iconName: "export"; text: qsTr("Export…"); onTriggered: page.exportConnections([connectionMenu.connectionId]) }
+        PMenuItem {
+            iconName: "export"
             text: qsTr("Export .rdp…")
             enabled: Store.get(connectionMenu.connectionId).proto === "rdp"
             onTriggered: { exportDialog.connectionId = connectionMenu.connectionId; exportDialog.open() }
         }
         MenuSeparator {}
-        MenuItem {
+        PMenuItem {
+            iconName: "trash"
             text: qsTr("Delete…")
             onTriggered: { deleteConfirm.connectionId = connectionMenu.connectionId; deleteConfirm.open() }
         }

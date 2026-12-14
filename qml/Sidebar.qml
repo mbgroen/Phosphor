@@ -305,8 +305,9 @@ Rectangle {
         id: groupMenu
         property string group
         property int groupCount: 0
-        MenuItem { text: qsTr("Rename"); onTriggered: sidebar.renaming = groupMenu.group }
-        MenuItem {
+        PMenuItem { iconName: "pencil"; text: qsTr("Rename"); onTriggered: sidebar.renaming = groupMenu.group }
+        PMenuItem {
+            iconName: "trash"
             text: qsTr("Delete Group…")
             onTriggered: {
                 if (groupMenu.groupCount === 0) { sidebar.deleteGroup(groupMenu.group); return }

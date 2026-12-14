@@ -532,35 +532,40 @@ Rectangle {
         readonly property bool single: names.length === 1
         readonly property var first: single ? list.itemAtIndex(list.currentIndex) : null
         readonly property bool firstIsDir: first ? first.isDir : false
-        MenuItem {
+        PMenuItem {
+            iconName: rowMenu.firstIsDir ? "folder" : "download"
             text: rowMenu.firstIsDir ? qsTr("Open") : qsTr("Download")
             visible: rowMenu.single
             height: visible ? implicitHeight : 0
             onTriggered: panel.activate(rowMenu.names[0], rowMenu.firstIsDir)
         }
-        MenuItem {
+        PMenuItem {
+            iconName: "download"
             text: rowMenu.single ? (rowMenu.firstIsDir ? qsTr("Download folder") : qsTr("Download again"))
                                  : qsTr("Download %1 items").arg(rowMenu.names.length)
             visible: !rowMenu.single || rowMenu.firstIsDir
             height: visible ? implicitHeight : 0
             onTriggered: panel.files.download(rowMenu.names)
         }
-        MenuItem { text: qsTr("Download to…"); onTriggered: { downloadDialog.names = rowMenu.names; downloadDialog.open() } }
+        PMenuItem { iconName: "download"; text: qsTr("Download to…"); onTriggered: { downloadDialog.names = rowMenu.names; downloadDialog.open() } }
         MenuSeparator {}
-        MenuItem {
+        PMenuItem {
+            iconName: "pencil"
             text: qsTr("Rename…")
             enabled: rowMenu.single
             onTriggered: nameDialog.ask("rename", rowMenu.names[0])
         }
-        MenuItem { text: qsTr("Copy path"); enabled: rowMenu.single; onTriggered: panel.files.copyPath(rowMenu.names[0]) }
-        MenuItem {
+        PMenuItem { iconName: "file"; text: qsTr("Copy path"); enabled: rowMenu.single; onTriggered: panel.files.copyPath(rowMenu.names[0]) }
+        PMenuItem {
+            iconName: "terminal"
             text: qsTr("Go there in the terminal")
             visible: panel.hasTerminal && rowMenu.single && rowMenu.firstIsDir
             height: visible ? implicitHeight : 0
             onTriggered: { panel.files.changeTerminalFolder(rowMenu.names[0]); panel.focusTerminal() }
         }
         MenuSeparator {}
-        MenuItem {
+        PMenuItem {
+            iconName: "trash"
             text: rowMenu.single ? qsTr("Delete…") : qsTr("Delete %1 items…").arg(rowMenu.names.length)
             onTriggered: { deleteConfirm.names = rowMenu.names; deleteConfirm.open() }
         }
@@ -568,24 +573,25 @@ Rectangle {
 
     Menu {
         id: uploadMenu
-        MenuItem { text: qsTr("Upload files…"); onTriggered: uploadDialog.open() }
-        MenuItem { text: qsTr("Upload a folder…"); onTriggered: uploadFolderDialog.open() }
+        PMenuItem { iconName: "upload"; text: qsTr("Upload files…"); onTriggered: uploadDialog.open() }
+        PMenuItem { iconName: "upload"; text: qsTr("Upload a folder…"); onTriggered: uploadFolderDialog.open() }
     }
 
     Menu {
         id: folderMenu
-        MenuItem { text: qsTr("Upload files…"); onTriggered: uploadDialog.open() }
-        MenuItem { text: qsTr("Upload a folder…"); onTriggered: uploadFolderDialog.open() }
-        MenuItem { text: qsTr("New folder…"); onTriggered: nameDialog.ask("mkdir", "") }
+        PMenuItem { iconName: "upload"; text: qsTr("Upload files…"); onTriggered: uploadDialog.open() }
+        PMenuItem { iconName: "upload"; text: qsTr("Upload a folder…"); onTriggered: uploadFolderDialog.open() }
+        PMenuItem { iconName: "folder-plus"; text: qsTr("New folder…"); onTriggered: nameDialog.ask("mkdir", "") }
         MenuSeparator {}
-        MenuItem { text: qsTr("Copy path"); onTriggered: panel.files.copyPath("") }
-        MenuItem {
+        PMenuItem { iconName: "file"; text: qsTr("Copy path"); onTriggered: panel.files.copyPath("") }
+        PMenuItem {
+            iconName: "terminal"
             text: qsTr("Go here in the terminal")
             visible: panel.hasTerminal
             height: visible ? implicitHeight : 0
             onTriggered: { panel.files.changeTerminalFolder(""); panel.focusTerminal() }
         }
-        MenuItem { text: qsTr("Refresh"); onTriggered: panel.files.refresh() }
+        PMenuItem { iconName: "refresh"; text: qsTr("Refresh"); onTriggered: panel.files.refresh() }
     }
 
     FileDialog {

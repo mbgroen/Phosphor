@@ -190,6 +190,9 @@ qsTr("Advanced")]
                     required property int index
                     text: modelData
                     width: implicitWidth + 24
+                    // VoiceOver presses a tab as "toggle" on macOS; the default does nothing.
+                    Accessible.onPressAction: tabs.currentIndex = index
+                    Accessible.onToggleAction: tabs.currentIndex = index
                     font.pixelSize: PTheme.fontBody
                     contentItem: Text {
                         text: parent.text
