@@ -136,12 +136,14 @@ Rectangle {
     readonly property bool hasFiles: session !== null && session.proto !== "serial"
     readonly property var filesConn: !isTerminal && session ? session.filesSession : null
     // Whoever is asking to sign in: the session, the jump host it goes
-    // through, or the Files panel's SSH connection.
+    // through, the Files panel's SSH connection, or the jump host that goes through.
     readonly property var tunnelConn: session ? session.tunnelSession : null
     readonly property bool tunnelAsking: tunnelConn !== null && tunnelConn.status === "authenticating"
     readonly property bool filesAsking: filesConn !== null && filesConn.status === "authenticating"
-    readonly property var asker: tunnelAsking ? tunnelConn : filesAsking ? filesConn : session
-    readonly property string askStatus: (tunnelAsking || filesAsking) ? "authenticating" : status
+    readonly property var filesTunnel: filesConn ? filesConn.tunnelSession : null
+    readonly property bool filesTunnelAsking: filesTunnel !== null && filesTunnel.status === "authenticating"
+    readonly property var asker: tunnelAsking ? tunnelConn : filesTunnelAsking ? filesTunnel : filesAsking ? filesConn : session
+    readonly property string askStatus: (tunnelAsking || filesTunnelAsking || filesAsking) ? "authenticating" : status
     property real filesWidth: 420
     // An SSH session that has shown output keeps it on screen after it ends.
     readonly property bool keepTerminal: isTerminal && session.frameWidth > 0

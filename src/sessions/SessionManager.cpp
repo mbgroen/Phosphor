@@ -307,8 +307,8 @@ Session *SessionManager::openFiles(const QString &sessionId)
     connect(f, &Session::passwordToRemember, this, [this](const QString &id, const QString &, const QString &pw) {
         m_credentials->setPassword(id, pw);
     });
+    attachTunnel(f); // before QML sees it: tunnelSession is constant
     s->setFilesSession(f);
-    attachTunnel(f);
     f->start();
     return f;
 }
