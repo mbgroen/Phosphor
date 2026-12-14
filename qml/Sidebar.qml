@@ -26,6 +26,8 @@ Rectangle {
     signal settingsRequested()
     // The app menu (☰): every command, the same on every platform.
     signal menuRequested(Item item)
+    // A connection was dropped on another group: Main offers Undo.
+    signal movedToGroup(string connectionId, string from, string to)
 
     color: PTheme.sidebar
 
@@ -231,7 +233,13 @@ Rectangle {
                         anchors.fill: parent
                         keys: ["phosphor-connection"]
                         onDropped: (drop) => {
-                            Store.moveToGroup(drop.source.connectionId, groupItem.modelData.name)
+                            const id = drop.source.connectionId
+                            const from = Store.get(id).group || ""
+                            const to = groupItem.modelData.name
+                            if (from !== to) {
+                                Store.moveToGroup(id, to)
+                                sidebar.movedToGroup(id, from, to)
+                            }
                             drop.accept(Qt.MoveAction)
                         }
                     }

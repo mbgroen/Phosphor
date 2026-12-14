@@ -112,6 +112,13 @@ ApplicationWindow {
         select(ConnectionList.section)
     }
 
+    // After moving a connection to another group: say where, with Undo.
+    function offerUndoMove(connectionId, from, to) {
+        const name = Store.get(connectionId).name || ""
+        toast.show(to ? qsTr("Moved “%1” to %2").arg(name).arg(to) : qsTr("Took “%1” out of its group").arg(name),
+                   qsTr("Undo"), () => Store.moveToGroup(connectionId, from))
+    }
+
     // The session page you're looking at, for the app menu's Session part.
     function currentPage() {
         if (!showingSession) return null
@@ -209,6 +216,7 @@ ApplicationWindow {
         onNewRequested: { window.sidebarPeek = false; editor.create("vnc", window.selection.startsWith("group:") ? { group: window.selection.substring(6) } : null) }
         onSettingsRequested: { window.sidebarPeek = false; settings.open() }
         onMenuRequested: (item) => appMenu.popup(item, 0, item.height + 4)
+        onMovedToGroup: (id, from, to) => window.offerUndoMove(id, from, to)
 
         // A shadow along its edge while it lies over the session
         Rectangle {
@@ -247,6 +255,7 @@ ApplicationWindow {
             onExportConnections: (ids) => exportSheet.start(ids)
             onImportConnections: (file) => importSheet.openFile(file)
             onCommandRequested: (key) => window.runCommand(key)
+            onMovedToGroup: (id, from, to) => window.offerUndoMove(id, from, to)
             onRenameGroupRequested: (name) => { if (window.sidebarOverlay) window.sidebarPeek = true; sidebar.startRename(name) }
             onNewConnection: (proto, prefill) => {
                 const p = Object.assign({}, prefill || {})
@@ -447,29 +456,51 @@ ApplicationWindow {
     }
 
     // A short confirmation at the bottom of the window.
+    // With an action (Undo), it stays a little longer and has a button.
     Rectangle {
         id: toast
         property string message
-        function show(text) { message = text; opacity = 1; toastTimer.restart() }
+        property string actionText: ""
+        property var action: null
+        function show(text, actionLabel, fn) {
+            message = text
+            actionText = actionLabel || ""
+            action = fn || null
+            opacity = 1
+            toastTimer.interval = action ? 6000 : 3500
+            toastTimer.restart()
+        }
         z: 10
         opacity: 0
         visible: opacity > 0
         anchors.horizontalCenter: content.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 28
-        width: Math.min(toastText.implicitWidth + 32, content.width - 40)
+        width: Math.min(toastText.implicitWidth + 32 + (toastAction.visible ? toastAction.width + 12 : 0), content.width - 40)
         height: 38
         radius: 19
         color: PTheme.toast
         Behavior on opacity { NumberAnimation { duration: 180 } }
         Text {
             id: toastText
-            anchors.centerIn: parent
-            width: Math.min(implicitWidth, parent.width - 32)
+            anchors.verticalCenter: parent.verticalCenter
+            x: 16
+            width: Math.min(implicitWidth, parent.width - 32 - (toastAction.visible ? toastAction.width + 12 : 0))
             elide: Text.ElideMiddle
             text: toast.message
             font.pixelSize: PTheme.fontBody
             color: "#FFFFFF"
+        }
+        PButton {
+            id: toastAction
+            visible: toast.actionText !== ""
+            anchors.right: parent.right
+            anchors.rightMargin: 6
+            anchors.verticalCenter: parent.verticalCenter
+            kind: "link"
+            tint: PTheme.glow
+            text: toast.actionText
+            onClicked: { const f = toast.action; toast.opacity = 0; toast.action = null; if (f) f() }
         }
         Timer { id: toastTimer; interval: 3500; onTriggered: toast.opacity = 0 }
     }

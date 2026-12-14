@@ -17,6 +17,8 @@ Rectangle {
     signal renameGroupRequested(string name)
     // A command typed in the bar ("settings", "log", …); Main runs it.
     signal commandRequested(string key)
+    // A connection went to another group: Main offers Undo.
+    signal movedToGroup(string connectionId, string from, string to)
 
     // What the bar can do besides finding and connecting. Words are what
     // you might type; matching is on the start of any of them.
@@ -120,7 +122,10 @@ Rectangle {
                 Store.moveToGroup(connectionId, g)
                 page.renameGroupRequested(g)
             } else {
+                const from = Store.get(connectionId).group || ""
+                if (from === group) return
                 Store.moveToGroup(connectionId, group)
+                page.movedToGroup(connectionId, from, group)
             }
         })
     }
