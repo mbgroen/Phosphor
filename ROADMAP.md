@@ -182,6 +182,22 @@ Two small fixes in the session toolbar:
 - **Terminal toolbar without Copy and Paste.** They're in the right-click
   menu and on the usual keys.
 
+## 1.0.0 (released)
+
+- **Move around a zoomed-in screen.** Pan by pointing at the window's edges,
+  an overview map, panning with the keyboard, and ⌥⌘0 (Ctrl+Alt+0) to switch
+  between Fit and zoomed in.
+- **Zoom that works with every RDP server.** It enlarges the picture; Windows
+  can draw everything larger itself instead (Display › Zoom in the editor).
+- **Files beside RDP and SPICE** as well as VNC, over SSH, and through a jump
+  host when the session uses one.
+- **A tidier window.** No ☰ menu: Export sits next to Import, the zoom
+  switches are in the zoom menu, and menus have icons.
+- **The same look everywhere.** Inter and JetBrains Mono come with Phosphor;
+  readable contrast in light and dark.
+- **Keyboard and screen readers** work on the home screen, sidebar, toolbars
+  and editor.
+
 ## Later
 
 ### Getting there
