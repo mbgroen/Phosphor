@@ -70,6 +70,30 @@ Rectangle {
 
     function focusSearch() { command.forceActiveFocus(); command.selectAll() }
 
+    // Keyboard on the cards or the list: arrow keys move (the view does
+    // that), Return connects, Space stars, the Menu key, Shift+F10 or
+    // ⌘⌫ opens the connection's menu, Escape goes back to the bar, and Up
+    // from the first one too.
+    function viewKeys(view, e) {
+        const item = view.currentItem
+        if (!item) return
+        if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) { page.connect(item.connectionId); e.accepted = true }
+        else if (e.key === Qt.Key_Space) { Store.toggleFavorite(item.connectionId); e.accepted = true }
+        else if (e.key === Qt.Key_Menu || (e.key === Qt.Key_F10 && (e.modifiers & Qt.ShiftModifier))
+                 || (e.key === Qt.Key_Backspace && (e.modifiers & (Qt.MetaModifier | Qt.ControlModifier)))
+                 || e.key === Qt.Key_Delete) {
+            page.showMenu(item.connectionId, item.favorite, item, 16, 16); e.accepted = true
+        }
+        else if (e.key === Qt.Key_Escape) { focusSearch(); e.accepted = true }
+        else if (e.key === Qt.Key_Up && (view === list ? view.currentIndex === 0 : view.currentIndex < grid.columns)) { focusSearch(); e.accepted = true }
+    }
+    function focusConnections() {
+        const v = cards ? grid : list
+        if (v.count === 0) return
+        if (v.currentIndex < 0) v.currentIndex = 0
+        v.forceActiveFocus()
+    }
+
     function connect(connectionId) {
         const sid = Sessions.open(connectionId)
         if (sid) page.openSession(sid)
@@ -251,6 +275,14 @@ Rectangle {
                                     size: 15
                                     color: parent.on ? PTheme.accent : PTheme.textTertiary
                                 }
+                                activeFocusOnTab: true
+                                Accessible.role: Accessible.RadioButton
+                                Accessible.name: modelData.t
+                                Accessible.checked: on
+                                Accessible.onPressAction: Prefs.view = modelData.k
+                                Keys.onReturnPressed: Prefs.view = modelData.k
+                                Keys.onSpacePressed: Prefs.view = modelData.k
+                                FocusRing { shown: parent.activeFocus; gap: 0; cornerRadius: 6 }
                                 MouseArea {
                                     id: viewMouse
                                     anchors.fill: parent
@@ -315,6 +347,8 @@ Rectangle {
                 Accessible.name: qsTr("Search connections, type an address to connect, or a command")
                 onAccepted: page.commit()
                 Keys.onEscapePressed: { text = ""; focus = false }
+                // Down: into the connections, to move with the arrow keys.
+                Keys.onDownPressed: page.focusConnections()
             }
             Binding { // keep the list filtered by what's typed
                 target: ConnectionList
@@ -453,6 +487,11 @@ Rectangle {
         model: ConnectionList
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar {}
+        activeFocusOnTab: true
+        keyNavigationEnabled: true
+        Keys.onPressed: (e) => page.viewKeys(grid, e)
+        Accessible.role: Accessible.List
+        Accessible.name: page.title
         readonly property int columns: Math.max(1, Math.floor(width / 250))
         cellWidth: Math.floor(width / columns)
         cellHeight: Math.round((cellWidth - 16) * 0.58) + 92
@@ -460,6 +499,7 @@ Rectangle {
             width: grid.cellWidth
             height: grid.cellHeight
             topMatch: page.query.length > 0 && index === 0
+            focused: GridView.isCurrentItem && grid.activeFocus
             onActivated: page.connect(connectionId)
             onMenuRequested: (item, x, y) => page.showMenu(connectionId, favorite, item, x, y)
         }
@@ -482,9 +522,15 @@ Rectangle {
         model: ConnectionList
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar {}
+        activeFocusOnTab: true
+        keyNavigationEnabled: true
+        Keys.onPressed: (e) => page.viewKeys(list, e)
+        Accessible.role: Accessible.List
+        Accessible.name: page.title
         delegate: ConnectionRow {
             width: list.width
             topMatch: page.query.length > 0 && index === 0
+            focused: ListView.isCurrentItem && list.activeFocus
             onActivated: page.connect(connectionId)
             onEditRequested: page.editConnection(connectionId)
             onMenuRequested: (item, x, y) => page.showMenu(connectionId, favorite, item, x, y)
@@ -607,6 +653,13 @@ Rectangle {
         width: 30; height: 30
         radius: PTheme.radius
         color: ibMouse.containsMouse ? PTheme.rowHover : "transparent"
+        activeFocusOnTab: true
+        Accessible.role: Accessible.Button
+        Accessible.name: tip
+        Accessible.onPressAction: ib.clicked()
+        Keys.onReturnPressed: ib.clicked()
+        Keys.onSpacePressed: ib.clicked()
+        FocusRing { shown: ib.activeFocus; gap: 0 }
         PIcon { anchors.centerIn: parent; name: ib.iconName; size: 17; color: PTheme.textSecondary }
         MouseArea { id: ibMouse; anchors.fill: parent; hoverEnabled: true; onClicked: ib.clicked() }
         ToolTip.visible: ibMouse.containsMouse
@@ -661,6 +714,15 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
             }
         }
+        activeFocusOnTab: true
+        Accessible.role: Accessible.Button
+        Accessible.name: chip.text + (chip.count >= 0 ? ", " + chip.count : "")
+        Accessible.checkable: true
+        Accessible.checked: chip.on
+        Accessible.onPressAction: chip.clicked()
+        Keys.onReturnPressed: chip.clicked()
+        Keys.onSpacePressed: chip.clicked()
+        FocusRing { shown: chip.activeFocus; gap: 1; cornerRadius: chip.radius }
         MouseArea { id: chipMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: chip.clicked() }
     }
 

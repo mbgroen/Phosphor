@@ -134,8 +134,8 @@ Rectangle {
             id: navButtons
             x: 2
             anchors.verticalCenter: parent.verticalCenter
-            PanelIcon { width: 26; height: 26; iconSize: 15; iconName: "up"; tip: qsTr("Enclosing folder"); enabled: panel.files && panel.files.path !== "/"; onClicked: panel.files.up() }
-            PanelIcon { width: 26; height: 26; iconSize: 15; iconName: "home"; tip: qsTr("Home folder"); onClicked: panel.files.goHome() }
+            PanelIcon { width: 28; height: 28; iconSize: 15; iconName: "up"; tip: qsTr("Enclosing folder"); enabled: panel.files && panel.files.path !== "/"; onClicked: panel.files.up() }
+            PanelIcon { width: 28; height: 28; iconSize: 15; iconName: "home"; tip: qsTr("Home folder"); onClicked: panel.files.goHome() }
         }
         TextInput {
             id: pathInput
@@ -199,7 +199,7 @@ Rectangle {
             anchors.right: parent.right
             anchors.top: parent.top
             anchors.margins: 3
-            width: 24; height: 24; iconSize: 12
+            width: 28; height: 28; iconSize: 14
             iconName: "close"
             onClicked: panel.files.clearError()
         }
@@ -495,7 +495,7 @@ Rectangle {
                     anchors.right: parent.right
                     anchors.rightMargin: 8
                     y: 8
-                    width: 26; height: 26; iconSize: tr.active ? 12 : 15
+                    width: 28; height: 28; iconSize: tr.active ? 13 : 15
                     iconName: tr.active ? "close" : "search"
                     visible: tr.active || (tr.state === "done")
                     tip: tr.active ? qsTr("Cancel") : (tr.upload ? qsTr("Show the original") : (Qt.platform.os === "osx" ? qsTr("Show in Finder") : Qt.platform.os === "windows" ? qsTr("Show in Explorer") : qsTr("Show in folder")))
@@ -712,6 +712,13 @@ Rectangle {
         opacity: enabled ? 1 : 0.35
         color: checked ? Qt.alpha(PTheme.accent, 0.16) : (piMouse.containsMouse ? PTheme.chromeHover : "transparent")
         PIcon { anchors.centerIn: parent; name: pi.iconName; size: pi.iconSize; color: pi.checked ? PTheme.glow : PTheme.chromeTextSecondary }
+        activeFocusOnTab: enabled
+        Accessible.role: Accessible.Button
+        Accessible.name: pi.tip
+        Accessible.onPressAction: pi.clicked()
+        Keys.onReturnPressed: pi.clicked()
+        Keys.onSpacePressed: pi.clicked()
+        FocusRing { shown: pi.activeFocus; gap: 0; cornerRadius: 6 }
         MouseArea { id: piMouse; anchors.fill: parent; hoverEnabled: true; onClicked: pi.clicked() }
         ToolTip.visible: piMouse.containsMouse && pi.tip !== ""
         ToolTip.delay: 500

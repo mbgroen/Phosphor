@@ -1369,6 +1369,13 @@ Rectangle {
             size: 19
             color: tool.checked ? PTheme.glow : PTheme.chromeTextSecondary
         }
+        Accessible.role: Accessible.Button
+        Accessible.name: tip
+        Accessible.checkable: checked
+        Accessible.onPressAction: tool.clicked()
+        Keys.onReturnPressed: tool.clicked()
+        Keys.onSpacePressed: tool.clicked()
+        FocusRing { shown: tool.activeFocus; gap: 0; cornerRadius: 6 }
         MouseArea {
             id: toolMouse
             anchors.fill: parent

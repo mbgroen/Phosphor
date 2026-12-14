@@ -18,7 +18,17 @@ Item {
     required property string reachable
     required property string preview
     property bool topMatch: false
+    // The keyboard is on this card (arrow keys in the grid).
+    property bool focused: false
     signal activated()
+
+    Accessible.role: Accessible.ListItem
+    Accessible.name: card.name + ", " + card.proto.toUpperCase() + ", "
+                     + (card.live ? qsTr("live now") : card.reachable === "online" ? qsTr("online")
+                        : card.reachable === "offline" ? qsTr("offline") : "")
+                     + (card.favorite ? ", " + qsTr("favorite") : "")
+    Accessible.description: (card.userLabel ? card.userLabel + "@" : "") + card.serverLabel
+    Accessible.onPressAction: card.activated()
     signal menuRequested(Item item, real x, real y)
 
     readonly property bool live: Sessions.count >= 0 && Sessions.isOpen(connectionId)
@@ -33,6 +43,7 @@ Item {
         border.color: card.topMatch || card.hovered ? PTheme.accent : PTheme.border
         border.width: card.topMatch ? 1.5 : 1
         Behavior on border.color { ColorAnimation { duration: 120 } }
+        FocusRing { shown: card.focused; cornerRadius: PTheme.radiusLarge; gap: 1 }
 
         // Screen
         Rectangle {
@@ -223,8 +234,10 @@ Item {
                 anchors.right: parent.right
                 anchors.rightMargin: 8
                 y: 10
-                width: 28; height: 24
+                width: 28; height: 28
                 radius: 6
+                Accessible.role: Accessible.ButtonMenu
+                Accessible.name: qsTr("More for %1").arg(card.name)
                 color: moreMouse.containsMouse ? PTheme.rowHover : "transparent"
                 PIcon { anchors.centerIn: parent; name: "more"; size: 16; color: PTheme.textSecondary }
                 MouseArea {
@@ -291,8 +304,9 @@ Item {
             onPressed: (m) => { dragged = false; ghost.place(infoMouse, m.x, m.y) }
             onReleased: ghost.finish(true)
             onCanceled: ghost.finish(false)
-            onClicked: (m) => { if (!dragged && m.button === Qt.RightButton) card.menuRequested(info, m.x, m.y) }
-            onDoubleClicked: card.activated()
+            cursorShape: Qt.PointingHandCursor
+            // One click connects here too, the same as on the picture.
+            onClicked: (m) => { if (dragged) return; m.button === Qt.RightButton ? card.menuRequested(info, m.x, m.y) : card.activated() }
         }
     }
 
