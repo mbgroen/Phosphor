@@ -418,9 +418,10 @@ bool RemoteView::event(QEvent *e)
 void RemoteView::reportViewport()
 {
     if (!m_session || m_thumbnail || width() <= 0 || height() <= 0) return;
-    // In fit mode the view is the window area; at 1:1 the Flickable makes us
-    // as large as the remote screen, so there's nothing to report.
-    if (!m_session->scaleToFit()) return;
+    // In fit mode the view is the window area; zoomed in, the Flickable makes
+    // us as large as the remote screen, so there's nothing to report. Except
+    // once: a session that opens zoomed in still starts at the window's size.
+    if (!m_session->scaleToFit() && !m_lastViewport.isEmpty()) return;
     const qreal dpr = window() ? window()->effectiveDevicePixelRatio() : 1.0;
     const QSize px(qRound(width() * dpr), qRound(height() * dpr));
     if (px == m_lastViewport) return;
