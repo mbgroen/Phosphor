@@ -173,6 +173,7 @@ qt_add_qml_module(Phosphor
         icons/split.svg
         icons/export.svg
         icons/chevron.svg
+        icons/check.svg
 )
 
 # Phosphor's own fonts, so it looks the same on every platform: any .ttf or

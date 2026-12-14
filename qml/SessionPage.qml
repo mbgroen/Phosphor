@@ -473,7 +473,9 @@ Rectangle {
                 onClicked: moreMenu.popup(moreButton, 0, moreButton.height + 4)
                 Menu {
                     id: moreMenu
-                    MenuItem {
+                    delegate: PMenuItem {}
+                    PMenuItem {
+                        iconName: "eye"
                         text: qsTr("View Only")
                         visible: !page.isTerminal
                         height: visible ? implicitHeight : 0
@@ -482,7 +484,8 @@ Rectangle {
                         enabled: page.status === "connected"
                         onTriggered: page.toggleViewOnly()
                     }
-                    MenuItem {
+                    PMenuItem {
+                        iconName: "ctrl-alt-del"
                         text: qsTr("Send Ctrl+Alt+Del")
                         visible: !page.isTerminal
                         height: visible ? implicitHeight : 0
@@ -490,6 +493,7 @@ Rectangle {
                         onTriggered: page.session.sendCtrlAltDel()
                     }
                     PMenuItem {
+                        iconName: "textsize"
                         text: qsTr("Larger Text")
                         keys: PTheme.keys("⌘+", "Ctrl+Shift++")
                         visible: page.isTerminal
@@ -497,6 +501,7 @@ Rectangle {
                         onTriggered: { term.fontSize = Math.min(28, term.fontSize + 1); term.forceActiveFocus() }
                     }
                     PMenuItem {
+                        iconName: "textsize"
                         text: qsTr("Smaller Text")
                         keys: PTheme.keys("⌘−", "Ctrl+Shift+−")
                         visible: page.isTerminal
@@ -504,7 +509,8 @@ Rectangle {
                         onTriggered: { term.fontSize = Math.max(9, term.fontSize - 1); term.forceActiveFocus() }
                     }
                     MenuSeparator {}
-                    MenuItem {
+                    PMenuItem {
+                        iconName: "record"
                         text: recorder.recording ? qsTr("Stop Recording")
                               : page.isTerminal ? qsTr("Record Session") : qsTr("Record Session as Video")
                         visible: page.session !== null && (page.isTerminal || recorder.videoAvailable)
@@ -514,6 +520,7 @@ Rectangle {
                     }
                     Menu {
                         id: besideMenu
+                        property string iconName: "split"
                         title: qsTr("Side by Side With")
                         enabled: Sessions.count > 1 && !page.inSplit
                         Repeater {
@@ -529,7 +536,8 @@ Rectangle {
                             }
                         }
                     }
-                    MenuItem {
+                    PMenuItem {
+                        iconName: "split"
                         text: qsTr("Show Only This Session")
                         visible: page.inSplit
                         height: visible ? implicitHeight : 0
