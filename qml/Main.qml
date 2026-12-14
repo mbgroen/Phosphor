@@ -336,8 +336,6 @@ ApplicationWindow {
 
     SettingsPanel {
         id: settings
-        onExportRequested: { settings.close(); exportSheet.start([]) }
-        onImportRequested: { settings.close(); importDialog.open() }
     }
 
     // ---- Moving connections between computers (.phr files) ----

@@ -5,8 +5,6 @@ import QtQuick.Dialogs
 // Settings: appearance, moving connections, screen previews, updates and about.
 Popup {
     id: panel
-    signal importRequested()
-    signal exportRequested()
     property bool advanced: false
     modal: true
     dim: true
@@ -116,34 +114,19 @@ Popup {
                     }
                 }
 
-                // Moving connections to another computer
+                // Connections on more than one computer
                 Column {
                     width: parent.width
                     spacing: 6
                     Label2 { text: qsTr("Connections") }
+                    // Keep them the same everywhere, through a shared folder.
                     Text {
                         width: parent.width
-                        wrapMode: Text.WordWrap
-                        text: qsTr("Copy connections to another computer, or share them: export them to a file, then import it there. Passwords are left out unless you protect them with a password.")
-                        font.pixelSize: PTheme.fontBody
-                        color: PTheme.textSecondary
-                    }
-                    Row {
-                        topPadding: 4
-                        spacing: 8
-                        PButton { iconName: "upload"; text: qsTr("Export…"); enabled: Store.count > 0; onClicked: panel.exportRequested() }
-                        PButton { iconName: "download"; text: qsTr("Import…"); onClicked: panel.importRequested() }
-                    }
-
-                    // Or keep them the same everywhere, through a shared folder.
-                    Text {
-                        width: parent.width
-                        topPadding: 8
                         wrapMode: Text.WordWrap
                         textFormat: Text.StyledText
                         text: Sync.enabled
                               ? qsTr("Kept in sync with your other computers through <b>%1</b>. Passwords stay on each computer.").arg(Sync.folderName)
-                              : qsTr("Or keep them the same on all your computers, through a folder they share, such as iCloud Drive or Dropbox. Passwords stay on each computer.")
+                              : qsTr("Keep your connections the same on all your computers, through a folder they share, such as iCloud Drive or Dropbox. Passwords stay on each computer.")
                         font.pixelSize: PTheme.fontBody
                         color: PTheme.textSecondary
                     }
