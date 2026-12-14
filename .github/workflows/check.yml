@@ -1,0 +1,31 @@
+# Pull requests into main: only checks that the version in CMakeLists.txt
+# reads correctly. The programs themselves are built for a release
+# (release.yml), not for every pull request.
+name: Check
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  version:
+    # The name is the required status check on main: keep it.
+    name: Check version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Read version from CMakeLists.txt
+        run: |
+          version=$(sed -n 's/^project(Phosphor VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          if ! echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::No version found in CMakeLists.txt."
+            exit 1
+          fi
+          echo "Version $version"
