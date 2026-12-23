@@ -1,4 +1,5 @@
 #include "VncRsaAes.h"
+#include "core/AbortableSocket.h"
 
 #include <QCryptographicHash>
 #include <QStringList>
@@ -437,6 +438,8 @@ bool socketPair(rfbSocket *a, rfbSocket *b)
 #else
     int fds[2];
     if (socketpair(AF_UNIX, SOCK_STREAM, 0, fds) != 0) return false;
+    preventSigPipe(fds[0]);
+    preventSigPipe(fds[1]);
     *a = fds[0];
     *b = fds[1];
     return true;
@@ -445,10 +448,27 @@ bool socketPair(rfbSocket *a, rfbSocket *b)
 
 namespace {
 
+// Either end may be gone by the time we write: libvncclient closes its end as
+// soon as the session ends, often in the middle of a picture.
+#ifdef MSG_NOSIGNAL
+constexpr int kSendFlags = MSG_NOSIGNAL;
+#else
+constexpr int kSendFlags = 0; // see preventSigPipe()
+#endif
+
+void shutdownBoth(rfbSocket s)
+{
+#ifdef _WIN32
+    shutdown(s, SD_BOTH);
+#else
+    shutdown(s, SHUT_RDWR);
+#endif
+}
+
 bool sendAll(rfbSocket s, const char *data, int n)
 {
     while (n > 0) {
-        const ssize_t_ w = send(s, data, n, 0);
+        const ssize_t_ w = send(s, data, n, kSendFlags);
         if (w > 0) { data += w; n -= int(w); continue; }
 #ifdef _WIN32
         if (w < 0 && WSAGetLastError() == WSAEWOULDBLOCK) {
@@ -485,8 +505,12 @@ Relay::Relay(rfbSocket server, QByteArray pending, std::unique_ptr<EaxChannel> i
 
 Relay::~Relay()
 {
-    // libvncclient closes its end in rfbClientCleanup; the relay notices and stops.
-    if (m_thread.joinable()) m_thread.join();
+    // libvncclient closed its end in rfbClientCleanup, so the relay stops; it
+    // may be waiting for the server to take something, so end that too.
+    if (m_thread.joinable()) {
+        shutdownBoth(m_server);
+        m_thread.join();
+    }
     if (m_relayEnd != RFB_INVALID_SOCKET) closeSock(m_relayEnd);
     if (m_server != RFB_INVALID_SOCKET) closeSock(m_server);
 }
@@ -542,11 +566,7 @@ void Relay::run()
         }
     }
     // Wake libvncclient up: it sees the connection close.
-#ifdef _WIN32
-    shutdown(m_relayEnd, SD_BOTH);
-#else
-    shutdown(m_relayEnd, SHUT_RDWR);
-#endif
+    shutdownBoth(m_relayEnd);
 }
 
 } // namespace VncRsaAes

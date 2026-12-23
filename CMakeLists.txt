@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(Phosphor VERSION 1.2.0 LANGUAGES C CXX)
+project(Phosphor VERSION 1.2.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -379,6 +379,19 @@ add_executable(phosphor-vnc-auth-test EXCLUDE_FROM_ALL
 target_include_directories(phosphor-vnc-auth-test PRIVATE src)
 target_link_libraries(phosphor-vnc-auth-test PRIVATE Qt6::Gui PkgConfig::VNCCLIENT PkgConfig::LIBCRYPTO)
 
+# Losing the VNC server and reconnecting: cmake --build build --target phosphor-vnc-reconnect-test
+# (tests/vnc_reconnect_test.sh runs it against wayvnc in Docker)
+add_executable(phosphor-vnc-reconnect-test EXCLUDE_FROM_ALL
+    tests/vnc_reconnect_test.cpp
+    src/sessions/Session.h src/sessions/Session.cpp
+    src/sessions/VncSession.h src/sessions/VncSession.cpp
+    src/sessions/VncCertificate.h src/sessions/VncCertificate.cpp
+    src/sessions/VncRsaAes.h src/sessions/VncRsaAes.cpp
+    src/core/AbortableSocket.h src/core/AbortableSocket.cpp
+)
+target_include_directories(phosphor-vnc-reconnect-test PRIVATE src)
+target_link_libraries(phosphor-vnc-reconnect-test PRIVATE Qt6::Gui PkgConfig::VNCCLIENT PkgConfig::LIBCRYPTO)
+
 # SPICE against QEMU: cmake --build build --target phosphor-spice-test
 # (tests/spice_test.sh runs it against a QEMU virtual machine in Docker)
 add_executable(phosphor-spice-test EXCLUDE_FROM_ALL
@@ -465,6 +478,7 @@ endif()
 add_executable(phosphor-eax-test EXCLUDE_FROM_ALL
     tests/eax_test.cpp
     src/sessions/VncRsaAes.h src/sessions/VncRsaAes.cpp
+    src/core/AbortableSocket.h src/core/AbortableSocket.cpp
 )
 target_include_directories(phosphor-eax-test PRIVATE src)
 target_link_libraries(phosphor-eax-test PRIVATE Qt6::Core PkgConfig::VNCCLIENT PkgConfig::LIBCRYPTO)
@@ -473,6 +487,7 @@ if(WIN32)
     # The RSA-AES relay uses Winsock directly (sockets, select).
     target_link_libraries(Phosphor PRIVATE ws2_32)
     target_link_libraries(phosphor-vnc-auth-test PRIVATE ws2_32)
+    target_link_libraries(phosphor-vnc-reconnect-test PRIVATE ws2_32)
     target_link_libraries(phosphor-eax-test PRIVATE ws2_32)
     target_link_libraries(phosphor-spice-test PRIVATE ws2_32)
 endif()
