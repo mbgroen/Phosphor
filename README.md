@@ -475,6 +475,11 @@ docker run -d --rm --name phosphor-wayvnc -p 127.0.0.1:5910:5900 phosphor-wayvnc
 cmake --build build --target phosphor-vnc-auth-test phosphor-eax-test
 tests/vnc_auth_test.sh
 
+# Losing the VNC server and reconnecting, against wayvnc in Docker (starts its
+# own containers from the image above)
+cmake --build build --target phosphor-vnc-reconnect-test
+tests/vnc_reconnect_test.sh
+
 # SPICE: QEMU machines in Docker, with a password, and the way Proxmox does
 # it (a .vv file, TLS with its own certificate authority, through a proxy)
 tests/spice_test.sh

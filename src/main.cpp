@@ -10,6 +10,10 @@
 #include <QQmlContext>
 #include <QQuickStyle>
 
+#ifndef Q_OS_WIN
+#include <csignal>
+#endif
+
 #include "core/SerialPorts.h"
 #include "core/Preferences.h"
 #include "core/ConnectionFilter.h"
@@ -82,6 +86,12 @@ private:
 
 int main(int argc, char *argv[])
 {
+#ifndef Q_OS_WIN
+    // A server that hangs up while a protocol library is writing to it must
+    // end that session, not Phosphor (see preventSigPipe()).
+    std::signal(SIGPIPE, SIG_IGN);
+#endif
+
     // On macOS, keep Ctrl as Ctrl and Cmd as Meta so they reach the remote
     // machine as the keys the user actually pressed.
     QCoreApplication::setAttribute(Qt::AA_MacDontSwapCtrlAndMeta);

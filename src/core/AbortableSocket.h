@@ -5,6 +5,13 @@
 #include <QString>
 #include <atomic>
 
+// Writing to a connection the other end has closed raises SIGPIPE on Unix,
+// which ends the app on the spot, without a crash report. Call this on a new
+// socket to get an ordinary write error instead. It covers macOS, whatever
+// library does the writing; Linux has no such socket option, so there main()
+// ignores the signal.
+void preventSigPipe(qintptr socket);
+
 // A TCP connection that the user can cut short at any moment.
 //
 // Protocol libraries (libvncclient, libssh) block in their own connect and

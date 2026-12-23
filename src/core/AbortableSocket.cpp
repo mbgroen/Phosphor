@@ -41,6 +41,16 @@ QString tr(const char *text) { return QCoreApplication::translate("AbortableSock
 
 } // namespace
 
+void preventSigPipe(qintptr socket)
+{
+#ifdef SO_NOSIGPIPE
+    const int on = 1;
+    setsockopt(Socket(socket), SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
+#else
+    Q_UNUSED(socket)
+#endif
+}
+
 qintptr AbortableSocket::connect(const QByteArray &host, int port, const std::atomic_bool &stop, QString *error,
                                  int timeoutMs)
 {
@@ -58,6 +68,7 @@ qintptr AbortableSocket::connect(const QByteArray &host, int port, const std::at
     for (addrinfo *a = res; a && !stop && result == kInvalid; a = a->ai_next) {
         const Socket s = socket(a->ai_family, a->ai_socktype, a->ai_protocol);
         if (s == kInvalid) continue;
+        preventSigPipe(qintptr(s));
         {
             QMutexLocker lock(&m_mutex);
             m_socket = qintptr(s);

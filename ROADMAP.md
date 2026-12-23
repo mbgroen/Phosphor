@@ -219,6 +219,18 @@ Two small fixes in the session toolbar:
   Finder stays green. Switching is instant. The Settings panel stays short
   enough to fit on a laptop screen.
 
+## 1.2.1 (released)
+
+- **No more crash when a VNC session ends in the middle of a picture**, for
+  example right after reconnecting to wayvnc.
+- **wayvnc desktops that change size** keep their connection, also when the
+  screen is scaled to fit.
+- **RSA-AES straight away.** Without a trusted certificate, automatic VNC
+  sign-in no longer starts a VeNCrypt handshake it would break off, which
+  could make wayvnc 0.9.1 crash.
+- **Reconnecting starts clean**: no leftover keystrokes or messages from the
+  previous connection.
+
 ## Later
 
 ### Getting there

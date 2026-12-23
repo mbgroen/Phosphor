@@ -13,6 +13,7 @@
 #include <QStandardPaths>
 #include <QPointer>
 #include <QRegularExpression>
+#include <QThread>
 
 #include <algorithm>
 #include <cstdarg>
@@ -132,6 +133,20 @@ QualityPreset presetFor(const QString &q)
 
 constexpr int kConnectTimeoutMs = 15000;
 
+bool isRsaAes(int t)
+{
+    return t == VncRsaAes::kRA2 || t == VncRsaAes::kRA2ne || t == VncRsaAes::kRA2_256 || t == VncRsaAes::kRA2ne_256;
+}
+
+// Whether libvncclient sends this kind of message (it quietly skips those a
+// server is said not to support).
+void allowMessage(rfbClient *client, int type, bool allow)
+{
+    uint8_t &bits = client->supportedMessages.client2server[type / 8];
+    const uint8_t bit = uint8_t(1 << (type % 8));
+    bits = allow ? bits | bit : bits & ~bit;
+}
+
 // The security types to allow for a sign-in method (Advanced tab), in the
 // order of preference. libvncclient still picks by the server's order.
 std::vector<uint32_t> authSchemesFor(const QString &method, bool allowNone)
@@ -198,6 +213,18 @@ void VncSession::start()
     m_askedForPassword = false;
     m_sentRsaCredentials = false;
     m_lastError.clear();
+    // Nothing of the previous connection may reach this one: not its late
+    // messages (post()), nor input it didn't get round to sending, nor the
+    // size it asked for (the server may be back at its own size).
+    ++m_attempt;
+    {
+        QMutexLocker lock(&m_inputMutex);
+        m_input.clear();
+    }
+    m_requested = QSize();
+    m_dirty = QRect();
+    m_pinnedCert.clear();
+    m_onceCertFile.clear();
     if (holdForTunnel()) return;
     setStatus(Status::Connecting, tr("Connecting to %1…").arg(host()));
     m_thread = std::thread([this] { run(); });
@@ -239,10 +266,9 @@ void VncSession::applySettings(rfbClient *client)
     const QVariantMap vnc = m_connection.value("vnc").toMap();
     const QualityPreset preset = presetFor(vnc.value("quality").toString());
 
-    static QByteArray encodings; // must outlive the client; one per process is fine
     const QString custom = vnc.value("encodings").toString().trimmed();
-    encodings = custom.isEmpty() ? QByteArray(preset.encodings) : custom.toLatin1();
-    client->appData.encodingsString = encodings.constData();
+    m_encodings = custom.isEmpty() ? QByteArray(preset.encodings) : custom.toLatin1();
+    client->appData.encodingsString = m_encodings.constData();
 
     const int compress = vnc.value("compressLevel").toInt();
     client->appData.compressLevel = compress >= 0 ? compress : preset.compress;
@@ -272,11 +298,8 @@ void VncSession::run()
     // first type in the server's list that we allow. If the server offers
     // nothing else, the second attempt allows it.
     bool allowNone = !automatic;
-    // VeNCrypt and TLS need a certificate we can check; home servers such as
-    // wayvnc on a Raspberry Pi use a self-signed one, which libvncclient
-    // refuses. They list VeNCrypt first but also offer RSA-AES, which checks
-    // the server's key the way RealVNC Viewer does, so automatic sign-in
-    // falls back to that.
+    // Cleared when a trusted certificate turned out not to work and the
+    // server also has RSA-AES.
     bool allowTls = true;
 
     // A certificate the user trusted before (VeNCrypt, see trustCertificate()).
@@ -287,6 +310,14 @@ void VncSession::run()
             m_pinnedCert = file;
         }
     }
+    // VeNCrypt and TLS need a certificate we can check; home servers such as
+    // wayvnc on a Raspberry Pi use a self-signed one, which libvncclient
+    // refuses halfway through the handshake. They list VeNCrypt first but also
+    // offer RSA-AES, which checks the server's key the way RealVNC Viewer
+    // does. So without a trusted certificate, automatic sign-in goes straight
+    // for that. (Hanging up on the handshake isn't harmless either: wayvnc
+    // 0.9.1 keeps half a client for each, and crashes on it later.)
+    m_preferRsaAes = automatic && m_pinnedCert.isEmpty();
     bool certAsked = false;
 
     rfbClient *client = nullptr;
@@ -295,6 +326,7 @@ void VncSession::run()
         m_noCommonType = false;
         m_selectedType = -1;
         m_certRefused = false;
+        m_wayvnc = false;
         client = rfbGetClient(8, 3, 4); // 32-bit RGBX
         rfbClientSetClientData(client, kTag, this);
         client->GetPassword = cbGetPassword;
@@ -329,10 +361,10 @@ void VncSession::run()
         if (sock != RFB_INVALID_SOCKET) {
             client->sock = sock;
             client->listenSpecified = TRUE;
-            QMetaObject::invokeMethod(this, [this] {
+            post([this] {
                 if (m_status == Status::Connecting)
                     setStatus(Status::Connecting, tr("Waiting for %1 to answer…").arg(host()));
-            }, Qt::QueuedConnection);
+            });
         }
 
         m_client = client;
@@ -351,12 +383,10 @@ void VncSession::run()
             m_lastError.clear();
             continue;
         }
-        const bool offersRsaAes = std::any_of(m_offeredTypes.cbegin(), m_offeredTypes.cend(), [](int t) {
-            return t == VncRsaAes::kRA2 || t == VncRsaAes::kRA2ne || t == VncRsaAes::kRA2_256 || t == VncRsaAes::kRA2ne_256;
-        });
+        const bool offersRsaAes = std::any_of(m_offeredTypes.cbegin(), m_offeredTypes.cend(), isRsaAes);
         if (!m_stop && automatic && allowTls && !m_authFailed && !m_sentRsaCredentials
             && (m_selectedType == rfbVeNCrypt || m_selectedType == rfbTLS) && offersRsaAes) {
-            allowTls = false; // VeNCrypt didn't work out; use RSA-AES
+            allowTls = false; // the trusted certificate didn't work out; use RSA-AES
             m_lastError.clear();
             continue;
         }
@@ -369,9 +399,9 @@ void VncSession::run()
         }
         QString outcome;
         const QString msg = classifyFailure(&outcome);
-        QMetaObject::invokeMethod(this, [this, msg, outcome] {
+        post([this, msg, outcome] {
             if (m_status != Status::Closed) setStatus(Status::Failed, msg, outcome);
-        }, Qt::QueuedConnection);
+        });
         if (!m_onceCertFile.isEmpty()) QFile::remove(m_onceCertFile);
         t_current = nullptr;
         return;
@@ -382,17 +412,14 @@ void VncSession::run()
     const QString desktop = QString::fromUtf8(client->desktopName ? client->desktopName : "");
     // Only Macs (Screen Sharing) offer Apple's sign-in method.
     const QString system = m_offeredTypes.contains(rfbARD) ? QStringLiteral("macOS") : QString();
-    QMetaObject::invokeMethod(this, [this, desktop, system] {
+    post([this, desktop, system] {
         m_serverName = desktop;
         m_detectedSystem = system;
         emit frameSizeChanged();
         setStatus(Status::Connected);
-    }, Qt::QueuedConnection);
+    });
 
-    bool lost = false;
-    m_screenZero = false;
-    if (m_resizeRemote && client->desktopName && qstrncmp(client->desktopName, "WayVNC", 6) == 0)
-        lost = !useDesktopSizeOnly(client);
+    bool lost = m_wayvnc && !sendWayvncEncodings(client);
     while (!m_stop && !lost) {
         drainInput(client);
         maybeResize(client);
@@ -410,11 +437,11 @@ void VncSession::run()
 
     if (lost && !m_stop) {
         const QString err = m_lastError;
-        QMetaObject::invokeMethod(this, [this, err] {
+        post([this, err] {
             setStatus(Status::Failed, tr("The connection to %1 was lost.").arg(host())
                       + (err.isEmpty() ? QString() : QStringLiteral("\n") + err),
                       QStringLiteral("lost"));
-        }, Qt::QueuedConnection);
+        });
     }
     if (!m_onceCertFile.isEmpty()) QFile::remove(m_onceCertFile);
     t_current = nullptr;
@@ -502,6 +529,11 @@ void VncSession::onLog(const QString &line, bool error)
 {
     if (line.isEmpty()) return;
     if (error) m_lastError = line;
+    // The server's list of sign-in methods comes next. (VeNCrypt has a list of
+    // its own later on, with the same message.)
+    static const QRegularExpression typeCount(QStringLiteral("^We have (\\d+) security types to read"));
+    if (m_preferRsaAes && m_client && m_offeredTypes.isEmpty())
+        if (const auto m = typeCount.match(line); m.hasMatch()) preferRsaAes(m_client, m.captured(1).toInt());
     // Which sign-in methods the server offered, and whether none of them was
     // one we allow (libvncclient reports both only as information).
     static const QRegularExpression offered(QStringLiteral("Received security type (\\d+)"));
@@ -524,6 +556,35 @@ void VncSession::onLog(const QString &line, bool error)
     qDebug("[vnc %s] %s", qPrintable(host()), qPrintable(line));
 }
 
+// libvncclient takes the first method in the server's list that we allow,
+// before it has read the rest. So look ahead at the whole list (it's in
+// libvncclient's buffer, or about to arrive), and when it has RSA-AES, take
+// VeNCrypt and TLS off the methods we allow.
+void VncSession::preferRsaAes(rfbClient *client, int count)
+{
+    char types[256];
+    count = qMin(count, int(sizeof types));
+    int have = qMin(count, int(client->buffered));
+    std::memcpy(types, client->bufoutptr, size_t(have));
+    const int buffered = have;
+    while (have < count && !m_stop) {
+        fd_set rfds;
+        FD_ZERO(&rfds);
+        FD_SET(client->sock, &rfds);
+        timeval tv{0, 200 * 1000};
+        if (select(int(client->sock) + 1, &rfds, nullptr, nullptr, &tv) <= 0) continue;
+        const int n = int(recv(client->sock, types + buffered, count - buffered, MSG_PEEK));
+        if (n <= 0) return; // hung up: libvncclient finds out next
+        if (buffered + n == have) QThread::msleep(10); // nothing new yet
+        have = buffered + n;
+    }
+    if (std::none_of(types, types + have, [](char t) { return isRsaAes(uchar(t)); })) return;
+    uint32_t *out = client->clientAuthSchemes;
+    for (const uint32_t *in = out; *in; ++in)
+        if (*in != rfbVeNCrypt && *in != rfbTLS) *out++ = *in;
+    *out = 0;
+}
+
 bool VncSession::waitForCredentials(bool needUser)
 {
     {
@@ -532,10 +593,10 @@ bool VncSession::waitForCredentials(bool needUser)
         m_credCancelled = false;
         m_needUsername = needUser;
     }
-    QMetaObject::invokeMethod(this, [this] {
+    post([this] {
         setStatus(Status::Authenticating, tr("Sign in to %1").arg(host()));
         emit credentialsRequested();
-    }, Qt::QueuedConnection);
+    });
 
     QMutexLocker lock(&m_credMutex);
     while (!m_credReady && !m_credCancelled && !m_stop)
@@ -606,6 +667,13 @@ void *VncSession::onGetCredential(int type)
 bool VncSession::onMallocFramebuffer(rfbClient *client)
 {
     const int w = client->width, h = client->height;
+    // Called for the first time while signing in, just before libvncclient
+    // sends its encodings: for wayvnc, sendWayvncEncodings() does that.
+    if (!m_wayvnc && client->desktopName && qstrncmp(client->desktopName, "WayVNC", 6) == 0) {
+        m_wayvnc = true;
+        allowMessage(client, rfbSetEncodings, false);
+        allowMessage(client, rfbFramebufferUpdateRequest, false);
+    }
     {
         QMutexLocker lock(&m_frameMutex);
         m_frame = QImage(w, h, QImage::Format_RGBX8888);
@@ -613,10 +681,10 @@ bool VncSession::onMallocFramebuffer(rfbClient *client)
         // libvncclient draws straight into our QImage's pixels.
         client->frameBuffer = m_frame.bits();
     }
-    QMetaObject::invokeMethod(this, [this, w, h] {
+    post([this, w, h] {
         m_frameSize = QSize(w, h);
         emit frameSizeChanged();
-    }, Qt::QueuedConnection);
+    });
     return true;
 }
 
@@ -745,7 +813,7 @@ void VncSession::maybeResize(rfbClient *client)
     // libvncclient keeps the server's screen layout once the server has sent
     // one (ExtendedDesktopSize). Servers that never do can't be resized:
     // their picture is scaled to fit instead.
-    if ((client->screen.width == 0 || client->screen.height == 0) && !m_screenZero) return;
+    if ((client->screen.width == 0 || client->screen.height == 0) && !m_wayvnc) return;
     QSize viewport;
     qreal dpr = 1.0;
     qint64 changedAt = 0;
@@ -776,7 +844,7 @@ void VncSession::maybeResize(rfbClient *client)
     msg.height = rfbClientSwap16IfLE(uint16_t(want.height()));
     msg.numberOfScreens = 1;
     rfbExtDesktopScreen screen{};
-    screen.id = m_screenZero ? 0 : client->screen.id; // as the server sent it, already in its byte order
+    screen.id = m_wayvnc ? 0 : client->screen.id; // as the server sent it, already in its byte order
     screen.x = 0;
     screen.y = 0;
     screen.width = msg.width;
@@ -791,15 +859,19 @@ void VncSession::maybeResize(rfbClient *client)
     WriteToRFBServer(client, buf, sizeof buf);
 }
 
-// wayvnc can follow the window, but numbers its one screen 0. libvncclient
-// 0.9.15 (fixed after it, not yet released) takes a screen numbered 0 for
-// no screen at all: it never learns the layout, and ignores the new size
-// when the desktop changes. So for wayvnc, send the encodings again
-// without ExtendedDesktopSize: wayvnc then reports a new size the older
-// way (DesktopSize), which libvncclient does follow, and still accepts
-// SetDesktopSize for screen 0. The same list libvncclient sends, minus that.
-bool VncSession::useDesktopSizeOnly(rfbClient *client)
+// wayvnc numbers its one screen 0. libvncclient 0.9.15 (fixed after it, not
+// yet released) takes a screen numbered 0 for no screen at all: it never
+// learns the layout, and ignores the new size when the desktop changes, so
+// the next picture doesn't fit and the session ends ("Rect too large"). So
+// for wayvnc, libvncclient doesn't send its encodings (onMallocFramebuffer())
+// and we send them, without ExtendedDesktopSize: wayvnc then reports a new
+// size the older way (DesktopSize), which libvncclient does follow, and still
+// accepts SetDesktopSize for screen 0. The same list libvncclient sends,
+// minus that. Then ask for the first picture, which waited for this.
+bool VncSession::sendWayvncEncodings(rfbClient *client)
 {
+    allowMessage(client, rfbSetEncodings, true);
+    allowMessage(client, rfbFramebufferUpdateRequest, true);
     std::vector<uint32_t> encs;
     auto add = [&](uint32_t e) { encs.push_back(rfbClientSwap32IfLE(e)); };
     bool compress = false, quality = false, lastRect = false;
@@ -857,10 +929,9 @@ bool VncSession::useDesktopSizeOnly(rfbClient *client)
     se->pad = 0;
     se->nEncodings = rfbClientSwap16IfLE(uint16_t(encs.size()));
     std::memcpy(msg.data() + sz_rfbSetEncodingsMsg, encs.data(), encs.size() * 4);
-    rfbClientLog("wayvnc: following the window with DesktopSize\n");
-    if (!WriteToRFBServer(client, msg.data(), unsigned(msg.size()))) return false;
-    m_screenZero = true;
-    return true;
+    rfbClientLog("wayvnc: following its size with DesktopSize\n");
+    return WriteToRFBServer(client, msg.data(), unsigned(msg.size()))
+        && SendFramebufferUpdateRequest(client, 0, 0, client->width, client->height, FALSE);
 }
 
 // ---------------------------------------------------------------- RSA-AES
@@ -972,12 +1043,12 @@ int VncSession::askTrust(const QVariantMap &info)
         m_keyDecision = 0;
         m_credCancelled = false;
     }
-    QMetaObject::invokeMethod(this, [this, info] {
+    post([this, info] {
         m_certificate = info;
         m_prompt = QStringLiteral("certificate");
         setStatus(Status::Authenticating, tr("Check the identity of %1").arg(host()));
         emit certificateRequested();
-    }, Qt::QueuedConnection);
+    });
 
     QMutexLocker lock(&m_credMutex);
     while (!m_keyAnswered && !m_credCancelled && !m_stop)
