@@ -30,9 +30,10 @@ that follows its size, with the clipboard shared and files a drag away.
   in the system keychain (macOS Keychain, Windows Credential Manager, or the
   Secret Service on Linux). The only other request it makes is a daily look
   at GitHub for a new version, which sends nothing about you (turn it off in
-  Settings).
+  Settings; the `.deb` packages don't do it at all).
 - **Nothing to install first.** Every download carries all the libraries it
-  needs, so it runs on a clean machine.
+  needs, so it runs on a clean machine. (The `.deb` packages instead use
+  Debian's own libraries, which apt installs with them.)
 - **It works out the details.** Phosphor finds the computers on your network
   that you can connect to, recognises what kind of computer each one is and
   picks the settings that suit it. Every choice can still be changed by hand,
@@ -61,6 +62,8 @@ Get the latest version from the [releases page](https://github.com/mbgroen/Phosp
 | macOS | `Phosphor-<version>-macOS-arm64.dmg` |
 | Windows | `Phosphor-<version>-windows-x64-setup.exe` (installer)<br>`Phosphor-<version>-windows-x64-portable.zip` (no install, runs from a folder or USB stick) |
 | Linux | `Phosphor-<version>-linux-x86_64.AppImage` |
+| Raspberry Pi OS (64-bit) and Debian 13 | `phosphor_<version>_arm64.deb` |
+| Debian 13 on a PC | `phosphor_<version>_amd64.deb` |
 
 `SHA256SUMS.txt` on the release page lists the checksum of every file.
 
@@ -73,7 +76,12 @@ your system asks once whether you trust them:
   saved passwords in the Keychain, updates keep that permission.
 - **Windows**: if SmartScreen says it protected your PC, click **More info**,
   then **Run anyway**.
-- **Linux**: make the file executable (`chmod +x Phosphor-*.AppImage`) and run
+- **Debian 13 "trixie" and Raspberry Pi OS based on it**: install the package
+  with `sudo apt install ./phosphor_<version>_<arch>.deb` (apt fetches the
+  libraries it needs). It's also meant for the Markt app of
+  [Lychee Desktop](https://github.com/mbgroen/LycheeDesktop). This package has
+  no update check of its own: updates come through apt.
+- **Linux (AppImage)**: make the file executable (`chmod +x Phosphor-*.AppImage`) and run
   it. Without FUSE 2 on your system, start it with `--appimage-extract-and-run`.
 
 ## Requirements
@@ -82,7 +90,7 @@ your system asks once whether you trust them:
 | --- | --- |
 | **macOS** | macOS 15 Sequoia or later, Apple silicon (M1 or newer) |
 | **Windows** | Windows 10 version 1809 or Windows 11, 64-bit (x64) |
-| **Linux** | x86_64 with glibc 2.35 or later (Ubuntu 22.04, Debian 12, Fedora 36 and newer), X11 or Wayland |
+| **Linux** | AppImage: x86_64 with glibc 2.35 or later (Ubuntu 22.04, Debian 12, Fedora 36 and newer), X11 or Wayland.<br>`.deb`: Debian 13 or Raspberry Pi OS based on it, 64-bit (arm64 or amd64), X11 or Wayland |
 | **Passwords** | Keychain on macOS and Credential Manager on Windows are built in. On Linux, a Secret Service keyring (GNOME Keyring or KWallet) must run to remember passwords. |
 | **Nearby** | Computers that announce themselves over Bonjour/mDNS on the same network. Works the same on all three systems; nothing extra to install. |
 | **Serial** | A USB serial adapter or console cable. On Linux your account must be in the `dialout` group (Phosphor tells you how if it isn't). |
@@ -425,9 +433,17 @@ scripts/build-linux-deps.sh /opt/phosphor-deps    # once; uses sudo for apt
 scripts/package-linux.sh /opt/phosphor-deps       # -> dist/Phosphor-<version>-linux-x86_64.AppImage
 ```
 
-On a distribution with recent packages (Arch, Fedora 42 and newer, Debian 13)
-you can build against the system libraries instead with the plain CMake
-commands from the macOS section.
+On a distribution with recent packages (Arch, Fedora 42 and newer) you can
+build against the system libraries instead with the plain CMake commands from
+the macOS section. On Debian 13 add `-DPHOSPHOR_DISTRO_PACKAGE=ON`.
+
+The `.deb` packages are built against Debian 13's own libraries, on Debian 13
+(or in a `debian:trixie` container):
+
+```bash
+scripts/package-deb.sh --install-deps             # -> dist/phosphor_<version>_<arch>.deb
+scripts/check-deb.sh dist/phosphor_*.deb          # in a fresh debian:trixie container
+```
 
 ### Windows
 

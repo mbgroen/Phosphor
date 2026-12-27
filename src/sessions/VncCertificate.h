@@ -37,4 +37,10 @@ bool fetchTls(qintptr socket, const std::atomic_bool &stop, Info *out, QString *
 // Where a trusted certificate is kept, by host:port.
 QString fileFor(const QString &hostPort);
 
+#ifdef PHOSPHOR_DISTRO_PACKAGE
+// A name the certificate in this PEM file is made out to (DNS name, else IP
+// address, else common name), for a libvncclient that checks it with GnuTLS.
+QByteArray nameIn(const QString &pemFile);
+#endif
+
 } // namespace VncCertificate
