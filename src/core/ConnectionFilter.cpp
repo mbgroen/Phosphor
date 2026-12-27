@@ -12,12 +12,22 @@ ConnectionFilter::ConnectionFilter(QObject *parent)
     connect(this, &QAbstractItemModel::layoutChanged, this, &ConnectionFilter::countChanged);
 }
 
+// Qt 6.9 and later want the change announced; Debian 13 has Qt 6.8.
+void ConnectionFilter::refilter()
+{
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+    beginFilterChange();
+    endFilterChange();
+#else
+    invalidateRowsFilter();
+#endif
+}
+
 void ConnectionFilter::setSection(const QString &s)
 {
     if (s == m_section) return;
     m_section = s;
-    beginFilterChange();
-    endFilterChange();
+    refilter();
     invalidate(); // sort order depends on the section
     emit sectionChanged();
     emit countChanged();
@@ -27,8 +37,7 @@ void ConnectionFilter::setProto(const QString &p)
 {
     if (p == m_proto) return;
     m_proto = p;
-    beginFilterChange();
-    endFilterChange();
+    refilter();
     emit protoChanged();
     emit countChanged();
 }
@@ -37,8 +46,7 @@ void ConnectionFilter::setSearch(const QString &s)
 {
     if (s == m_search) return;
     m_search = s;
-    beginFilterChange();
-    endFilterChange();
+    refilter();
     emit searchChanged();
     emit countChanged();
 }
@@ -47,8 +55,7 @@ void ConnectionFilter::setOnlineOnly(bool on)
 {
     if (on == m_onlineOnly) return;
     m_onlineOnly = on;
-    beginFilterChange();
-    endFilterChange();
+    refilter();
     emit onlineOnlyChanged();
     emit countChanged();
 }

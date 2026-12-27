@@ -28,6 +28,9 @@ class QNetworkReply;
 class Updater : public QObject
 {
     Q_OBJECT
+    // False in a distribution's package: updates come from the package
+    // manager, so nothing is checked or shown.
+    Q_PROPERTY(bool enabled READ enabled CONSTANT)
     Q_PROPERTY(bool autoCheck READ autoCheck WRITE setAutoCheck NOTIFY autoCheckChanged)
     // "idle", "checking", "upToDate", "available" (newer version, not
     // downloaded: can't install here, or still to start), "downloading",
@@ -46,6 +49,14 @@ public:
     explicit Updater(QObject *parent = nullptr);
     ~Updater() override;
 
+    static constexpr bool enabled()
+    {
+#ifdef PHOSPHOR_DISTRO_PACKAGE
+        return false;
+#else
+        return true;
+#endif
+    }
     bool autoCheck() const { return m_autoCheck; }
     void setAutoCheck(bool on);
     QString state() const { return m_state; }

@@ -1,6 +1,7 @@
-# Builds the self-contained programs for macOS, Linux and Windows.
+# Builds the self-contained programs for macOS, Linux and Windows, and the
+# .deb packages for Debian 13 (64-bit Raspberry Pi and PC).
 #
-# - Publishing a GitHub release (tag vX.Y.Z) builds all three and attaches
+# - Publishing a GitHub release (tag vX.Y.Z) builds them all and attaches
 #   them to that release. The tag must match the version in CMakeLists.txt.
 # - "Run workflow" on the Actions tab builds them without a release; the
 #   files are then kept as workflow artifacts for a week.
@@ -205,10 +206,36 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # Built against Debian 13's own libraries, nothing bundled, and then
+  # installed on a bare Debian 13 to see that nothing is missing.
+  deb:
+    name: Debian 13 (${{ matrix.arch }} .deb)
+    needs: version
+    strategy:
+      matrix:
+        include:
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+          - arch: amd64
+            runner: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and package
+        run: docker run --rm -v "$PWD":/src -w /src debian:trixie scripts/package-deb.sh --install-deps
+      - name: Install on a bare Debian 13 and start
+        run: docker run --rm -v "$PWD":/src:ro -w /src debian:trixie scripts/check-deb.sh "dist/phosphor_${{ needs.version.outputs.version }}_${{ matrix.arch }}.deb"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: phosphor-deb-${{ matrix.arch }}
+          path: dist/*.deb
+          if-no-files-found: error
+          retention-days: 1
+
   publish:
     name: Attach to release
     if: github.event_name == 'release'
-    needs: [macos, linux, windows]
+    needs: [macos, linux, windows, deb]
     permissions:
       contents: write
     runs-on: ubuntu-24.04

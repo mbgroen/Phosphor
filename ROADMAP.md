@@ -231,6 +231,12 @@ Two small fixes in the session toolbar:
 - **Reconnecting starts clean**: no leftover keystrokes or messages from the
   previous connection.
 
+## 1.3.0 (released)
+
+- **Debian packages.** `.deb` files for 64-bit Raspberry Pi OS and Debian 13
+  (arm64 and amd64), built against Debian's own libraries, for apt and Lychee
+  Desktop's Markt. Updates come through apt.
+
 ## Later
 
 ### Getting there

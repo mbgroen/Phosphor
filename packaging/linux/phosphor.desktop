@@ -2,7 +2,9 @@
 Type=Application
 Name=Phosphor
 GenericName=Remote Desktop Client
+GenericName[nl]=Client voor extern bureaublad
 Comment=Connect to computers over VNC, RDP, SPICE, SSH and serial
+Comment[nl]=Verbind met computers via VNC, RDP, SPICE, SSH en serieel
 Exec=Phosphor %U
 Icon=phosphor
 Terminal=false
