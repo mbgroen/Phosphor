@@ -459,10 +459,10 @@ with NSIS.
 
 ### Releases
 
-[`.github/workflows/release.yml`](.github/workflows/release.yml) builds all
-three when a GitHub release is published, and attaches the files and their
-checksums to it. The release tag must match the version in `CMakeLists.txt`
-(tag `v0.2.0` for `project(Phosphor VERSION 0.2.0)`). **Run workflow** on the
+[`.github/workflows/release.yml`](.github/workflows/release.yml) builds
+everything when a version tag is pushed, adds the files and their checksums to
+the draft release for that tag, and then publishes it. The tag must match the
+version in `CMakeLists.txt` (tag `v0.2.0` for `project(Phosphor VERSION 0.2.0)`). **Run workflow** on the
 Actions tab builds them without making a release.
 
 ### Tests

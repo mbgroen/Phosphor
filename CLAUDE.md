@@ -5,9 +5,13 @@ with CMake. Version: `project(Phosphor VERSION x.y.z …)` in `CMakeLists.txt`.
 
 ## Git and releases
 - Work on a branch with a pull request into `main`; never push to `main`.
-- Publishing a GitHub release `vX.Y.Z` (same number as CMakeLists.txt) builds
-  and attaches every download (`.github/workflows/release.yml`). Pull requests
-  only check the version. `gh workflow run release.yml --ref <branch>` is a
+- A release: make a draft with the notes (`gh release create vX.Y.Z --draft
+  --title "Phosphor X.Y.Z" --notes-file …`), then push the tag `vX.Y.Z` (same
+  number as CMakeLists.txt) on `main`. That builds every download, adds them to
+  the draft and then publishes it (`.github/workflows/release.yml`). Don't
+  publish the draft yourself: Phosphor would see a release without downloads.
+  If GitHub has no Mac free, the build fails: `gh run rerun <id> --failed`.
+  Pull requests only check the version. `gh workflow run release.yml --ref <branch>` is a
   trial build of everything without a release.
 - Add the version to `ROADMAP.md` and write release notes like the previous one.
 - 1.3.0 was released and withdrawn. Don't reuse the number; the Debian packages

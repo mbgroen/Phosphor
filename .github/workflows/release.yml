@@ -1,16 +1,18 @@
 # Builds the self-contained programs for macOS, Linux and Windows, and the
 # .deb packages for Debian 13 (64-bit Raspberry Pi and PC).
 #
-# - Publishing a GitHub release (tag vX.Y.Z) builds them all and attaches
-#   them to that release. The tag must match the version in CMakeLists.txt.
+# - Pushing a tag vX.Y.Z builds them all, adds them to the draft release for
+#   that tag and then publishes it, so a release is never seen without its
+#   downloads. Make the draft, with its notes, before pushing the tag. The tag
+#   must match the version in CMakeLists.txt.
 # - "Run workflow" on the Actions tab builds them without a release; the
 #   files are then kept as workflow artifacts for a week.
 # Pull requests aren't built: check.yml only checks the version there.
 name: Build and release
 
 on:
-  release:
-    types: [published]
+  push:
+    tags: ['v*']
   workflow_dispatch:
 
 # Read-only by default; only attaching files to a release may write.
@@ -34,8 +36,8 @@ jobs:
         run: |
           version=$(sed -n 's/^project(Phosphor VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          if [ "${{ github.event_name }}" = release ]; then
-            tag="${{ github.event.release.tag_name }}"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            tag="$GITHUB_REF_NAME"
             if [ "${tag#v}" != "$version" ]; then
               echo "::error::Release tag $tag doesn't match the version in CMakeLists.txt ($version)."
               exit 1
@@ -233,13 +235,14 @@ jobs:
           retention-days: 1
 
   publish:
-    name: Attach to release
-    if: github.event_name == 'release'
+    name: Publish the release
+    if: github.event_name == 'push'
     needs: [macos, linux, windows, deb]
     permissions:
       contents: write
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           path: dist
@@ -259,7 +262,7 @@ jobs:
           openssl pkeyutl -sign -rawin -inkey "$RUNNER_TEMP/update-key.pem" -in dist/SHA256SUMS.txt -out dist/SHA256SUMS.txt.sig
           rm -f "$RUNNER_TEMP/update-key.pem"
           [ "$(stat -c %s dist/SHA256SUMS.txt.sig)" = 64 ] || { echo "::error::The signature isn't 64 bytes."; exit 1; }
-      - name: Upload to the release
+      - name: Add the files to the draft release and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" dist/* --clobber --repo "${{ github.repository }}"
+        run: scripts/publish-release.sh "$GITHUB_REF_NAME" dist
