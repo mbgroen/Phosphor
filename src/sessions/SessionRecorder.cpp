@@ -261,9 +261,16 @@ bool SessionRecorder::startVideo(QString *error)
         return false;
     }
 #else
+#ifdef PHOSPHOR_DISTRO_PACKAGE
+    // No format up front: the recorder takes it from the first frame. Told in
+    // advance, Qt 6.8.2 (Debian 13) never gets ready for a frame and the video
+    // stays empty.
+    m_input = new QVideoFrameInput(this);
+#else
     QVideoFrameFormat frameFormat(m_size, QVideoFrameFormat::Format_BGRX8888);
     frameFormat.setStreamFrameRate(kFps);
     m_input = new QVideoFrameInput(frameFormat, this);
+#endif
     m_recorder = new QMediaRecorder(this);
     m_capture = new QMediaCaptureSession(this);
     m_capture->setVideoFrameInput(m_input);

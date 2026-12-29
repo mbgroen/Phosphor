@@ -16,7 +16,7 @@ Only builds made by `scripts/package-*.sh` (CMake option
 | Windows | installed with the setup program (there's an `Uninstall.exe`) | `…-windows-x64-setup.exe`, run with `/S` |
 | Linux | it's the AppImage (`$APPIMAGE`) in a folder the user can write to | `…-linux-x86_64.AppImage` |
 
-Everywhere else (the portable Windows folder, distribution packages, own
+Everywhere else (the portable Windows folder, the `.deb` packages, own
 builds) Phosphor only says that there's a new version, with a link to it.
 
 An update is downloaded in the background, checked, and put in place when

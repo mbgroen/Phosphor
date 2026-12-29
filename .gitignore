@@ -7,5 +7,6 @@ xcuserdata/
 build-release/
 dist/
 build-linux/
+build-deb/
 aqtinstall.log
 build-deps/

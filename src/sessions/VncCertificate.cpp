@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QStandardPaths>
 
 #include <openssl/err.h>
@@ -14,6 +15,7 @@
 #ifdef _WIN32
 #include <winsock2.h>
 #else
+#include <arpa/inet.h>
 #include <sys/select.h>
 #include <sys/socket.h>
 #endif
@@ -237,5 +239,37 @@ QString fileFor(const QString &hostPort)
     return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
         + QStringLiteral("/vnc-certificates/") + safe + QStringLiteral(".pem");
 }
+
+#ifdef PHOSPHOR_DISTRO_PACKAGE
+QByteArray nameIn(const QString &pemFile)
+{
+    QFile file(pemFile);
+    if (!file.open(QIODevice::ReadOnly)) return {};
+    const QByteArray pem = file.readAll();
+    BIO *bio = BIO_new_mem_buf(pem.constData(), int(pem.size()));
+    X509 *cert = PEM_read_bio_X509(bio, nullptr, nullptr, nullptr);
+    BIO_free(bio);
+    if (!cert) return {};
+    Info info;
+    describe(cert, &info); // name: DNS name, else common name
+    QByteArray dns, ip;
+    if (auto *names = static_cast<GENERAL_NAMES *>(X509_get_ext_d2i(cert, NID_subject_alt_name, nullptr, nullptr))) {
+        for (int i = 0; i < sk_GENERAL_NAME_num(names); ++i) {
+            const GENERAL_NAME *g = sk_GENERAL_NAME_value(names, i);
+            if (g->type == GEN_DNS && dns.isEmpty()) {
+                dns = info.name.toLatin1();
+            } else if (g->type == GEN_IPADD && ip.isEmpty()) {
+                const QByteArray raw(reinterpret_cast<const char *>(ASN1_STRING_get0_data(g->d.iPAddress)),
+                                     ASN1_STRING_length(g->d.iPAddress));
+                char text[64] = {};
+                if (inet_ntop(raw.size() == 4 ? AF_INET : AF_INET6, raw.constData(), text, sizeof text)) ip = text;
+            }
+        }
+        GENERAL_NAMES_free(names);
+    }
+    X509_free(cert);
+    return !dns.isEmpty() ? dns : !ip.isEmpty() ? ip : info.commonName.toUtf8();
+}
+#endif
 
 } // namespace VncCertificate
