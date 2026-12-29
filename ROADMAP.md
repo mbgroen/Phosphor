@@ -231,6 +231,13 @@ Two small fixes in the session toolbar:
 - **Reconnecting starts clean**: no leftover keystrokes or messages from the
   previous connection.
 
+## 1.4.0
+
+- **Debian packages.** `.deb` files for 64-bit Raspberry Pi OS and Debian 13
+  (arm64 and amd64), built against Debian's own libraries. Phosphor says when
+  there's a new version, with a link to the download.
+- 1.3.0 was withdrawn; there is no such release.
+
 ## Later
 
 ### Getting there

@@ -45,6 +45,7 @@ protected:
     bool lessThan(const QModelIndex &left, const QModelIndex &right) const override;
 
 private:
+    void refilter();
     bool acceptsIgnoringOnline(const QModelIndex &idx) const;
     static bool isOnline(const QModelIndex &idx);
 
