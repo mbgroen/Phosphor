@@ -1,12 +1,5 @@
 # In-app updates
 
-The `.deb` packages (`scripts/package-deb.sh`, CMake option
-`PHOSPHOR_DISTRO_PACKAGE=ON`) are the exception to everything below: they never
-ask GitHub and never mention a new version, because updates come through apt.
-Their files are still listed in the release's signed `SHA256SUMS.txt`, which is
-what Lychee Desktop's package source checks. So keep the release key and the
-file names (`phosphor_<version>_<arch>.deb`) as they are.
-
 Phosphor checks GitHub once a day for a newer release (Settings > Updates
 turns this off). The check is a plain request for the public release page,
 with `Phosphor/<version>` as the program name and nothing else about the

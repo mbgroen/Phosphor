@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(Phosphor VERSION 1.3.0 LANGUAGES C CXX)
+project(Phosphor VERSION 1.2.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -31,14 +31,6 @@ pkg_check_modules(SODIUM REQUIRED IMPORTED_TARGET libsodium)
 # spice-gtk package on Windows).
 pkg_check_modules(SPICE REQUIRED IMPORTED_TARGET spice-client-glib-2.0)
 find_package(Qt6Keychain REQUIRED)
-
-# Packages for a distribution (scripts/package-deb.sh): no update check, updates
-# come from the package manager, and nothing is bundled. Also turns on what's
-# needed for that distribution's older Qt and FreeRDP. Off everywhere else.
-option(PHOSPHOR_DISTRO_PACKAGE "Build for a distribution package (no update check)" OFF)
-if(PHOSPHOR_DISTRO_PACKAGE)
-    add_compile_definitions(PHOSPHOR_DISTRO_PACKAGE)   # the tests too
-endif()
 
 set(PHOSPHOR_ICNS ${CMAKE_SOURCE_DIR}/packaging/macos/Phosphor.icns)
 set_source_files_properties(${PHOSPHOR_ICNS} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
@@ -98,19 +90,6 @@ foreach(f IN LISTS PHOSPHOR_QML)
 endforeach()
 set_source_files_properties(qml/PTheme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
-# Qt before 6.9 (Debian 13 has 6.8) has no Accessible.expandable/expanded, and
-# a QML file that names them doesn't load. Build a copy of Sidebar.qml without
-# those two lines there; the source stays as it is for every other Qt.
-set(PHOSPHOR_SIDEBAR qml/Sidebar.qml)
-if(Qt6_VERSION VERSION_LESS 6.9)
-    file(READ qml/Sidebar.qml sidebar)
-    string(REGEX REPLACE "\n[ \t]*Accessible\\.expand(able|ed):[^\n]*" "" sidebar "${sidebar}")
-    set(PHOSPHOR_SIDEBAR ${CMAKE_CURRENT_BINARY_DIR}/qt68/Sidebar.qml)
-    file(CONFIGURE OUTPUT ${PHOSPHOR_SIDEBAR} CONTENT "${sidebar}" @ONLY)
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS qml/Sidebar.qml)
-    set_source_files_properties(${PHOSPHOR_SIDEBAR} PROPERTIES QT_RESOURCE_ALIAS Sidebar.qml)
-endif()
-
 qt_add_qml_module(Phosphor
     URI Phosphor
     VERSION 1.0
@@ -119,7 +98,7 @@ qt_add_qml_module(Phosphor
     QML_FILES
         qml/Main.qml
         qml/PTheme.qml
-        ${PHOSPHOR_SIDEBAR}
+        qml/Sidebar.qml
         qml/SidebarItem.qml
         qml/ConnectionDrag.qml
         qml/HomePage.qml

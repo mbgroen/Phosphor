@@ -96,14 +96,12 @@ int main(int argc, char *argv[])
     // machine as the keys the user actually pressed.
     QCoreApplication::setAttribute(Qt::AA_MacDontSwapCtrlAndMeta);
 
-#ifndef PHOSPHOR_DISTRO_PACKAGE
     // SPICE brings its own GStreamer libraries; never let them load another
     // installation's plugins (Homebrew's, the Linux distribution's), which may
     // be built for a different version. Phosphor doesn't use any yet.
     if (!qEnvironmentVariableIsSet("GST_PLUGIN_SYSTEM_PATH_1_0")) qputenv("GST_PLUGIN_SYSTEM_PATH_1_0", "");
     if (!qEnvironmentVariableIsSet("GST_PLUGIN_PATH_1_0")) qputenv("GST_PLUGIN_PATH_1_0", "");
     qputenv("GST_REGISTRY_FORK", "no");
-#endif
 
     QGuiApplication app(argc, argv);
     app.setOrganizationName(QStringLiteral("Phosphor"));
@@ -111,10 +109,6 @@ int main(int argc, char *argv[])
     app.setApplicationName(QStringLiteral("Phosphor"));
     app.setApplicationVersion(QStringLiteral(PHOSPHOR_VERSION));
     loadOpenSslProviders();
-#ifdef PHOSPHOR_DISTRO_PACKAGE
-    // Wayland takes the window's icon and name from the menu entry.
-    app.setDesktopFileName(QStringLiteral("phosphor"));
-#endif
     app.setWindowIcon(QIcon(QStringLiteral(":/qt/qml/Phosphor/icons/app.svg")));
 
     // Same controls on every platform: the look is defined by our QML, not the OS.

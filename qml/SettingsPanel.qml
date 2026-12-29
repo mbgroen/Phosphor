@@ -254,7 +254,6 @@ Popup {
 
                 // Updates
                 Column {
-                    visible: Updates.enabled
                     width: parent.width
                     spacing: 6
                     Label2 { text: qsTr("Updates") }
@@ -315,7 +314,7 @@ Popup {
                     }
                 }
 
-                Rectangle { visible: Updates.enabled; width: parent.width; height: 1; color: PTheme.border }
+                Rectangle { width: parent.width; height: 1; color: PTheme.border }
 
                 // About
                 Row {
