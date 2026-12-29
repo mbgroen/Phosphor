@@ -350,14 +350,7 @@ void VncSession::run()
         // name doesn't matter, and self-made certificates are often made out
         // to some other name (or, with OpenSSL 4, can't match any name at
         // all). An empty name tells OpenSSL not to check it.
-#ifdef PHOSPHOR_DISTRO_PACKAGE
-        // Debian's libvncclient uses GnuTLS, which always checks the name:
-        // give it one the trusted certificate is made out to.
-        const QByteArray pinnedName = m_pinnedCert.isEmpty() ? QByteArray() : VncCertificate::nameIn(m_pinnedCert);
-        client->serverHost = strdup(m_pinnedCert.isEmpty() ? hostBytes.constData() : pinnedName.constData());
-#else
         client->serverHost = strdup(m_pinnedCert.isEmpty() ? hostBytes.constData() : "");
-#endif
         client->serverPort = port > 0 ? port : 5900;
 
         // Open the connection ourselves rather than in libvncclient, so Cancel
@@ -548,13 +541,6 @@ void VncSession::onLog(const QString &line, bool error)
     static const QRegularExpression selected(QStringLiteral("Selected Security Scheme (\\d+)"));
     if (const auto m = selected.match(line); m.hasMatch()) m_selectedType = m.captured(1).toInt();
     if (line.startsWith(QLatin1String("Could not verify server certificate"))) m_certRefused = true;
-#ifdef PHOSPHOR_DISTRO_PACKAGE
-    // The same from a libvncclient built with GnuTLS (Debian's).
-    static const QRegularExpression untrusted(QStringLiteral(
-        "^(The certificate is not trusted|The certificate hasn't got a known issuer|"
-        "The certificate's owner does not match|The certificate has expired|The certificate is not yet activated)"));
-    if (untrusted.match(line).hasMatch()) m_certRefused = true;
-#endif
     // A server that turns the connection away says why, and libvncclient
     // reports that only as information ("VNC connection failed: <reason>").
     static const QLatin1String refused("VNC connection failed: ");
@@ -668,12 +654,6 @@ void *VncSession::onGetCredential(int type)
         // certificate authority this computer trusts, or be the one the user
         // trusted (see trustCertificate()).
         cred->x509Credential.x509CACertFile = m_pinnedCert.isEmpty() ? nullptr : strdup(QFile::encodeName(m_pinnedCert).constData());
-#ifdef PHOSPHOR_DISTRO_PACKAGE
-        // GnuTLS doesn't look at the computer's authorities by itself, and
-        // gives up without checking anything when it's handed none.
-        if (m_pinnedCert.isEmpty())
-            cred->x509Credential.x509CACertFile = strdup("/etc/ssl/certs/ca-certificates.crt");
-#endif
         cred->x509Credential.x509CACrlFile = nullptr;
         cred->x509Credential.x509ClientCertFile = nullptr;
         cred->x509Credential.x509ClientKeyFile = nullptr;

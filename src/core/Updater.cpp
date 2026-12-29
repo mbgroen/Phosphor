@@ -53,7 +53,6 @@ Updater::Updater(QObject *parent)
     , m_current(QCoreApplication::applicationVersion())
     , m_publicKey(QByteArray::fromHex(kReleaseKey))
 {
-    if (!enabled()) return;
     QSettings s;
     m_autoCheck = s.value(QStringLiteral("updates/autoCheck"), true).toBool();
     // A download from an earlier run was installed then, or isn't wanted any more.
@@ -110,7 +109,6 @@ void Updater::setAutoCheck(bool on)
 {
     if (on == m_autoCheck) return;
     m_autoCheck = on;
-    if (!enabled()) return;
     QSettings().setValue(QStringLiteral("updates/autoCheck"), on);
     emit autoCheckChanged();
     if (on) scheduledCheck();
@@ -191,7 +189,6 @@ void Updater::check(bool manual)
 
 void Updater::checkNow()
 {
-    if (!enabled()) return;
     if (m_state == QLatin1String("checking") || m_state == QLatin1String("downloading")) return;
     if (m_state == QLatin1String("ready")) { emit stateChanged(); return; }
     check(true);

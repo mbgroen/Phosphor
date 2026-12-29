@@ -576,13 +576,7 @@ void RdpSession::configure(rdpContext *context)
     const int monitors = wantedMonitors();
     freerdp_settings_set_uint32(s, FreeRDP_DesktopWidth, UINT32(size.width() * monitors));
     freerdp_settings_set_uint32(s, FreeRDP_DesktopHeight, UINT32(size.height()));
-#ifdef PHOSPHOR_DISTRO_PACKAGE
-    // With Debian 13's FreeRDP (3.15), announcing this to xrdp ends in
-    // "Timeout waiting for activation"; only ask when it's needed.
-    freerdp_settings_set_bool(s, FreeRDP_SupportMonitorLayoutPdu, monitors > 1 ? TRUE : FALSE);
-#else
     freerdp_settings_set_bool(s, FreeRDP_SupportMonitorLayoutPdu, TRUE);
-#endif
     if (monitors > 1) {
         freerdp_settings_set_bool(s, FreeRDP_UseMultimon, TRUE);
         freerdp_settings_set_bool(s, FreeRDP_ForceMultimon, TRUE);
@@ -947,13 +941,7 @@ bool RdpSession::waitForCredentials()
 
 bool RdpSession::onAuthenticate(char **username, char **password, char **domain, int reason)
 {
-    // Only passwords: not a smart card's or security key's PIN.
-#ifdef PHOSPHOR_DISTRO_PACKAGE
-    // Debian 13's FreeRDP doesn't know AUTH_FIDO_PIN yet.
-    if (reason == AUTH_SMARTCARD_PIN) return false;
-#else
     if (reason == AUTH_SMARTCARD_PIN || reason == AUTH_FIDO_PIN) return false;
-#endif
     const bool gateway = reason == GW_AUTH_HTTP || reason == GW_AUTH_RDG || reason == GW_AUTH_RPC;
 
     if (m_password.isEmpty() || m_passwordRejected) {
