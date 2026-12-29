@@ -312,6 +312,28 @@ Popup {
                         text: qsTr("What's new in %1").arg(Updates.latestVersion)
                         onClicked: Qt.openUrlExternally(Updates.releasePage)
                     }
+                    // Only when there's something to install and restarting
+                    // wouldn't end a session (as on the home page).
+                    Row {
+                        visible: Updates.state === "ready" && Sessions.count === 0
+                        width: parent.width
+                        spacing: 12
+                        PButton {
+                            id: restartButton
+                            kind: "primary"
+                            text: qsTr("Restart to Update")
+                            onClicked: Updates.restartToUpdate()
+                        }
+                        Text {
+                            font.family: PTheme.fontFamily
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width - restartButton.width - parent.spacing
+                            wrapMode: Text.WordWrap
+                            text: qsTr("Quits Phosphor, installs %1 and opens it again.").arg(Updates.latestVersion)
+                            font.pixelSize: PTheme.fontSmall + 1
+                            color: PTheme.textSecondary
+                        }
+                    }
                 }
 
                 Rectangle { width: parent.width; height: 1; color: PTheme.border }

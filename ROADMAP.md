@@ -238,6 +238,12 @@ Two small fixes in the session toolbar:
   there's a new version, with a link to the download.
 - 1.3.0 was withdrawn; there is no such release.
 
+## 1.5.0
+
+- **Restart to Update in Settings.** When an update is ready and no sessions
+  are open, Settings > Updates has a button that quits Phosphor, installs the
+  update and opens it again.
+
 ## Later
 
 ### Getting there
